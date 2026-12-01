@@ -35,7 +35,7 @@ function snapshot() {
 function upsertEnt(m) {
   const id = M.lid(m.id); if (id === 'me') { ME.team = m.team; return; }
   let e = M.ents.get(id);
-  if (!e) e = makeEnt(id, { name:m.name, team:m.team, col:m.col, w:m.w, camo:m.camo, alive:false });
+  if (!e) e = makeEnt(id, { name:m.name, team:m.team, col:m.col, w:m.w, camo:m.camo, alive:false, isBot:!!m.bot });
   else if (e.team !== m.team || e.name !== m.name) { e.team = m.team; e.name = m.name; disposeOp(e.av); e.av = buildOperator(G.rules.teams ? TEAM_COLS[e.team] : e.col, e.name, e.w, e.camo); }
   return e;
 }

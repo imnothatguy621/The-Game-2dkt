@@ -6268,78 +6268,148 @@ function findPath(a, b) {
 }
 
 /* ---------- bots ---------- */
-const BOT_NAMES = ['Glitch', 'Nova', 'Vector', 'Pixel', 'Rook', 'Blitz', 'Echo', 'Cipher', 'Dash', 'Orbit', 'Spark', 'Volt', 'Quark', 'Flux', 'Zephyr', 'Kilo', 'Jolt', 'Ion', 'Radar', 'Comet'];
-const BOT_SKILL = [ { n:'Recruit', react:[.75, 1.2], err:.055, scope:[.45, .7], head:.12 }, { n:'Veteran', react:[.45, .8], err:.032, scope:[.3, .5], head:.25 }, { n:'Deadeye', react:[.28, .5], err:.018, scope:[.2, .35], head:.4 } ];
+/* ---------- bot names: ordinary-looking gamer tags ---------- */
+const NAME_A = ['silent', 'crispy', 'frosty', 'lucky', 'sneaky', 'turbo', 'cosmic', 'salty', 'fuzzy', 'swift', 'sleepy', 'spicy', 'shadow', 'mighty', 'chill', 'rapid', 'golden', 'neon', 'tiny', 'wild', 'quiet', 'lazy', 'brave', 'clutch', 'hyper', 'mellow', 'icy', 'sunny', 'stormy', 'rusty'];
+const NAME_N = ['falcon', 'noodle', 'panda', 'taco', 'wolf', 'pickle', 'otter', 'comet', 'mango', 'raccoon', 'ninja', 'pixel', 'waffle', 'tiger', 'koala', 'rocket', 'llama', 'cactus', 'fox', 'potato', 'shark', 'penguin', 'biscuit', 'dragon', 'muffin', 'hawk', 'gecko', 'nugget', 'yeti', 'bean', 'sniper', 'scope', 'bolt', 'turtle', 'pretzel'];
+const cap = w => w[0].toUpperCase() + w.slice(1);
+const pick = a => a[(Math.random() * a.length) | 0];
+function fakeName() {
+  const a = pick(NAME_A), n = pick(NAME_N), d = String((Math.random() * 99 + 1) | 0), y = String(2008 + ((Math.random() * 10) | 0)), r = Math.random();
+  const v = r < .2 ? cap(a) + cap(n) : r < .38 ? a + '_' + n + d : r < .5 ? cap(n) + y : r < .6 ? 'xX' + cap(n) + 'Xx' : r < .7 ? 'lil' + n + d : r < .78 ? 'The' + cap(a) + cap(n) : r < .88 ? n + a.slice(0, 3) + d : cap(a) + '_' + cap(n);
+  const out = v.slice(0, 16);
+  for (const e of M.ents.values()) if (e.name === out) return fakeName();
+  return out;
+}
+
+/* ---------- bots: human-like aim, movement and decisions ---------- */
+const BOT_SKILL = [ { n:'Recruit', react:[.6, 1.0], err:.05, scope:[.4, .65], head:.12, aim:8 }, { n:'Veteran', react:[.38, .7], err:.03, scope:[.28, .48], head:.25, aim:11 }, { n:'Deadeye', react:[.25, .45], err:.017, scope:[.2, .34], head:.4, aim:14 } ];
+const BOT_STYLES = ['sniper', 'roamer', 'rusher'];
+function botInit(e) {
+  const B = e.bot;
+  Object.assign(B, { style:pick(BOT_STYLES), state:'roam', t:0, scan:Math.random() * .3, cd:0, strafeT:0, strafeDir:1, target:null, vy:0, vp:0, wish:new V3(), lookYaw:e.yaw, glanceT:0,
+    holdT:0, hopN:0, slideT:0, crouchT:0, lastSeen:null, react:0, aimJit:rnd(.7, 1.3), noise:Math.random() * 100 });
+}
+const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
+// spring-damped aim: flicks toward the target, slightly overshoots, then settles (like a hand on a mouse)
+function botAim(e, yaw, pitch, dt, w0) {
+  const B = e.bot, om = w0, z = .72;
+  const ey = wrapA(yaw - e.yaw), ep = pitch - e.pitch;
+  B.vy += (om * om * ey - 2 * z * om * B.vy) * dt; B.vp += (om * om * ep - 2 * z * om * B.vp) * dt;
+  B.vy = clamp(B.vy, -9, 9); B.vp = clamp(B.vp, -6, 6);
+  e.yaw += B.vy * dt; e.pitch = clamp(e.pitch + B.vp * dt, -1.3, 1.3);
+}
+function botSee(e, S) {
+  const B = e.bot, eye = e.pos.clone().setY(e.pos.y + e.eyeH), fwd = new V3(-Math.sin(e.yaw), 0, -Math.cos(e.yaw));
+  let best = null, bd = 1e9;
+  for (const o of M.ents.values()) {
+    if (o === e || !o.alive || (G.rules.teams && M.sameTeam(o.id, e.id))) continue;
+    const d = o.pos.distanceTo(e.pos); if (d > 95) continue;
+    const tgt = o.pos.clone().setY(o.pos.y + 1.1), to = tgt.clone().sub(eye).setY(0).normalize();
+    // field of view about 120°, a bit wider up close; someone already being fought stays tracked
+    if (fwd.dot(to) < (d < 8 ? -.3 : .45) && B.target !== o) continue;
+    if (!lineOfSight(eye, tgt)) continue;
+    const sc = d - (o === B.target ? 20 : 0) - (o.hp < 60 ? 6 : 0);
+    if (sc < bd) { bd = sc; best = o; }
+  }
+  return best;
+}
+function botGoal(e) {
+  const B = e.bot;
+  if (G.mode === 'koth' && M.hill && Math.random() < .8) return nearestNode(M.hill.x + rnd(-2, 2), M.hill.y, M.hill.z + rnd(-2, 2));
+  if (B.lastSeen && G.t - B.lastSeen.t < 8 && Math.random() < .6) return nearestNode(B.lastSeen.pos.x, B.lastSeen.pos.y, B.lastSeen.pos.z);
+  const high = B.style === 'sniper' ? .8 : B.style === 'roamer' ? .4 : .15;
+  const pool = NAV.nodes.filter(n => (n.y > 3) === (Math.random() < high));
+  return pick(pool.length ? pool : NAV.nodes);
+}
 function botThink(e, dt) {
   const B = e.bot, S = BOT_SKILL[G.botSkill] || BOT_SKILL[1];
-  B.t -= dt; B.scan -= dt; B.cd = Math.max(0, B.cd - dt); B.strafeT -= dt;
+  if (!B.style) botInit(e);
   const w = WBY[e.w] || WBY.scout;
-  // find a target
+  B.t -= dt; B.scan -= dt; B.cd = Math.max(0, B.cd - dt); B.strafeT -= dt; B.glanceT -= dt; B.slideT -= dt; B.crouchT -= dt;
   if (B.scan <= 0) {
-    B.scan = .2 + Math.random() * .1;
-    const eye = e.pos.clone().setY(e.pos.y + e.eyeH);
-    let best = null, bd = 1e9;
-    for (const o of M.ents.values()) {
-      if (o === e || !o.alive || (G.rules.teams && M.sameTeam(o.id, e.id))) continue;
-      const d = o.pos.distanceTo(e.pos); if (d > 95) continue;
-      const tgt = o.pos.clone().setY(o.pos.y + 1.1);
-      const fwd = new V3(-Math.sin(e.yaw), 0, -Math.cos(e.yaw)), to = tgt.clone().sub(eye).setY(0).normalize();
-      if (fwd.dot(to) < -.15 && d > 12 && B.target !== o) continue;
-      if (!lineOfSight(eye, tgt)) continue;
-      const sc = d - (o.id === B.target?.id ? 15 : 0);
-      if (sc < bd) { bd = sc; best = o; }
-    }
-    if (best !== B.target) { B.target = best; B.react = best ? rnd(S.react[0], S.react[1]) : 0; B.scopeT = 0; B.aimHead = Math.random() < S.head; }
-    if (!best && B.target) B.target = null;
+    B.scan = rnd(.18, .32);
+    const seen = botSee(e, S);
+    if (seen && seen !== B.target) { B.target = seen; B.react = rnd(S.react[0], S.react[1]) * B.aimJit; B.scopeT = 0; B.aimHead = Math.random() < S.head; B.state = 'fight'; }
+    if (!seen && B.target) { B.lastSeen = { pos:B.target.pos.clone(), t:G.t }; B.target = null; B.state = 'search'; B.path = null; }
   }
   const T = B.target && B.target.alive ? B.target : null;
-  let wish = new V3();
+  if (!T && B.state === 'fight') B.state = 'roam';
+  let wish = new V3(), speedK = 1;
+  e.crouch = B.crouchT > 0; e.slide = B.slideT > 0;
   if (T) {
-    // face and aim
-    const eye = e.pos.clone().setY(e.pos.y + e.eyeH), aimP = T.pos.clone().setY(T.pos.y + (B.aimHead ? T.eyeH : 1.0));
-    aimP.addScaledVector(T.vel, (w.proj ? eye.distanceTo(aimP) / w.proj.speed : 0) + .05);
+    const eye = e.pos.clone().setY(e.pos.y + e.eyeH), aimP = T.pos.clone().setY(T.pos.y + (B.aimHead ? T.eyeH : 1.05));
+    aimP.addScaledVector(T.vel, (w.proj ? eye.distanceTo(aimP) / w.proj.speed : 0) + .06);
     if (w.proj) aimP.y += .5 * 9.8 * (eye.distanceTo(aimP) / w.proj.speed) ** 2;
-    const d = aimP.clone().sub(eye), yaw = Math.atan2(-d.x, -d.z), pitch = Math.atan2(d.y, Math.hypot(d.x, d.z));
-    const turn = Math.min(1, dt * (B.react > 0 ? 4 : 9));
-    let dy = yaw - e.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); e.yaw += dy * turn; e.pitch += (pitch - e.pitch) * turn;
+    // a small wandering error that shrinks while the bot settles its aim
+    B.noise += dt; const wob = (B.scopeT > .15 ? .35 : 1) * S.err * 1.4;
+    const d = aimP.clone().sub(eye), dist = d.length();
+    const yaw = Math.atan2(-d.x, -d.z) + Math.sin(B.noise * 2.3) * wob, pitch = Math.atan2(d.y, Math.hypot(d.x, d.z)) + Math.cos(B.noise * 1.7) * wob * .6;
     B.react -= dt;
-    const dist = eye.distanceTo(aimP);
-    if (w.melee || (G.rules.oitc && e.ammo <= 0)) {
-      // knife: run straight at them
-      wish = new V3(d.x, 0, d.z).normalize();
+    botAim(e, yaw, pitch, dt, B.react > 0 ? S.aim * .45 : S.aim);
+    const off = Math.abs(wrapA(yaw - e.yaw)) + Math.abs(pitch - e.pitch);
+    const meleeMode = w.melee || (G.rules.oitc && e.ammo <= 0);
+    const flat = new V3(d.x, 0, d.z).normalize(), side = new V3(-flat.z, 0, flat.x);
+    if (meleeMode) {
+      wish.copy(flat); if (B.strafeT <= 0) { B.strafeT = rnd(.3, .7); B.strafeDir = -B.strafeDir; } wish.addScaledVector(side, B.strafeDir * .35);
+      if (e.onGround && dist > 6 && Math.random() < dt * 1.2) e.vel.y = MOVE.jump;
       if (dist < 2.3 && B.cd <= 0) { B.cd = .55; M.damage(e.id, T.id, 100, { head:false, dist, w:'karambit', melee:true }); M.netFx({ k:'shot', w:'karambit', o:[e.pos.x, e.pos.y + 1, e.pos.z], by:e.id }); }
+    } else if (e.hp < 45 && B.style !== 'rusher' && dist < 40) {
+      // hurt: back away sideways toward cover and crouch
+      wish.copy(flat).multiplyScalar(-.8).addScaledVector(side, B.strafeDir * .6);
+      if (B.strafeT <= 0) { B.strafeT = rnd(.4, .9); B.strafeDir = -B.strafeDir; }
     } else {
-      // strafe while engaging
-      if (B.strafeT <= 0) { B.strafeT = rnd(.5, 1.4); B.strafeDir = Math.random() < .5 ? -1 : 1; if (Math.random() < .25 && e.onGround) e.vel.y = MOVE.jump; }
-      const side = new V3(Math.cos(e.yaw), 0, -Math.sin(e.yaw)); wish = side.multiplyScalar(B.strafeDir * .7);
-      if (dist > 40) wish.add(new V3(d.x, 0, d.z).normalize().multiplyScalar(.5));
-      if (B.react <= 0 && B.cd <= 0 && Math.abs(dy) < .25) {
+      // keep a comfortable range for the weapon, strafe ADAD while not scoped
+      const want = w.pistol ? 12 : w.cat === 'semi' ? 22 : B.style === 'rusher' ? 18 : 32;
+      if (dist > want + 10) wish.addScaledVector(flat, .8); else if (dist < want - 10) wish.addScaledVector(flat, -.6);
+      if (B.strafeT <= 0) { B.strafeT = rnd(.22, .8); B.strafeDir = Math.random() < .7 ? -B.strafeDir : B.strafeDir; if (e.onGround && Math.random() < .07) e.vel.y = MOVE.jump * .95; }
+      const scoping = B.react <= 0 && B.cd <= 0 && !w.pistol;
+      if (!scoping) wish.addScaledVector(side, B.strafeDir * .85);
+      else { speedK = .25; if (B.style === 'sniper' && Math.random() < dt * .8) B.crouchT = rnd(.6, 1.4); }
+      if (B.react <= 0 && B.cd <= 0 && off < (w.pistol ? .12 : .06) + S.err) {
         B.scopeT += dt; e.scoped = !w.pistol;
-        if (B.scopeT > (w.pistol ? .15 : rnd(S.scope[0], S.scope[1]))) {
-          B.scopeT = 0; e.scoped = false; B.cd = w.cycle + rnd(.05, .25);
+        if (B.scopeT > (w.pistol ? rnd(.08, .2) : rnd(S.scope[0], S.scope[1]))) {
+          B.scopeT = 0; e.scoped = false; B.cd = w.cycle + rnd(.08, .35);
           botShoot(e, w, aimP, S);
+          B.strafeT = 0;                                       // reposition right after the shot
         }
-      }
+      } else if (B.react <= 0 && w.pistol) B.scopeT = 0;
     }
   } else {
     e.scoped = false;
-    // roam: walk the nav graph to a goal (hills in King of the Hill, high ground otherwise)
-    if (!B.path || B.pi >= B.path.length || B.t <= 0) {
-      B.t = rnd(5, 9);
-      let goal;
-      if (G.mode === 'koth' && M.hill) goal = nearestNode(M.hill.x + rnd(-2, 2), M.hill.y, M.hill.z + rnd(-2, 2));
-      else { const pool = NAV.nodes.filter(n => n.y > 3 || Math.random() < .25); goal = pool[(Math.random() * pool.length) | 0]; }
-      B.path = findPath(nearestNode(e.pos.x, e.pos.y, e.pos.z), goal); B.pi = 1;
-    }
-    if (B.path && B.pi < B.path.length) {
-      const n = B.path[B.pi], to = new V3(n.x - e.pos.x, 0, n.z - e.pos.z);
-      if (to.length() < .9 && Math.abs(n.y - e.pos.y) < 1.4) B.pi++;
-      else { wish = to.normalize(); const yaw = Math.atan2(-to.x, -to.z); let dy = yaw - e.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); e.yaw += dy * Math.min(1, dt * 6); e.pitch *= .9; }
-      // stuck? hop
-      if (e.onGround && Math.hypot(e.vel.x, e.vel.z) < .5 && wish.lengthSq() > 0) { B.stuck = (B.stuck || 0) + dt; if (B.stuck > .6) { e.vel.y = MOVE.jump; B.stuck = 0; B.t = 0; } } else B.stuck = 0;
+    // roam / search / hold a vantage point
+    if (B.state === 'hold') {
+      B.holdT -= dt;
+      if (B.glanceT <= 0) { B.glanceT = rnd(.8, 2.2); const c = Math.atan2(e.pos.x, e.pos.z); B.lookYaw = c + rnd(-1, 1); }
+      botAim(e, B.lookYaw, rnd(-.05, .02), dt, 5);
+      e.scoped = B.style === 'sniper' && Math.sin(G.t * 1.3 + B.noise) > .3; e.crouch = B.style === 'sniper';
+      if (B.holdT <= 0) { B.state = 'roam'; B.path = null; }
+    } else {
+      if (!B.path || B.pi >= B.path.length || B.t <= 0) {
+        if (B.path && B.pi >= B.path.length && e.pos.y > 3 && B.style !== 'rusher' && Math.random() < .7) { B.state = 'hold'; B.holdT = rnd(3, 8); B.path = null; botMove(e, wish, dt, w, 1); return; }
+        B.t = rnd(8, 14); B.path = findPath(nearestNode(e.pos.x, e.pos.y, e.pos.z), botGoal(e)); B.pi = 1;
+      }
+      if (B.path && B.pi < B.path.length) {
+        // look ahead along the path so corners get cut smoothly
+        let n = B.path[B.pi];
+        const nn = B.path[B.pi + 1];
+        if (nn && Math.abs(nn.y - e.pos.y) < .4 && Math.abs(n.y - e.pos.y) < .4 && walkSeg({ x:e.pos.x, y:e.pos.y, z:e.pos.z }, nn)) { B.pi++; n = nn; }
+        const to = new V3(n.x - e.pos.x, 0, n.z - e.pos.z);
+        if (to.length() < .8 && Math.abs(n.y - e.pos.y) < 1.4) B.pi++;
+        else {
+          wish.copy(to.normalize());
+          // glance around now and then instead of staring at the floor ahead
+          if (B.glanceT <= 0) { B.glanceT = rnd(1.2, 3); B.lookOff = Math.random() < .35 ? rnd(-1.1, 1.1) : 0; }
+          botAim(e, Math.atan2(-to.x, -to.z) + (B.lookOff || 0), -.04, dt, 6);
+          // bunny-hop on long straight runs, slide down ramps
+          const hs = Math.hypot(e.vel.x, e.vel.z);
+          if (e.onGround && hs > 6 && B.style !== 'sniper' && Math.random() < dt * (B.hopN > 0 ? 6 : .5)) { e.vel.y = MOVE.jump; B.hopN = B.hopN > 0 ? B.hopN - 1 : (Math.random() * 3) | 0; }
+          if (e.onGround && hs > 5.5 && B.slideT <= -1 && floorAt(e.pos.x + wish.x * .8, e.pos.z + wish.z * .8, e.pos.y + .3) < e.pos.y - .15) { B.slideT = .8; e.vel.x *= 1.25; e.vel.z *= 1.25; }
+        }
+        if (e.onGround && Math.hypot(e.vel.x, e.vel.z) < .6 && wish.lengthSq() > 0) { B.stuck = (B.stuck || 0) + dt; if (B.stuck > .7) { e.vel.y = MOVE.jump; B.stuck = 0; B.t = 0; } } else B.stuck = 0;
+      }
     }
   }
-  botMove(e, wish, dt, w);
+  botMove(e, wish, dt, w, speedK);
 }
 function botShoot(e, w, aimP, S) {
   if (G.rules.oitc) { if (e.ammo <= 0) return; e.ammo--; }
@@ -6356,10 +6426,19 @@ function botShoot(e, w, aimP, S) {
   if (h.ent) { let dmg = h.head ? w.head : w.body; if (h.walls) dmg *= Math.pow(.72, h.walls); M.damage(e.id, h.ent.id, Math.round(dmg), { head:h.head, dist:h.d, w:w.id, air:!e.onGround }); burst(h.point, h.head ? 0xffd23f : 0x00e5ff, 6, 4, .3); if (w.chain) chainLightning(h.ent, w, e.id); }
   else burst(h.point, 0xfff2a8, 4, 3, .25, .6);
 }
-function botMove(e, wish, dt, w) {
-  const V = e.vel, P = e.pos, sp = 7 * (w.move || 1) * (e.scoped ? .55 : 1) * (G.rules.speed || 1);
-  if (e.onGround) { V.x += (wish.x * sp - V.x) * Math.min(1, dt * 10); V.z += (wish.z * sp - V.z) * Math.min(1, dt * 10); }
-  else { V.x += wish.x * dt * 3; V.z += wish.z * dt * 3; }
+// bots move with the same kind of acceleration and friction as a player
+function botMove(e, wish, dt, w, k) {
+  const B = e.bot, V = e.vel, P = e.pos;
+  B.wish.lerp(wish, Math.min(1, dt * 7));
+  const wl = Math.min(1, B.wish.length());
+  const sp = MOVE.ground * (w.move || 1) * (e.scoped ? .55 : 1) * (e.crouch ? .55 : 1) * (G.rules.speed || 1) * (k == null ? 1 : k);
+  if (e.onGround) {
+    if (e.slide) { const s = Math.hypot(V.x, V.z); if (s > 0) { const f = Math.max(0, s - s * .9 * dt) / s; V.x *= f; V.z *= f; } }
+    else {
+      const s = Math.hypot(V.x, V.z); if (s > 0) { const f = Math.max(0, s - Math.max(s, 2) * MOVE.friction * dt) / s; V.x *= f; V.z *= f; }
+      if (wl > .05) { const dx = B.wish.x / B.wish.length(), dz = B.wish.z / B.wish.length(); const cur = V.x * dx + V.z * dz, add = sp * wl - cur; if (add > 0) { const a = Math.min(MOVE.accel / 7.4 * sp * dt, add); V.x += dx * a; V.z += dz * a; } }
+    }
+  } else if (wl > .05) { V.x += B.wish.x * dt * 2.5; V.z += B.wish.z * dt * 2.5; }
   V.y -= GRAV.v * (G.rules.gravity || 1) * dt;
   P.x += V.x * dt; P.z += V.z * dt;
   if (pushOut(P, 1.8, .36, .55)) { if (P._hitAxis === 'x') V.x = 0; else V.z = 0; }
@@ -6572,10 +6651,10 @@ function makeEnt(id, o) {
 }
 function removeEnt(id) { const e = M.ents.get(id); if (!e || e === ME) return; disposeOp(e.av); M.ents.delete(id); M.sc.delete(id); }
 function addBot(team) {
-  const id = 'B' + (M.nextBot++), i = (M.nextBot + 3) % BOT_NAMES.length;
+  const id = 'B' + (M.nextBot++);
   const pool = G.rules.only ? [G.rules.only] : ['scout', 'scout', 'apex', 'rail', 'viper', 'phantom', 'bow', 'tesla', 'pulse', 'cannon'];
   const w = G.rules.oitc ? 'revolver' : pool[(Math.random() * pool.length) | 0];
-  const e = makeEnt(id, { name:BOT_NAMES[i] + ' [BOT]', team:team || 0, w, col:OP_COLS[(M.nextBot + 1) % OP_COLS.length], bot:{ t:0, scan:0, cd:0, strafeT:0, strafeDir:1, target:null }, ammo:1 });
+  const e = makeEnt(id, { name:fakeName(), team:team || 0, w, col:OP_COLS[(M.nextBot + 1) % OP_COLS.length], bot:{ t:0, scan:0, cd:0, strafeT:0, strafeDir:1, target:null }, ammo:1 });
   spawnEnt(e); return e;
 }
 function teamCounts() { const c = [0, 0]; for (const e of M.ents.values()) c[e.team || 0]++; return c; }
@@ -6603,7 +6682,7 @@ function spawnEnt(e) {
     for (let i = 0; i < 12; i++) { const y = i / 12 * Math.PI * 2, d = new V3(-Math.sin(y), 0, -Math.cos(y)); const h = rayWorld(eye, d, 80); const L = (h ? h.d : 80) + Math.max(0, -d.dot(e.pos.clone().setY(0).normalize())) * 10; if (L > best) { best = L; by = y; } }
     e.yaw = by; }
   e.pitch = 0; e.hp = 100; e.alive = true; e.prot = 1.2; e.respawnT = 0;
-  if (e.bot) { e.bot.target = null; e.bot.path = null; e.ammo = 1; }
+  if (e.bot) { e.bot.target = null; e.bot.path = null; e.bot.state = 'roam'; e.bot.vy = e.bot.vp = 0; e.ammo = 1; }
   if (e === ME) { WEAP.zoomLvl = PROG.reticle().zoom || 0; ME.slide = 0; ME.onGround = false; ME.jumpBuf = 0; resetWeapons(G.rules.oitc); if (G.rules.oitc) WEAP.ammo[WEAP.slots[0]] = 1; HUD.hp(); HUD.ammo(); $('koBan').classList.remove('on'); }
 }
 
@@ -6889,7 +6968,7 @@ function snapshot() {
 function upsertEnt(m) {
   const id = M.lid(m.id); if (id === 'me') { ME.team = m.team; return; }
   let e = M.ents.get(id);
-  if (!e) e = makeEnt(id, { name:m.name, team:m.team, col:m.col, w:m.w, camo:m.camo, alive:false });
+  if (!e) e = makeEnt(id, { name:m.name, team:m.team, col:m.col, w:m.w, camo:m.camo, alive:false, isBot:!!m.bot });
   else if (e.team !== m.team || e.name !== m.name) { e.team = m.team; e.name = m.name; disposeOp(e.av); e.av = buildOperator(G.rules.teams ? TEAM_COLS[e.team] : e.col, e.name, e.w, e.camo); }
   return e;
 }
@@ -7286,7 +7365,7 @@ window.__DP = { G, M, ME, NET, UI, PROG, WEAP, startMatch, leaveMatch, SET };
     },
     visible:() => G.state === 'menu' && UI.cur === 'menu',
     myRoom:() => NET.role !== 'off' && !NET.pub ? NET.code : '',
-    roomPlayers:() => [...M.ents.values()].filter(e => e !== ME && !e.bot && !/\[BOT\]/.test(e.name)).map(e => e.name),
+    roomPlayers:() => [...M.ents.values()].filter(e => e !== ME && !e.bot && !e.isBot).map(e => e.name),
     async host() {
       if (NET.role === 'host' && !NET.pub) return NET.code;
       if (G.state !== 'menu') leaveMatch();

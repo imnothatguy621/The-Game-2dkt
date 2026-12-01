@@ -30,7 +30,7 @@ window.__DP = { G, M, ME, NET, UI, PROG, WEAP, startMatch, leaveMatch, SET };
     },
     visible:() => G.state === 'menu' && UI.cur === 'menu',
     myRoom:() => NET.role !== 'off' && !NET.pub ? NET.code : '',
-    roomPlayers:() => [...M.ents.values()].filter(e => e !== ME && !e.bot && !/\[BOT\]/.test(e.name)).map(e => e.name),
+    roomPlayers:() => [...M.ents.values()].filter(e => e !== ME && !e.bot && !e.isBot).map(e => e.name),
     async host() {
       if (NET.role === 'host' && !NET.pub) return NET.code;
       if (G.state !== 'menu') leaveMatch();

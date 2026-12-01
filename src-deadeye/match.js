@@ -28,10 +28,10 @@ function makeEnt(id, o) {
 }
 function removeEnt(id) { const e = M.ents.get(id); if (!e || e === ME) return; disposeOp(e.av); M.ents.delete(id); M.sc.delete(id); }
 function addBot(team) {
-  const id = 'B' + (M.nextBot++), i = (M.nextBot + 3) % BOT_NAMES.length;
+  const id = 'B' + (M.nextBot++);
   const pool = G.rules.only ? [G.rules.only] : ['scout', 'scout', 'apex', 'rail', 'viper', 'phantom', 'bow', 'tesla', 'pulse', 'cannon'];
   const w = G.rules.oitc ? 'revolver' : pool[(Math.random() * pool.length) | 0];
-  const e = makeEnt(id, { name:BOT_NAMES[i] + ' [BOT]', team:team || 0, w, col:OP_COLS[(M.nextBot + 1) % OP_COLS.length], bot:{ t:0, scan:0, cd:0, strafeT:0, strafeDir:1, target:null }, ammo:1 });
+  const e = makeEnt(id, { name:fakeName(), team:team || 0, w, col:OP_COLS[(M.nextBot + 1) % OP_COLS.length], bot:{ t:0, scan:0, cd:0, strafeT:0, strafeDir:1, target:null }, ammo:1 });
   spawnEnt(e); return e;
 }
 function teamCounts() { const c = [0, 0]; for (const e of M.ents.values()) c[e.team || 0]++; return c; }
@@ -59,7 +59,7 @@ function spawnEnt(e) {
     for (let i = 0; i < 12; i++) { const y = i / 12 * Math.PI * 2, d = new V3(-Math.sin(y), 0, -Math.cos(y)); const h = rayWorld(eye, d, 80); const L = (h ? h.d : 80) + Math.max(0, -d.dot(e.pos.clone().setY(0).normalize())) * 10; if (L > best) { best = L; by = y; } }
     e.yaw = by; }
   e.pitch = 0; e.hp = 100; e.alive = true; e.prot = 1.2; e.respawnT = 0;
-  if (e.bot) { e.bot.target = null; e.bot.path = null; e.ammo = 1; }
+  if (e.bot) { e.bot.target = null; e.bot.path = null; e.bot.state = 'roam'; e.bot.vy = e.bot.vp = 0; e.ammo = 1; }
   if (e === ME) { WEAP.zoomLvl = PROG.reticle().zoom || 0; ME.slide = 0; ME.onGround = false; ME.jumpBuf = 0; resetWeapons(G.rules.oitc); if (G.rules.oitc) WEAP.ammo[WEAP.slots[0]] = 1; HUD.hp(); HUD.ammo(); $('koBan').classList.remove('on'); }
 }
 
