@@ -13739,6 +13739,8 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.se
     if (!isAdm() || e.repeat || /INPUT|TEXTAREA/.test((e.target && e.target.tagName) || '')) return;
     if (e.code === 'KeyG' && e.shiftKey) { instantGoal(); e.preventDefault(); }
     if (e.code === 'KeyW' && e.shiftKey) { winNow(); e.preventDefault(); }
+    // Shift+M opens / closes the mod menu (same shortcut in every game)
+    if (e.code === 'KeyM' && e.shiftKey) { e.preventDefault(); e.stopPropagation(); if (typeof openAdmin === 'function') { if (!box.hidden) box.hidden = true; else openAdmin('hacks'); } }
   }, true);
   function maxSquads() {
     let n = 0;

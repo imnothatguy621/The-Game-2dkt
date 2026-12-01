@@ -13271,6 +13271,12 @@ window.__SW = { SA, saPower, saEnable, CR, modPrice, PROF, STATS, profEdit, prof
     btn.innerHTML = `<button type="button" data-k="money" style="${st}${H.money ? ';background:#ffd23f;color:#111' : ''}">💰 Mod credits: ${H.money ? 'ON' : 'OFF'}</button><button type="button" data-k="dash" style="${st}">👑 Admin dashboard</button>`;
   }
   addEventListener('kr-admin', draw);
+  // Shift+M: toggle mod credits (same shortcut in every game); Shift+D: admin dashboard
+  addEventListener('keydown', e => {
+    if (!window.KR_ADMIN || e.repeat || /INPUT|TEXTAREA|SELECT/.test((e.target && e.target.tagName) || '')) return;
+    if (e.code === 'KeyM' && e.shiftKey) { e.preventDefault(); e.stopPropagation(); H.money = !H.money; save(); tick(); draw(); try { if (typeof toast === 'function') toast('Mod credits ' + (H.money ? 'ON' : 'OFF')); } catch (_) {} }
+    if (e.code === 'KeyD' && e.shiftKey) { e.preventDefault(); location.href = '/?admin=1'; }
+  }, true);
 })();
 
 /* ================= Shared accounts, friends and lobbies (same code in Kickoff Rivals and Skywarden) =================

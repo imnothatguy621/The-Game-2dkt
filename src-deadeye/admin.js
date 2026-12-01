@@ -86,7 +86,7 @@ function modPanel(open) {
 }
 // a 🛠 button on screen for admins (menu and in matches); M key on a keyboard
 {
-  const b = document.createElement('button'); b.id = 'modBtn'; b.type = 'button'; b.textContent = '🛠 Mods'; b.hidden = true;
+  const b = document.createElement('button'); b.id = 'modBtn'; b.type = 'button'; b.textContent = '🛠 Mods (M)'; b.hidden = true;
   b.addEventListener('click', e => { e.stopPropagation(); if (G.state === 'play' && !G.online) openPause(); modPanel(true); });
   document.body.appendChild(b);
   const show = () => { b.hidden = !MOD.admin(); if (!MOD.admin()) modPanel(false); };
