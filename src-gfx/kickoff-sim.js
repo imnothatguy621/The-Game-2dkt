@@ -55,10 +55,12 @@
   const squadOf = id => { try { return id && ALL[id] ? autoSquad(ALL[id]) : null; } catch (e) { return null; } };
   simScore = function (a, b) { const r = simMatch({ ovr:ALL[a].ovr, sq:squadOf(a) }, { ovr:ALL[b].ovr, sq:squadOf(b) }); return [r.hs, r.as]; };
 
-  /* ---------------- watching a simulation: it takes a few seconds and can't be spammed ---------------- */
+  /* ---------------- simulations are instant again ---------------- */
   let LOCK = false;
   window.SIMLOCK = () => LOCK;
   function watch(title, A, B, r, done) {
+    // quick simulation: the result appears instantly (no ticker, no waiting)
+    done(); return;
     const box = document.getElementById('mcx'); if (!box) { done(); return; }
     LOCK = true;
     box.innerHTML = `<div class="box"><h3>${esc(title)}</h3><div style="display:flex;justify-content:space-between;align-items:center;font:900 italic 30px 'Segoe UI',system-ui;margin:8px 0"><span>${esc(A.code)}</span><span id="simSc">0 - 0</span><span>${esc(B.code)}</span></div>
@@ -79,7 +81,7 @@
     const b = e.target.closest('button'); if (!b) return;
     if (LOCK) { e.stopImmediatePropagation(); e.preventDefault(); return; }
     // any other Simulate button (events, Player Career, tournaments): at most one every 3 seconds
-    if (/simulat/i.test(b.textContent) || b.dataset.r === 'sim') { const now = performance.now(); if (now - lastSim < 3000) { e.stopImmediatePropagation(); e.preventDefault(); toastMsg('Slow down: one simulation at a time'); return; } lastSim = now; }
+    // (quick simulation is back: no cooldown between Simulate taps)
   }, true);
 
   /* ---------------- match report ---------------- */
