@@ -1,74 +1,90 @@
-/* ================= operators (blocky avatars), nav graph, bots ================= */
+/* ================= operators (stylised avatars), nav graph, bots ================= */
 const OP_COLS = [0x3b82f6, 0xef4444, 0xf59e0b, 0x22c55e, 0x8b5cf6, 0xec4899, 0x14b8a6, 0xf97316, 0x64748b, 0x84cc16, 0x0ea5e9, 0xa855f7];
 const TEAM_COLS = [0x2f6fdf, 0xd8343f];
-const BOX = new THREE.BoxGeometry(1, 1, 1);
 function nameSprite(name, col) {
   const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64; const g = cv.getContext('2d');
   g.font = '800 30px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.lineWidth = 6; g.strokeStyle = 'rgba(0,0,0,.75)'; g.strokeText(name, 128, 34); g.fillStyle = '#' + new THREE.Color(col).getHexString(); g.fillText(name, 128, 34);
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map:new THREE.CanvasTexture(cv), depthTest:true, transparent:true })); s.scale.set(1.6, .4, 1); return s;
 }
+// blocky operator (classic block-avatar proportions) with softly rounded edges
+const OPM = {};
+const opMat = (k, c, r) => OPM[k] || (OPM[k] = new (SET.q >= 1 ? THREE.MeshStandardMaterial : THREE.MeshLambertMaterial)(SET.q >= 1 ? { color:c, roughness:r == null ? .6 : r, metalness:0 } : { color:c }));
+let FACE = null;
+function faceTex() {
+  if (FACE) return FACE;
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64; const g = cv.getContext('2d');
+  g.fillStyle = '#1d1d1f'; g.beginPath(); g.ellipse(22, 26, 4, 6, 0, 0, Math.PI * 2); g.ellipse(42, 26, 4, 6, 0, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = '#1d1d1f'; g.lineWidth = 3.5; g.lineCap = 'round'; g.beginPath(); g.arc(32, 36, 12, .25 * Math.PI, .75 * Math.PI); g.stroke();
+  FACE = new THREE.CanvasTexture(cv); FACE.encoding = THREE.sRGBEncoding; return FACE;
+}
+const U = .355;   // one block unit in metres (character is about 1.85 m tall)
 function buildOperator(col, name, wid, camo) {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
-  const suit = new THREE.MeshLambertMaterial({ color:0x3a4250 });
-  const armor = new THREE.MeshLambertMaterial({ color:col });
-  const glow = new THREE.MeshLambertMaterial({ color:0xf2f2f2 });
-  const visor = new THREE.MeshLambertMaterial({ color:0x1d2530 });
-  const part = (sx, sy, sz, x, y, z, m, parent) => { const o = new THREE.Mesh(BOX, m); o.scale.set(sx, sy, sz); o.position.set(x, y, z); o.castShadow = SET.q >= 2; (parent || body).add(o); return o; };
+  const key = new THREE.Color(col).getHexString();
+  const shirt = opMat('shirt' + key, col, .55), pants = opMat('pants', 0x34405a, .7), skin = opMat('skin', 0xffd447, .5), shoe = opMat('shoe', 0x24272d, .6);
+  const shadow = SET.q >= 2;
+  const add = (geo, mat, x, y, z, parent) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.castShadow = shadow; (parent || body).add(o); return o; };
   const legs = [];
-  for (const s of [-1, 1]) {
-    const hip = new THREE.Group(); hip.position.set(s * .13, .86, 0); body.add(hip);
-    part(.2, .46, .22, 0, -.22, 0, suit, hip); part(.21, .44, .24, 0, -.62, .01, armor, hip); part(.22, .1, .3, 0, -.84, .04, suit, hip); part(.05, .3, .02, s * .085, -.6, .13, glow, hip);
+  for (const sd of [-1, 1]) {
+    const hip = new THREE.Group(); hip.position.set(sd * U / 2, 2 * U, 0); body.add(hip);
+    add(chamferBox(U * .98, 2 * U - .06, U * .98, .035), pants, 0, -U + .03, 0, hip);
+    add(chamferBox(U * 1.0, .07, U * 1.02, .02), shoe, 0, -2 * U + .035, -.005, hip);
     legs.push(hip);
   }
-  const torso = new THREE.Group(); torso.position.y = .88; body.add(torso);
-  part(.5, .56, .3, 0, .3, 0, armor, torso); part(.42, .2, .28, 0, .02, 0, suit, torso); part(.36, .05, .02, 0, .42, .16, glow, torso); part(.34, .4, .14, 0, .34, -.2, suit, torso);
-  const head = new THREE.Group(); head.position.y = .66; torso.add(head);
-  part(.34, .34, .34, 0, .18, 0, suit, head); part(.36, .1, .06, 0, .2, .17, visor, head); part(.36, .06, .36, 0, .36, 0, armor, head);
+  const torso = new THREE.Group(); torso.position.y = 2 * U; body.add(torso);
+  add(chamferBox(2 * U, 2 * U, U, .04), shirt, 0, U, 0, torso);
+  add(chamferBox(2 * U + .01, .1, U + .01, .02), pants, 0, .05, 0, torso);               // belt line
+  const head = new THREE.Group(); head.position.y = 2 * U; torso.add(head);
+  add(chamferBox(1.15 * U, 1.05 * U, 1.15 * U, .1), skin, 0, .52 * U, 0, head);
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(.9 * U, .9 * U), new THREE.MeshBasicMaterial({ map:faceTex(), transparent:true, depthWrite:false }));
+  face.position.set(0, .52 * U, -.58 * U - .002); face.rotation.y = Math.PI; head.add(face);
   const arms = [];
-  for (const s of [-1, 1]) {
-    const sh = new THREE.Group(); sh.position.set(s * .32, .52, 0); torso.add(sh);
-    part(.16, .16, .16, 0, 0, 0, armor, sh); part(.13, .34, .13, 0, -.2, 0, suit, sh);
-    const el = new THREE.Group(); el.position.y = -.38; sh.add(el); part(.12, .32, .12, 0, -.15, 0, armor, el);
-    arms.push({ sh, el });
+  for (const sd of [-1, 1]) {
+    const sh = new THREE.Group(); sh.position.set(sd * 1.5 * U, 1.8 * U, 0); torso.add(sh);
+    add(chamferBox(U * .98, 1.6 * U, U * .98, .035), shirt, 0, -.65 * U, 0, sh);
+    add(chamferBox(U * .96, .4 * U, U * .96, .035), skin, 0, -1.7 * U, 0, sh);                    // hand block
+    arms.push({ sh });
   }
-  const gunHolder = new THREE.Group(); gunHolder.position.set(.08, .38, .3); torso.add(gunHolder);
+  const gunHolder = new THREE.Group(); gunHolder.position.set(.35 * U, 1.55 * U, -1.5 * U); torso.add(gunHolder);
   const tag = nameSprite(name, col); tag.position.y = 2.25; root.add(tag);
-  const blob = new THREE.Mesh(new THREE.CircleGeometry(.42, 14), new THREE.MeshBasicMaterial({ color:0, transparent:true, opacity:.3, depthWrite:false })); blob.rotation.x = -Math.PI / 2; blob.position.y = .02; root.add(blob);
+  const blob = new THREE.Mesh(new THREE.CircleGeometry(.45, 14), new THREE.MeshBasicMaterial({ color:0, transparent:true, opacity:.28, depthWrite:false })); blob.rotation.x = -Math.PI / 2; blob.position.y = .02; root.add(blob);
   scene.add(root);
-  const A = { root, body, torso, head, legs, arms, gunHolder, tag, col, mats:[suit, armor, glow, visor], gunId:null, ph:Math.random() * 6 };
+  const A = { root, body, torso, head, legs, arms, gunHolder, tag, col, gunId:null, ph:Math.random() * 6 };
   setOpGun(A, wid, camo);
   return A;
 }
-function setOpGun(A, wid, camo) {
-  if (A.gunId === wid + camo) return; A.gunId = wid + camo;
-  A.gunHolder.clear(); const w = WBY[wid] || WBY.scout; const g = gunMesh(w, camo || 'none', true); g.scale.setScalar(1.5); A.gunHolder.add(g);
-}
-function disposeOp(A) { if (!A) return; A.root.removeFromParent(); A.root.traverse(o => { if (o.material && o.material.map) o.material.map.dispose(); }); }
-// pose an operator from its entity state
+const _ik = new V3(), _DN = new V3(0, -1, 0);
+// a block arm simply points its hand at a spot on the gun
+function armAim(arm, T) { arm.sh.quaternion.setFromUnitVectors(_DN, _ik.copy(T).sub(arm.sh.position).normalize()); }
+function disposeOp(A) { if (!A) return; A.root.removeFromParent(); if (A.tag) A.tag.material.map.dispose(); }
 function animOp(e, dt) {
   const A = e.av; if (!A) return;
   A.root.visible = e.alive && !(e.isLocal);
   if (!A.root.visible) return;
   A.root.position.copy(e.pos); A.root.rotation.y = e.yaw;
   const hs = Math.hypot(e.vel.x, e.vel.z), air = e.air, slide = e.slide;
-  A.ph += dt * (2.5 + hs * 1.55);
+  A.ph += dt * (2.5 + hs * 1.4);
   const k = Math.min(1, hs / 7), s = Math.sin(A.ph);
-  // forward/back relative to facing so backpedalling looks right
   const fwd = (-Math.sin(e.yaw) * e.vel.x - Math.cos(e.yaw) * e.vel.z) >= -.5 ? 1 : -1;
-  A.legs[0].rotation.set(air ? -.6 : -s * .9 * k * fwd, 0, 0); A.legs[1].rotation.set(air ? .3 : s * .9 * k * fwd, 0, 0);
-  A.body.position.y = air ? .05 : Math.abs(Math.cos(A.ph)) * .06 * k;
-  A.body.rotation.set(0, 0, 0); A.torso.rotation.set(0, 0, 0);
-  // aim: arms hold the gun forward and follow the view pitch
+  A.legs[0].rotation.set(air ? -.5 : s * .9 * k * fwd, 0, 0); A.legs[1].rotation.set(air ? .3 : -s * .9 * k * fwd, 0, 0);
+  A.body.position.y = 0; A.body.rotation.set(0, 0, 0);
   const p = clamp(e.pitch || 0, -1.2, 1.2);
-  A.torso.rotation.x = -p * .35 + k * .08;
-  A.head.rotation.x = -p * .6;
-  A.arms[0].sh.rotation.set(-1.35 - p * .6, 0, .35); A.arms[0].el.rotation.set(-.4, 0, 0);
-  A.arms[1].sh.rotation.set(-1.45 - p * .6, 0, -.15); A.arms[1].el.rotation.set(-.15, 0, 0);
-  A.gunHolder.rotation.x = -p * .6 + (e.scoped ? 0 : .08);
-  if (e.crouch) { A.body.position.y = -.3; A.legs[0].rotation.x = -1; A.legs[1].rotation.x = .2; }
-  if (slide) { A.body.position.y = -.5; A.body.rotation.x = -.9; A.legs[0].rotation.x = -1.4; A.legs[1].rotation.x = -.6; A.torso.rotation.x = .5; }
+  A.torso.rotation.set(p * .25, 0, 0);
+  A.head.rotation.x = p * .45;
+  A.gunHolder.rotation.x = p * .75;
+  if (A.gripP) { A.gunHolder.updateMatrix(); armAim(A.arms[1], _ik.copy(A.gripP).applyMatrix4(A.gunHolder.matrix).clone()); armAim(A.arms[0], _ik.copy(A.foreP).applyMatrix4(A.gunHolder.matrix).clone()); }
+  if (e.crouch) { A.body.position.y = -.3; A.legs[0].rotation.x = 1.1; A.legs[1].rotation.x = -.2; }
+  if (slide) { A.body.position.y = -.45; A.body.rotation.x = .55; A.legs[0].rotation.x = 1.4; A.legs[1].rotation.x = 1.0; }
   A.tag.visible = !G.rules.teams || M.sameTeam(e.id, 'me') || e.tagVisible;
+}
+function setOpGun(A, wid, camo) {
+  if (A.gunId === wid + camo) return; A.gunId = wid + camo;
+  A.gunHolder.clear(); const w = WBY[wid] || WBY.scout; const g = gunMesh(w, camo || 'none', true); if (!ASSETS.guns) g.scale.setScalar(1.5); A.gunHolder.add(g);
+  A.pistol = !!(w.pistol || w.melee);
+  const gs = g.userData.s, gp = g.userData.grip, fp = g.userData.fore;
+  if (gs && gp) { A.gripP = new V3(0, gp[1] * gs, -gp[0] * gs); A.foreP = fp ? new V3(0, fp[1] * gs, -fp[0] * gs) : A.gripP.clone().add(new V3(-.03, -.03, -.02)); }
+  else { A.gripP = new V3(0, -.05, .02); A.foreP = new V3(0, -.02, -.3); }
 }
 
 /* ---------- nav graph (generated from the arena) ---------- */

@@ -28,7 +28,7 @@ const UI = {
         <button class="card" data-a="go" data-v="armory"><b>Armory</b><small>Rifles, camos and reticles</small></button>
         <button class="card" data-a="go" data-v="lb"><b>Leaderboards</b><small>Global and friends</small></button>
       </div>
-      <div class="row"><button data-a="go" data-v="settings">⚙ Settings</button><button data-a="go" data-v="help">? How to play</button><a class="btn" href="/">⚽ Kickoff Rivals</a><a class="btn" href="/skywarden">✈ Skywarden</a></div>
+      <div class="row"><button data-a="go" data-v="settings">⚙ Settings</button><button data-a="go" data-v="help">? How to play</button><button data-a="go" data-v="credits">★ Credits</button><a class="btn" href="/">⚽ Kickoff Rivals</a><a class="btn" href="/skywarden">✈ Skywarden</a></div>
     </div>`;
   },
   s_modes() {
@@ -119,6 +119,16 @@ const UI = {
       <div><b>Tablet</b><br>Left thumb: move stick (anywhere on the left). Right thumb: drag to look. Hold <b>FIRE</b> to scope (drag it to fine-aim) and let go to shoot. ◎ scopes without firing. Also: jump, slide, swap, reload, knife, zoom.</div>
       <div><b>Controller</b><br>Left stick move · Right stick aim · Hold RT scope, release fire · LT scope · A jump · B slide · Y swap · X reload · RB knife</div></div>
       <h3>Credits</h3><p>Earn credits for KOs, headshots, long shots, mid-air KOs, wall-bangs and winning. Spend them in the Armory. Camos come from mastery only.</p>
+    </div>`;
+  },
+  s_credits() {
+    const L = (t, u) => `<a href="${u}" target="_blank" rel="noopener" style="color:var(--cy)">${t}</a>`;
+    return this.top('Credits') + `<div class="panel help">
+      <h3>Deadeye Protocol</h3><p>Game design and ideas: the creator of this site. Built with Claude (Anthropic).</p>
+      <h3>Guns</h3><p>“Ultimate Gun Pack” by <b>Quaternius</b> · CC0 public domain · ${L('OpenGameArt', 'https://opengameart.org/content/low-poly-guns-pack')}. Repainted in a clean colour-blocked style. The crossbow is built from its scope plus coded parts.</p>
+      <h3>Look</h3><p>Players, map and arms are built in code from bevelled blocks: block-avatar style characters, colour-blocked concrete, containers, catwalks and trims. Map style inspired by the low-poly FPS maps collection by Johannes Nienaber on ${L('Sketchfab', 'https://sketchfab.com/Johannesnienaber/collections/fps-maps-df253ccba70b44d0b6eff0978239320b')} (inspiration only, no files used).</p>
+      <h3>Tech</h3><p>${L('three.js', 'https://threejs.org')} (MIT) for 3D · ${L('PeerJS', 'https://peerjs.com')} (MIT) for online matches · ${L('Supabase', 'https://supabase.com')} for accounts, friends and leaderboards.</p>
+      <h3>Sound</h3><p>All sound effects are made in code with the Web Audio API.</p>
     </div>`;
   },
   s_pause() {

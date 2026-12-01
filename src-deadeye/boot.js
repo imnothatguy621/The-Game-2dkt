@@ -3,6 +3,7 @@ setupPost(); dynInit(); resize();
 try { buildNav(); } catch (e) { console.warn('nav', e); }
 M.ents.set('me', ME);
 UI.show('menu');
+loadAssets();
 requestAnimationFrame(frame);
 // touch extras: pause and scoreboard buttons
 $('tPause').addEventListener('click', () => openPause());

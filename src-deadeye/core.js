@@ -21,7 +21,7 @@ scene.fog = new THREE.Fog(0xc9dcef, 70, 220);
 const camera = new THREE.PerspectiveCamera(SET.fov, 1, .05, 600);
 scene.add(camera);
 const vmScene = new THREE.Scene(), vmCam = new THREE.PerspectiveCamera(62, 1, .01, 10);
-vmScene.add(new THREE.HemisphereLight(0xf2f7ff, 0x8a8070, 1.0)); { const d = new THREE.DirectionalLight(0xffffff, 1.1); d.position.set(.5, 1, .4); vmScene.add(d); }
+vmScene.add(new THREE.HemisphereLight(0xf2f7ff, 0x6a6258, .6)); { const d = new THREE.DirectionalLight(0xffffff, .85); d.position.set(.5, 1, .4); vmScene.add(d); }
 
 /* ---------- post-processing ---------- */
 const POST = { on:false };
@@ -78,118 +78,223 @@ scene.add(MOON); scene.add(MOON.target);
   scene.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors:true, side:THREE.BackSide, fog:false })));
 }
 
-/* ---------- textures ---------- */
-function gridTex(base, line, accent, n) {
+/* ---------- materials: clean colour blocks, soft ground occlusion, no noisy textures ---------- */
+function panelTex(base, line, n) {
   const cv = document.createElement('canvas'); cv.width = cv.height = 256; const g = cv.getContext('2d');
   g.fillStyle = base; g.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 2600; i++) { g.fillStyle = `rgba(255,255,255,${Math.random() * .035})`; g.fillRect(Math.random() * 256, Math.random() * 256, 2, 2); }
-  g.strokeStyle = line; g.lineWidth = 2; g.strokeRect(1, 1, 254, 254);
-  g.strokeStyle = accent; g.lineWidth = 1; for (let i = 1; i < n; i++) { const p = i * 256 / n; g.beginPath(); g.moveTo(p, 0); g.lineTo(p, 256); g.moveTo(0, p); g.lineTo(256, p); g.stroke(); }
-  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); t.encoding = THREE.sRGBEncoding; return t;
+  g.strokeStyle = line; g.lineWidth = 3; g.strokeRect(1.5, 1.5, 253, 253);
+  if (n > 1) { g.lineWidth = 1.5; for (let i = 1; i < n; i++) { const p = i * 256 / n; g.beginPath(); g.moveTo(p, 0); g.lineTo(p, 256); g.moveTo(0, p); g.lineTo(256, p); g.stroke(); } }
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); t.encoding = THREE.sRGBEncoding; return t;
 }
-const TEX = { floor:gridTex('#9ea6b0', '#848d99', '#929aa5', 4), wall:gridTex('#cfd4db', '#b3bac4', '#c2c8d0', 2), dark:gridTex('#5f6b7a', '#4b5664', '#56616f', 2), crate:gridTex('#d98a3d', '#a8642a', '#c77a35', 2) };
-function worldMat(tex, size, color, rough) {
-  const m = new THREE.MeshLambertMaterial({ map:tex, color:color || 0xffffff });
+// world-space (triplanar) panels plus a soft darkening where walls meet the ground
+function worldMat(tex, size, color, rough, metal) {
+  const C = SET.q >= 1 ? THREE.MeshStandardMaterial : THREE.MeshLambertMaterial;
+  const o = { color:color == null ? 0xffffff : color }; if (tex) o.map = tex; if (SET.q >= 1) { o.roughness = rough == null ? .85 : rough; o.metalness = metal || 0; }
+  const m = new C(o);
   m.onBeforeCompile = sh => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying vec3 vN;').replace('#include <project_vertex>', '#include <project_vertex>\nvW = (modelMatrix * vec4(transformed, 1.)).xyz; vN = normalize(mat3(modelMatrix) * objectNormal);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying vec3 vN;').replace('#include <map_fragment>', `
-      vec3 an = abs(vN); vec2 tuv = an.y > .5 ? vW.xz : an.x > .5 ? vW.zy : vW.xy;
-      vec4 texelColor = texture2D(map, tuv / ${size.toFixed(1)}); texelColor = mapTexelToLinear(texelColor); diffuseColor *= texelColor;`);
+      vec3 an = abs(vN);
+      ${tex ? `vec2 tuv = an.y > .5 ? vW.xz : an.x > .5 ? vW.zy : vW.xy; vec4 texelColor = texture2D(map, tuv / ${size.toFixed(1)}); texelColor = mapTexelToLinear(texelColor); diffuseColor *= texelColor;` : ''}
+      if (an.y < .5) diffuseColor.rgb *= mix(.6, 1., smoothstep(0., 1.2, vW.y));`);
   };
-  m.customProgramCacheKey = () => 'tri' + size;
+  m.customProgramCacheKey = () => 'tri' + size + !!tex;
   return m;
 }
-const MAT = { floor:worldMat(TEX.floor, 4, 0xffffff, .9), wall:worldMat(TEX.wall, 2, 0xffffff, .7), dark:worldMat(TEX.dark, 2, 0xffffff, .75), crate:worldMat(TEX.crate, 2, 0xffffff, .65) };
+const TEX = { floor:panelTex('#bdb7ac', '#a59f94', 2), concrete:panelTex('#ebe6dc', '#d9d3c8', 1), slate:panelTex('#5d6e83', '#53637a', 1) };
+const MAT = {
+  floor:worldMat(TEX.floor, 4, 0xffffff, .95), wall:worldMat(TEX.concrete, 3, 0xffffff, .9), dark:worldMat(TEX.slate, 3, 0xffffff, .85),
+  trim:worldMat(null, 1, 0x6f6a62, .9), metal:worldMat(null, 1, 0x5b636e, .42, .55), steel:worldMat(null, 1, 0x8b939d, .35, .6),
+  orange:worldMat(null, 1, 0xe8772e, .42, .12), teal:worldMat(null, 1, 0x1f9e93, .42, .12), yellow:worldMat(null, 1, 0xf2c230, .5, .05),
+  blue:worldMat(null, 1, 0x3b6fb6, .45, .12), red:worldMat(null, 1, 0xc4473d, .45, .12), crate:worldMat(null, 1, 0xe8772e, .42, .12), white:worldMat(null, 1, 0xf2efe8, .6),
+};
 
-/* ---------- arena: solids are boxes and axis ramps ---------- */
-const SOLIDS = [];       // {t:'box', x0,x1,y0,y1,z0,z1} | {t:'ramp', x0,x1,z0,z1, axis:'x'|'z', h0, h1, y0}
+/* ---------- static geometry is merged per material: few draw calls, high frame rate ---------- */
+const SOLIDS = [];       // {t:'box', x0,x1,y0,y1,z0,z1} | {t:'ramp', x0,x1,z0,z1, axis:'x'|'z', h0, h1, thick}
 const PADS = [];         // jump pads {x,z,y,r,vx,vy,vz}
 const NEON = [];
 const ARENA = new THREE.Group(); scene.add(ARENA);
-const NEON_COLS = [0x00e5ff, 0xff2bd6, 0xffd23f, 0x7cff6b];
-// the simple look has no glowing trims (fewer draw calls, higher frame rate)
-function neonStrip(x, y, z, sx, sy, sz, col) {
-  const m = new THREE.Object3D(); m.position.set(x, y, z); return m;
+const STATIC = new Map();
+const _GC = new Map();
+// a box with a 1-segment chamfer on every edge (catches the light, looks manufactured)
+function chamferBox(sx, sy, sz, b) {
+  b = Math.min(b, sx * .3, sy * .3, sz * .3); const k = [sx, sy, sz, b].map(v => v.toFixed(3)).join(); if (_GC.has(k)) return _GC.get(k);
+  const w = sx / 2 - b, h = sy / 2 - b, sh = new THREE.Shape(); sh.moveTo(-w, -h); sh.lineTo(w, -h); sh.lineTo(w, h); sh.lineTo(-w, h); sh.lineTo(-w, -h);
+  const g = new THREE.ExtrudeGeometry(sh, { depth:Math.max(.001, sz - 2 * b), bevelEnabled:true, bevelThickness:b, bevelSize:b, bevelSegments:1, curveSegments:1 });
+  g.translate(0, 0, -(sz - 2 * b) / 2); g.deleteAttribute('uv'); _GC.set(k, g); return g;
 }
+function addGeo(geo, mat, x, y, z, rx, ry, rz) {
+  const g = geo.index ? geo.toNonIndexed() : geo.clone(); if (g.attributes.uv) g.deleteAttribute('uv');
+  const m = new THREE.Matrix4().compose(new V3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx || 0, ry || 0, rz || 0)), new V3(1, 1, 1));
+  g.applyMatrix4(m); if (!STATIC.has(mat)) STATIC.set(mat, []); STATIC.get(mat).push(g);
+}
+const vbox = (x0, x1, y0, y1, z0, z1, mat, b) => addGeo(chamferBox(x1 - x0, y1 - y0, z1 - z0, b == null ? .05 : b), mat, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+function flushStatic() {
+  for (const [mat, list] of STATIC) {
+    let n = 0; for (const g of list) n += g.attributes.position.count;
+    const P = new Float32Array(n * 3), N = new Float32Array(n * 3); let o = 0;
+    for (const g of list) { P.set(g.attributes.position.array, o * 3); N.set(g.attributes.normal.array, o * 3); o += g.attributes.position.count; g.dispose(); }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3)); geo.computeBoundingSphere();
+    const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = SET.q >= 2; m.matrixAutoUpdate = false; m.updateMatrix(); ARENA.add(m);
+  }
+  STATIC.clear();
+}
+// soft contact shadows around everything that stands on the ground (one merged mesh)
+const AO = { pos:[], uv:[] };
+function aoRect(x0, x1, z0, z1, y, w) {
+  const q = (ax, az, bx, bz, cx, cz, dx, dz) => { AO.pos.push(ax, y, az, bx, y, bz, cx, y, cz, ax, y, az, cx, y, cz, dx, y, dz); AO.uv.push(0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1); };
+  q(x0, z0, x1, z0, x1 + w, z0 - w, x0 - w, z0 - w); q(x1, z0, x1, z1, x1 + w, z1 + w, x1 + w, z0 - w);
+  q(x1, z1, x0, z1, x0 - w, z1 + w, x1 + w, z1 + w); q(x0, z1, x0, z0, x0 - w, z0 - w, x0 - w, z1 + w);
+}
+function flushAO() {
+  const cv = document.createElement('canvas'); cv.width = 4; cv.height = 64; const g = cv.getContext('2d'); const gr = g.createLinearGradient(0, 0, 0, 64);
+  gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(.35, 'rgba(0,0,0,.45)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 4, 64);
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(AO.pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(AO.uv, 2));
+  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map:new THREE.CanvasTexture(cv), transparent:true, opacity:.24, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-2 }));
+  m.renderOrder = 1; ARENA.add(m);
+}
+function neonStrip(x, y, z) { const m = new THREE.Object3D(); m.position.set(x, y, z); return m; }
 function box(x0, x1, y0, y1, z0, z1, mat, opts) {
   opts = opts || {};
   const s = { t:'box', x0, x1, y0, y1, z0, z1, pen:opts.pen != null ? opts.pen : 1 }; SOLIDS.push(s);
-  const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), mat || MAT.wall);
-  m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); m.castShadow = SET.q >= 2; m.receiveShadow = SET.q >= 2; ARENA.add(m);
-  if (opts.neon != null) { const c = opts.neon, w = .08;
-    neonStrip((x0 + x1) / 2, y1 + .005, z0 + w / 2, x1 - x0, .06, w, c); neonStrip((x0 + x1) / 2, y1 + .005, z1 - w / 2, x1 - x0, .06, w, c);
-    neonStrip(x0 + w / 2, y1 + .005, (z0 + z1) / 2, w, .06, z1 - z0, c); neonStrip(x1 - w / 2, y1 + .005, (z0 + z1) / 2, w, .06, z1 - z0, c); }
-  s.mesh = m; return s;
+  if (opts.hidden) return s;
+  const h = y1 - y0, b = Math.min(.08, h * .2);
+  vbox(x0, x1, y0, y1, z0, z1, mat || MAT.wall, b);
+  // ground every tall block with a curb and finish it with a painted cap
+  if (y0 === 0 && h >= 1.5 && opts.curb !== false) vbox(x0 - .06, x1 + .06, 0, .28, z0 - .06, z1 + .06, MAT.trim, .03);
+  if (opts.cap) { const c = opts.cap, t = .22, e = .05, ya = y1 - .2, yb = y1 + .03;   // painted cap trim around the top edge
+    vbox(x0 - e, x1 + e, ya, yb, z0 - e, z0 + t, c, .03); vbox(x0 - e, x1 + e, ya, yb, z1 - t, z1 + e, c, .03);
+    vbox(x0 - e, x0 + t, ya, yb, z0 + t, z1 - t, c, .03); vbox(x1 - t, x1 + e, ya, yb, z0 + t, z1 - t, c, .03); }
+  if (y0 === 0 && opts.ao !== false) aoRect(x0 - .06, x1 + .06, z0 - .06, z1 + .06, .012, h >= 1.5 ? .9 : .6);
+  return s;
 }
 function ramp(x0, x1, z0, z1, axis, h0, h1, mat, thick) {
   const s = { t:'ramp', x0, x1, z0, z1, axis, h0, h1, y0:0, thick:thick || 0 }; SOLIDS.push(s);
-  // wedge geometry
-  const g = new THREE.BufferGeometry(), hi = Math.max(h0, h1);
+  const g = new THREE.BufferGeometry();
   const H = (x, z) => axis === 'x' ? lerp(h0, h1, (x - x0) / (x1 - x0)) : lerp(h0, h1, (z - z0) / (z1 - z0));
   const P = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => [x, H(x, z), z]);
   const v = []; const tri = (a, b, c) => v.push(...a, ...b, ...c); const B = p => [p[0], thick ? p[1] - thick : 0, p[2]];
   tri(P[0], P[3], P[2]); tri(P[0], P[2], P[1]); if (thick) { tri(B(P[0]), B(P[2]), B(P[3])); tri(B(P[0]), B(P[1]), B(P[2])); }
   for (let i = 0; i < 4; i++) { const a = P[i], b = P[(i + 1) % 4]; tri(B(a), b, a); tri(B(a), B(b), b); }
   g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals();
-  const m = new THREE.Mesh(g, mat || MAT.dark); m.castShadow = true; m.receiveShadow = true; ARENA.add(m);
-  // rails
-  const c = 0xff2bd6;
-  if (axis === 'x') { for (const z of [z0 + .05, z1 - .05]) { const l = x1 - x0, a = Math.atan2(h1 - h0, l), len = Math.hypot(l, h1 - h0); const r = neonStrip((x0 + x1) / 2, (h0 + h1) / 2 + .03, z, len, .05, .06, c); r.rotation.z = a; } }
-  else { for (const x of [x0 + .05, x1 - .05]) { const l = z1 - z0, a = Math.atan2(h1 - h0, l), len = Math.hypot(l, h1 - h0); const r = neonStrip(x, (h0 + h1) / 2 + .03, (z0 + z1) / 2, .06, .05, len, c); r.rotation.x = -a; } }
-  s.mesh = m; s.hi = hi; return s;
+  addGeo(g, mat || MAT.metal, 0, 0, 0);
+  // yellow edge trims along the slope, chunky so they read from far away
+  const len = axis === 'x' ? Math.hypot(x1 - x0, h1 - h0) : Math.hypot(z1 - z0, h1 - h0), ang = Math.atan2(h1 - h0, axis === 'x' ? x1 - x0 : z1 - z0), my = (h0 + h1) / 2;
+  if (axis === 'x') for (const z of [z0 + .09, z1 - .09]) addGeo(chamferBox(len, .1, .18, .03), MAT.yellow, (x0 + x1) / 2, my + .03, z, 0, 0, ang);
+  else for (const x of [x0 + .09, x1 - .09]) addGeo(chamferBox(.18, .1, len, .03), MAT.yellow, x, my + .03, (z0 + z1) / 2, -ang, 0, 0);
+  if (thick) {
+    // catwalk: railings on both sides and a support pillar in the middle
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, top = H(cx, cz);
+    box(cx - .35, cx + .35, 0, top - thick, cz - .35, cz + .35, MAT.metal, { pen:0, curb:false });
+    vbox(cx - .6, cx + .6, 0, .2, cz - .6, cz + .6, MAT.trim, .03);
+    for (const sd of [0, 1]) {
+      const rails = axis === 'x' ? [[(x0 + x1) / 2, sd ? z1 - .05 : z0 + .05]] : [[sd ? x1 - .05 : x0 + .05, (z0 + z1) / 2]];
+      for (const [rx, rz] of rails) {
+        if (axis === 'x') addGeo(chamferBox(len, .08, .08, .02), MAT.steel, rx, my + 1.0, rz, 0, 0, ang);
+        else addGeo(chamferBox(.08, .08, len, .02), MAT.steel, rx, my + 1.0, rz, -ang, 0, 0);
+        for (let t = 0; t <= 4; t++) { const px = axis === 'x' ? lerp(x0 + .1, x1 - .1, t / 4) : rx, pz = axis === 'x' ? rz : lerp(z0 + .1, z1 - .1, t / 4); vbox(px - .04, px + .04, H(px, pz), H(px, pz) + 1.0, pz - .04, pz + .04, MAT.steel, .015); }
+      }
+    }
+  } else if (Math.min(h0, h1) === 0) aoRect(x0, x1, z0, z1, .012, .5);
+  return s;
 }
+function hazardTex() {
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 32; const g = cv.getContext('2d');
+  g.fillStyle = '#f2c230'; g.fillRect(0, 0, 256, 32); g.fillStyle = '#22252b';
+  for (let x = -32; x < 256 + 32; x += 32) { g.beginPath(); g.moveTo(x, 32); g.lineTo(x + 16, 32); g.lineTo(x + 32, 0); g.lineTo(x + 16, 0); g.fill(); }
+  const t = new THREE.CanvasTexture(cv); t.wrapS = THREE.RepeatWrapping; t.repeat.set(5, 1); t.encoding = THREE.sRGBEncoding; return t;
+}
+const HAZ = new THREE.MeshLambertMaterial({ map:hazardTex() });
 function pad(x, z, y, vx, vy, vz) {
   PADS.push({ x, z, y, r:1.3, vx, vy, vz });
-  const ring = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.35, .12, 28), new THREE.MeshLambertMaterial({ color:0x4a5260 })); ring.position.set(x, y + .06, z); ARENA.add(ring);
-  const glow = new THREE.Mesh(new THREE.CircleGeometry(1.05, 28), new THREE.MeshBasicMaterial({ color:0x45c35a })); glow.rotation.x = -Math.PI / 2; glow.position.set(x, y + .125, z); ARENA.add(glow); NEON.push(glow);
-  const ar = new THREE.Mesh(new THREE.ConeGeometry(.4, .7, 3), new THREE.MeshBasicMaterial({ color:0xffffff, transparent:true, opacity:.85 })); ar.position.set(x, y + .9, z); ARENA.add(ar);
+  addGeo(new THREE.CylinderGeometry(1.35, 1.5, .16, 24), MAT.metal, x, y + .08, z);
+  addGeo(new THREE.CylinderGeometry(1.05, 1.1, .05, 24), MAT.teal, x, y + .18, z);
+  // hazard stripes around the pad
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.55, 1.95, 32, 1), HAZ); ring.rotation.x = -Math.PI / 2; ring.position.set(x, y + .015, z); ARENA.add(ring);
+  // the uv of a ring runs radially; remap so stripes go around it
+  { const pos = ring.geometry.attributes.position, uv = ring.geometry.attributes.uv; for (let i = 0; i < pos.count; i++) { const px = pos.getX(i), py = pos.getY(i); uv.setXY(i, (Math.atan2(py, px) / (Math.PI * 2) + .5) * 4, Math.hypot(px, py) > 1.75 ? 1 : 0); } }
+  const ar = new THREE.Mesh(new THREE.ConeGeometry(.38, .6, 4), new THREE.MeshLambertMaterial({ color:0xffffff, transparent:true, opacity:.9 })); ar.position.set(x, y + .9, z); ARENA.add(ar);
   PADS[PADS.length - 1].arrow = ar;
+}
+// shipping-container style crate: painted body with chunky vertical ribs and a dark frame
+function container(x0, x1, h, z0, z1, mat) {
+  box(x0, x1, 0, h, z0, z1, mat, { pen:1, curb:false });
+  const rib = (a, b, along) => { for (let i = 1; i <= 3; i++) { const t = i / 4; if (along === 'x') { const x = lerp(x0, x1, t); vbox(x - .06, x + .06, .08, h - .12, a - .05, a + .05, mat, .02); vbox(x - .06, x + .06, .08, h - .12, b - .05, b + .05, mat, .02); } else { const z = lerp(z0, z1, t); vbox(a - .05, a + .05, .08, h - .12, z - .06, z + .06, mat, .02); vbox(b - .05, b + .05, .08, h - .12, z - .06, z + .06, mat, .02); } } };
+  rib(z0, z1, 'x'); rib(x0, x1, 'z');
+  vbox(x0 - .04, x1 + .04, h - .12, h + .02, z0 - .04, z1 + .04, MAT.metal, .03);
+  vbox(x0 - .04, x1 + .04, 0, .1, z0 - .04, z1 + .04, MAT.metal, .03);
+}
+function barrels(cx, cz, mat) {
+  box(cx - .85, cx + .85, 0, 1.15, cz - .85, cz + .85, null, { hidden:true, pen:1 });
+  const geo = new THREE.CylinderGeometry(.38, .38, 1.1, 14), band = new THREE.CylinderGeometry(.4, .4, .08, 14);
+  for (const [dx, dz] of [[-.4, -.35], [.42, -.3], [0, .42]]) { addGeo(geo, mat, cx + dx, .55, cz + dz); addGeo(band, MAT.metal, cx + dx, .3, cz + dz); addGeo(band, MAT.metal, cx + dx, .82, cz + dz); }
+  aoRect(cx - .8, cx + .8, cz - .8, cz + .8, .012, .5);
+}
+// a door frame painted on a wall face (detail where it makes sense)
+function doorFrame(x, z, nx, nz, w, hgt) {
+  const t = .12, d = .08, ox = x + nx * d / 2, oz = z + nz * d / 2;
+  if (nx) { vbox(ox - d / 2, ox + d / 2, 0, hgt, z - w / 2 - t, z - w / 2, MAT.metal, .02); vbox(ox - d / 2, ox + d / 2, 0, hgt, z + w / 2, z + w / 2 + t, MAT.metal, .02); vbox(ox - d / 2, ox + d / 2, hgt, hgt + t, z - w / 2 - t, z + w / 2 + t, MAT.metal, .02); vbox(ox - .01, ox + .01, 0, hgt, z - w / 2, z + w / 2, MAT.blue, .005); }
+  else { vbox(x - w / 2 - t, x - w / 2, 0, hgt, oz - d / 2, oz + d / 2, MAT.metal, .02); vbox(x + w / 2, x + w / 2 + t, 0, hgt, oz - d / 2, oz + d / 2, MAT.metal, .02); vbox(x - w / 2 - t, x + w / 2 + t, hgt, hgt + t, oz - d / 2, oz + d / 2, MAT.metal, .02); vbox(x - w / 2, x + w / 2, 0, hgt, oz - .01, oz + .01, MAT.blue, .005); }
 }
 const M4 = (fx, fz) => [[1, 1], [-1, 1], [1, -1], [-1, -1]].filter(([a, b]) => (fx || a === 1) && (fz || b === 1));
 function buildArena() {
   const S = 34;
-  // floor
-  const f = new THREE.Mesh(new THREE.PlaneGeometry(S * 2, S * 2), MAT.floor); f.rotation.x = -Math.PI / 2; f.receiveShadow = true; ARENA.add(f);
-  // outer walls
-  box(-S - 1, S + 1, 0, 9, -S - 1, -S, MAT.dark, { neon:0x00e5ff, pen:0 }); box(-S - 1, S + 1, 0, 9, S, S + 1, MAT.dark, { neon:0x00e5ff, pen:0 });
-  box(-S - 1, -S, 0, 9, -S, S, MAT.dark, { neon:0x00e5ff, pen:0 }); box(S, S + 1, 0, 9, -S, S, MAT.dark, { neon:0x00e5ff, pen:0 });
+  // floor with painted lane lines
+  const f = new THREE.Mesh(new THREE.PlaneGeometry(S * 2, S * 2), MAT.floor); f.rotation.x = -Math.PI / 2; f.receiveShadow = SET.q >= 2; ARENA.add(f);
+  for (const s of [1, -1]) { vbox(-9, 9, 0, .02, s * 11 - .09, s * 11 + .09, MAT.yellow, .005); vbox(s * 11 - .09, s * 11 + .09, 0, .02, -9, 9, MAT.yellow, .005); }
+  // outer walls: slate with concrete buttresses, a cap and a run of pipes
+  box(-S - 1, S + 1, 0, 9, -S - 1, -S, MAT.dark, { pen:0, cap:MAT.trim }); box(-S - 1, S + 1, 0, 9, S, S + 1, MAT.dark, { pen:0, cap:MAT.trim });
+  box(-S - 1, -S, 0, 9, -S, S, MAT.dark, { pen:0, cap:MAT.trim }); box(S, S + 1, 0, 9, -S, S, MAT.dark, { pen:0, cap:MAT.trim });
+  for (let i = -30; i <= 30; i += 10) for (const s of [1, -1]) {
+    vbox(i - .35, i + .35, 0, 9, s * S - (s > 0 ? .3 : -.3) - .0, s * S, MAT.wall, .05); vbox(s * S - (s > 0 ? .3 : -.3), s * S, 0, 9, i - .35, i + .35, MAT.wall, .05);
+  }
+  const pipe = new THREE.CylinderGeometry(.14, .14, S * 2 - .8, 10);
+  for (const s of [1, -1]) for (const y of [3.4, 3.8]) { addGeo(pipe, MAT.steel, 0, y, s * (S - .2), 0, 0, Math.PI / 2); addGeo(pipe, MAT.steel, s * (S - .2), y, 0, Math.PI / 2, 0, 0); }
   // central tower with low cover on top
-  box(-4, 4, 0, 6, -4, 4, MAT.wall, { neon:0xffd23f });
-  box(-4, -3.6, 6, 7.1, -4, -1.2, MAT.dark); box(3.6, 4, 6, 7.1, 1.2, 4, MAT.dark); box(-1.2, 1.2, 6, 7.3, -.3, .3, MAT.dark);
+  box(-4, 4, 0, 6, -4, 4, MAT.wall, { cap:MAT.teal });
+  box(-4, -3.6, 6, 7.1, -4, -1.2, MAT.metal); box(3.6, 4, 6, 7.1, 1.2, 4, MAT.metal); box(-1.2, 1.2, 6, 7.3, -.3, .3, MAT.metal);
+  for (const [a, b] of M4(true, true)) vbox(a * 4 - .3 * (a > 0 ? 1 : 0) - (a < 0 ? .0 : 0) + (a < 0 ? 0 : 0) - (a > 0 ? 0 : .0), a * 4 + (a > 0 ? .08 : -.08) + (a > 0 ? 0 : 0), 0, 6, b * 4 - (b > 0 ? .3 : -.3), b * 4 + (b > 0 ? .08 : -.08), MAT.metal, .02);
   ramp(4, 14, -1.6, 1.6, 'x', 6, 0); ramp(-14, -4, -1.6, 1.6, 'x', 0, 6);
   // corner towers
   for (const [a, b] of M4(true, true)) {
     const x0 = a > 0 ? 18 : -28, x1 = a > 0 ? 28 : -18, z0 = b > 0 ? 18 : -28, z1 = b > 0 ? 28 : -18;
-    box(x0, x1, 0, 9, z0, z1, MAT.wall, { neon:0x00e5ff });
+    box(x0, x1, 0, 9, z0, z1, MAT.wall, { cap:MAT.orange });
+    // bolted metal plates on the corners
+    for (const cx of [x0, x1]) for (const cz of [z0, z1]) vbox(cx - .25, cx + .25, 0, 9, cz - .25, cz + .25, MAT.metal, .04);
     // parapets
-    box(x0, x1, 9, 10.1, a * b > 0 ? (b > 0 ? z1 - .4 : z0) : (b > 0 ? z1 - .4 : z0), a * b > 0 ? (b > 0 ? z1 : z0 + .4) : (b > 0 ? z1 : z0 + .4), MAT.dark);
-    box(a > 0 ? x1 - .4 : x0, a > 0 ? x1 : x0 + .4, 9, 10.1, z0, z1, MAT.dark);
+    box(x0, x1, 9, 10.1, b > 0 ? z1 - .4 : z0, b > 0 ? z1 : z0 + .4, MAT.metal);
+    box(a > 0 ? x1 - .4 : x0, a > 0 ? x1 : x0 + .4, 9, 10.1, z0, z1, MAT.metal);
+    doorFrame(a > 0 ? x0 : x1, (z0 + z1) / 2, a > 0 ? -1 : 1, 0, 1.6, 2.6);
     pad(a * 13.5, b * 13.5, 0, a * 3.4, 20.5, b * 3.4);
   }
   // side buildings (north/south and east/west)
   for (const s of [1, -1]) {
-    box(-6, 6, 0, 4, s > 0 ? 20 : -28, s > 0 ? 28 : -20, MAT.wall, { neon:0xff2bd6 });
+    box(-6, 6, 0, 4, s > 0 ? 20 : -28, s > 0 ? 28 : -20, MAT.wall, { cap:MAT.teal });
     ramp(-1.6, 1.6, s > 0 ? 12 : -20, s > 0 ? 20 : -12, 'z', s > 0 ? 0 : 4, s > 0 ? 4 : 0);
-    box(s > 0 ? 20 : -28, s > 0 ? 28 : -20, 0, 4, -6, 6, MAT.wall, { neon:0xff2bd6 });
+    box(s > 0 ? 20 : -28, s > 0 ? 28 : -20, 0, 4, -6, 6, MAT.wall, { cap:MAT.teal });
     ramp(s > 0 ? 12 : -20, s > 0 ? 20 : -12, -1.6, 1.6, 'x', s > 0 ? 0 : 4, s > 0 ? 4 : 0);
-    // bridges up to the corner towers
+    doorFrame(-4, s > 0 ? 20 : -20, 0, s > 0 ? -1 : 1, 1.6, 2.5); doorFrame(4, s > 0 ? 20 : -20, 0, s > 0 ? -1 : 1, 1.6, 2.5);
+    doorFrame(s > 0 ? 20 : -20, -4, s > 0 ? -1 : 1, 0, 1.6, 2.5); doorFrame(s > 0 ? 20 : -20, 4, s > 0 ? -1 : 1, 0, 1.6, 2.5);
+    // catwalk bridges up to the corner towers
     for (const t of [1, -1]) {
-      ramp(t > 0 ? 6 : -18, t > 0 ? 18 : -6, s > 0 ? 22 : -25, s > 0 ? 25 : -22, 'x', t > 0 ? 4 : 9, t > 0 ? 9 : 4, null, .6);
-      ramp(s > 0 ? 22 : -25, s > 0 ? 25 : -22, t > 0 ? 6 : -18, t > 0 ? 18 : -6, 'z', t > 0 ? 4 : 9, t > 0 ? 9 : 4, null, .6);
+      ramp(t > 0 ? 6 : -18, t > 0 ? 18 : -6, s > 0 ? 22 : -25, s > 0 ? 25 : -22, 'x', t > 0 ? 4 : 9, t > 0 ? 9 : 4, MAT.metal, .6);
+      ramp(s > 0 ? 22 : -25, s > 0 ? 25 : -22, t > 0 ? 6 : -18, t > 0 ? 18 : -6, 'z', t > 0 ? 4 : 9, t > 0 ? 9 : 4, MAT.metal, .6);
     }
     // jump pads onto the central tower
     pad(0, s * 8.2, 0, 0, 17.5, -s * 4.2);
   }
-  // cover crates and walls
+  // cover: containers, concrete barriers and barrels
+  const CC = [MAT.orange, MAT.teal, MAT.blue, MAT.red];
   for (const [a, b] of M4(true, true)) {
-    box(a * 9 - 1, a * 9 + 1, 0, 1.6, b * 16 - 1, b * 16 + 1, MAT.crate, { pen:1 });
-    box(a * 16 - 1, a * 16 + 1, 0, 1.6, b * 9 - 1, b * 9 + 1, MAT.crate, { pen:1 });
-    box(a * 9 - .3, a * 9 + .3, 0, 2.4, b * 7 - 2, b * 7 + 2, MAT.dark, { neon:0xffd23f });
-    box(a * 30 - 1.2, a * 30 + 1.2, 0, 2.2, b * 12 - 1.2, b * 12 + 1.2, MAT.crate);
-    box(a * 12 - 1.2, a * 12 + 1.2, 0, 2.2, b * 30 - 1.2, b * 30 + 1.2, MAT.crate);
+    const k = (a > 0 ? 1 : 0) + (b > 0 ? 2 : 0);
+    container(a * 9 - 1, a * 9 + 1, 1.6, b * 16 - 1, b * 16 + 1, CC[k]);
+    container(a * 16 - 1, a * 16 + 1, 1.6, b * 9 - 1, b * 9 + 1, CC[(k + 1) % 4]);
+    box(a * 9 - .3, a * 9 + .3, 0, 2.4, b * 7 - 2, b * 7 + 2, MAT.wall, { cap:MAT.orange });
+    container(a * 30 - 1.2, a * 30 + 1.2, 2.2, b * 12 - 1.2, b * 12 + 1.2, CC[(k + 2) % 4]);
+    container(a * 12 - 1.2, a * 12 + 1.2, 2.2, b * 30 - 1.2, b * 30 + 1.2, CC[(k + 3) % 4]);
+    barrels(a * 31.4, b * 16.5, k % 2 ? MAT.red : MAT.blue);
   }
-  // floor neon lines
-  for (const s of [1, -1]) { neonStrip(0, .01, s * 11, 18, .02, .1, 0x00e5ff); neonStrip(s * 11, .01, 0, .1, .02, 18, 0x00e5ff); }
+  flushStatic(); flushAO();
 }
 buildArena();
 const SPAWNS = [];

@@ -73,7 +73,7 @@ const FLASH = new THREE.Sprite(new THREE.SpriteMaterial({ map:(() => { const cv 
 FLASH.scale.setScalar(.25); FLASH.visible = false; vmScene.add(FLASH);
 function equipVM() {
   const w = WEAP.cur(); if (WEAP.vm) VM.remove(WEAP.vm);
-  WEAP.vm = gunMesh(w, PROG.camoFor(w.id)); WEAP.vm.scale.setScalar(w.pistol || w.melee ? .75 : .5); WEAP.vmW = w.id; VM.add(WEAP.vm);
+  WEAP.vm = gunMesh(w, PROG.camoFor(w.id)); WEAP.vm.scale.setScalar(w.pistol || w.melee ? .6 : .42); WEAP.vmW = w.id; VM.add(WEAP.vm);
   WEAP.swapT = .3; WEAP.scope = 0; WEAP.holding = false;
   if (WEAP.ammo[w.id] == null) WEAP.ammo[w.id] = w.mag;
   HUD.weapon();
@@ -243,10 +243,10 @@ function weaponTick(dt) {
   const swap = WEAP.swapT / .3, rel = WEAP.reloadT > 0 ? Math.sin(Math.min(1, (w.reload - WEAP.reloadT) / w.reload) * Math.PI) : 0;
   const mel = WEAP.meleeT > 0 ? Math.sin((1 - WEAP.meleeT / .3) * Math.PI) : 0;
   const breathe = Math.sin(t * 1.6) * .004;
-  vm.position.set(.19 + bobX - mel * .12, -.18 - bobY - swap * .25 - rel * .12 + breathe + (ME.slide > 0 ? -.03 : 0), -.36 - (w.pistol ? -.04 : 0) + WEAP.recoil * .06);
-  vm.rotation.set(WEAP.recoil * .18 - rel * .5 - swap * .6 + mel * .2, mel * .9, ME.slide > 0 ? .15 : rel * .3);
+  vm.position.set(.15 + bobX - mel * .12, -.14 - bobY - swap * .25 - rel * .12 + breathe + (ME.slide > 0 ? -.03 : 0), -.3 - (w.pistol ? -.04 : 0) + WEAP.recoil * .06);
+  vm.rotation.set(WEAP.recoil * .18 - rel * .5 - swap * .6 + mel * .2, .05 + mel * .9, ME.slide > 0 ? .15 : rel * .3);
   vm.visible = WEAP.scope < .6;
-  FLASH.position.set(.2, -.14, -.4 - w.len * .45);
+  FLASH.position.set(.15, -.12, -.3 - w.len * (w.pistol || w.melee ? .6 : .42));
   if (FLASH.visible && WEAP.recoil < .6) FLASH.visible = false;
   // scope overlay
   HUD.scope(WEAP.scope, w);

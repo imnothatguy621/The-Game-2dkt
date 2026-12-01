@@ -1,0 +1,7 @@
+Deadeye Protocol assets
+
+guns.glb  "Ultimate Gun Pack" by Quaternius, CC0 1.0 (public domain)
+          https://opengameart.org/content/low-poly-guns-pack  (converted from OBJ, merged and quantized)
+
+Everything else (players, arms, map, props) is built in code. Map style inspired by
+https://sketchfab.com/Johannesnienaber/collections/fps-maps-df253ccba70b44d0b6eff0978239320b (no files used).
