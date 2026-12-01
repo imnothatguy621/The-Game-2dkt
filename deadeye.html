@@ -7495,6 +7495,8 @@ window.__DP = { G, M, ME, NET, UI, PROG, WEAP, startMatch, leaveMatch, SET };
       toast(`Signed in as <b>${esc(SOC.name)}</b>. It's the same account in ${GAME_NAMES[OTHER]}.`, null, 5000);
     }
     heartbeat(); loadFriends(); pollInvites(); refreshBtn(); if (SOC.open) render();
+    // once per device: offer a password so other browsers can sign in without an email link
+    try { if (SOC.name && !localStorage.getItem('soc_haspw') && !localStorage.getItem('soc_pwhint')) { localStorage.setItem('soc_pwhint', '1'); setTimeout(() => toast('This device will remember you. Want to sign in on other browsers too? Make a password.', [['Make a password', () => openPanel('pass'), 'ok'], ['Not now']], 12000), 2500); } } catch (e) {}
   }
   SOC.username = () => SOC.name;
 
@@ -7509,7 +7511,7 @@ window.__DP = { G, M, ME, NET, UI, PROG, WEAP, startMatch, leaveMatch, SET };
     if (!SOC.user) return;
     const { data, error } = await rpc('soc_friend_list');
     if (!error && Array.isArray(data)) { SOC.list = data; SOC.lastFriendsT = Date.now(); }
-    refreshBtn(); if (SOC.open && !['name', 'signin', 'email-old', 'email-new'].includes(SOC.tab)) render();
+    refreshBtn(); if (SOC.open && !['name', 'signin', 'email-old', 'email-new', 'pass'].includes(SOC.tab)) render();
   }
   SOC.friendsOnline = (game) => SOC.list.filter(f => f.state === 'friend' && f.online && (!game || f.game === game));
   const incoming = () => SOC.list.filter(f => f.state === 'incoming');
@@ -7569,6 +7571,26 @@ window.__DP = { G, M, ME, NET, UI, PROG, WEAP, startMatch, leaveMatch, SET };
     msg(error ? (/rate|too many/i.test(error.message) ? 'Too many sign-in emails right now. Wait a few minutes and try again.' : 'Could not send the link: ' + error.message)
       : `Link sent to ${email}. Open the email and tap the link; it brings you back here signed in. Check spam if you can't see it.`);
   }
+  // remember the email on this device so signing in again is one tap
+  const lastEmail = () => { try { return localStorage.getItem('soc_email') || ''; } catch (e) { return ''; } };
+  const rememberEmail = v => { try { localStorage.setItem('soc_email', v); } catch (e) {} };
+  async function passSignIn(email, pw) {
+    const c = await client(); if (!c) { msg('Sign-in needs the website and an internet connection.'); return; }
+    msg('Signing in…');
+    const { error } = await c.auth.signInWithPassword({ email, password:pw });
+    if (error) msg(/invalid/i.test(error.message) ? "That password didn't work, or this account has no password yet. Clear the password box and tap SIGN IN to get an email link instead." : 'Could not sign in: ' + error.message);
+    else { msg(''); toast('Signed in. This device will remember you.', null, 4000); }
+  }
+  async function setPass(a, b) {
+    if (String(a).length < 6) { msg('Use at least 6 characters.'); return; }
+    if (a !== b) { msg("The two passwords don't match."); return; }
+    const c = await client(); msg('Saving…');
+    const { error } = await c.auth.updateUser({ password:a });
+    if (error) { msg('Could not save the password: ' + error.message); return; }
+    try { localStorage.setItem('soc_haspw', '1'); } catch (e) {}
+    SOC.tab = 'friends'; render();
+    toast('Password saved. Now you can sign in on any browser or device with your email and this password.', null, 7000);
+  }
   async function setName(name) {
     name = String(name || '').trim();
     if (!/^[A-Za-z0-9_]{3,16}$/.test(name)) { msg(REQ_TEXT.bad); return; }
@@ -7614,9 +7636,18 @@ window.__DP = { G, M, ME, NET, UI, PROG, WEAP, startMatch, leaveMatch, SET };
       const old = T === 'email-old';
       c.innerHTML = `<div class="hd"><h2>${old ? 'Use your ' + GAME_NAMES[OTHER] + ' account' : 'Make an account'}</h2>${x}</div>
         <p>${old ? `Type the <b>same email</b> you used in ${GAME_NAMES[OTHER]}. Your username and friends come with you.` : `We'll email you a link. Tap it and you're signed in. You can use the same account in ${GAME_NAMES[OTHER]} too.`}</p>
-        <form data-s="emailform"><input type="email" required autocomplete="email" placeholder="you@example.com" id="socEmail" aria-label="Email address">
-        <div class="msg"></div><div class="big"><button class="pri" type="submit" data-s="send">SEND LINK</button><button type="button" data-s="back">Back</button></div></form>`;
-      setTimeout(() => { const i = document.getElementById('socEmail'); i && i.focus(); }, 30);
+        <form data-s="emailform"><input type="email" required autocomplete="email" placeholder="you@example.com" id="socEmail" aria-label="Email address" value="${esc(lastEmail())}">
+        <input type="password" autocomplete="current-password" placeholder="Password (only if you made one)" id="socPass" aria-label="Password">
+        <div class="msg"></div><div class="big"><button class="pri" type="submit" data-s="send">SIGN IN</button><button type="button" data-s="back">Back</button></div>
+        <p style="font-size:13px">No password yet? Leave it empty and we'll email you a sign-in link. Once you're in, you can make a password so any browser or device can sign in without email.</p></form>`;
+      setTimeout(() => { const i = document.getElementById(lastEmail() ? 'socPass' : 'socEmail'); i && i.focus(); }, 30);
+    } else if (T === 'pass') {
+      c.innerHTML = `<div class="hd"><h2>Make a password</h2>${x}</div>
+        <p>Then you can sign in on any browser or device (Safari, Chrome, a tablet, a computer) with your email and password, no email link needed. This device already remembers you.</p>
+        <form data-s="passform"><input type="password" id="socNewPass" autocomplete="new-password" placeholder="New password (6+ characters)" aria-label="New password">
+        <input type="password" id="socNewPass2" autocomplete="new-password" placeholder="Type it again" aria-label="Repeat password">
+        <div class="msg"></div><div class="big"><button class="pri" type="submit">SAVE PASSWORD</button><button type="button" data-t="friends">Back</button></div></form>`;
+      setTimeout(() => { const i = document.getElementById('socNewPass'); i && i.focus(); }, 30);
     } else if (T === 'name') {
       c.innerHTML = `<div class="hd"><h2>Pick a username</h2>${x}</div>
         <p>This is how friends find you, in both games. 3 to 16 letters, numbers or _. Don't use your real name.</p>
@@ -7626,7 +7657,7 @@ window.__DP = { G, M, ME, NET, UI, PROG, WEAP, startMatch, leaveMatch, SET };
     } else {
       const inc = incoming().length;
       const tabs = `<div class="tabs"><button type="button" data-t="friends" class="${T === 'friends' ? 'on' : ''}">Friends</button><button type="button" data-t="requests" class="${T === 'requests' ? 'on' : ''}">Requests${inc ? ' (' + inc + ')' : ''}</button><button type="button" data-t="lobby" class="${T === 'lobby' ? 'on' : ''}">Lobby</button></div>`;
-      const head = `<div class="hd"><div><h2>👥 ${esc(SOC.name || 'Player')}</h2><p style="margin:0;font-size:13px">Signed in · same account in every game · <a href="#" data-s="signout" style="color:#8ea0c4">sign out</a></p></div>${x}</div>${tabs}`;
+      const head = `<div class="hd"><div><h2>👥 ${esc(SOC.name || 'Player')}</h2><p style="margin:0;font-size:13px">Signed in on this device · <a href="#" data-t="pass" style="color:#7fe8ff">🔑 password</a> · <a href="#" data-s="signout" style="color:#8ea0c4">sign out</a></p></div>${x}</div>${tabs}`;
       let body = '';
       if (T === 'friends') {
         const fr = SOC.list.filter(f => f.state === 'friend').sort((a, b) => (b.online - a.online) || a.username.localeCompare(b.username));
@@ -7663,7 +7694,8 @@ window.__DP = { G, M, ME, NET, UI, PROG, WEAP, startMatch, leaveMatch, SET };
   box.addEventListener('submit', e => {
     e.preventDefault();
     const f = e.target.dataset.s;
-    if (f === 'emailform') { const v = (document.getElementById('socEmail').value || '').trim(); if (v) sendLink(v); }
+    if (f === 'emailform') { const v = (document.getElementById('socEmail').value || '').trim(), pw = (document.getElementById('socPass') || {}).value || ''; if (v) { rememberEmail(v); if (pw) passSignIn(v, pw); else sendLink(v); } }
+    else if (f === 'passform') setPass(document.getElementById('socNewPass').value, document.getElementById('socNewPass2').value);
     else if (f === 'nameform') setName(document.getElementById('socName').value);
     else if (f === 'addform') { const i = document.getElementById('socAdd'); addFriend(i.value); i.value = ''; }
   });
@@ -7683,7 +7715,7 @@ window.__DP = { G, M, ME, NET, UI, PROG, WEAP, startMatch, leaveMatch, SET };
     else if (s === 'back') { SOC.tab = 'signin'; render(); }
     else if (s === 'signout') { const c = await client(); await c.auth.signOut(); if (A.onSignedOut) A.onSignedOut(); SOC.tab = 'signin'; render(); }
     else if (s === 'host') { close(); const code = await A.host(); if (code) openPanel('lobby'); }
-    else if (b.dataset.t) { SOC._msg = ''; SOC.tab = b.dataset.t; render(); if (SOC.tab !== 'lobby') loadFriends(); }
+    else if (b.dataset.t) { SOC._msg = ''; SOC.tab = b.dataset.t; render(); if (SOC.tab !== 'lobby' && SOC.tab !== 'pass') loadFriends(); }
     else if (b.dataset.inv) invite(SOC.list.find(f => f.user_id === b.dataset.inv));
     else if (b.dataset.acc) { await rpc('soc_friend_respond', { fid:+b.dataset.acc, accept:true }); loadFriends(); }
     else if (b.dataset.dec) { await rpc('soc_friend_respond', { fid:+b.dataset.dec, accept:false }); loadFriends(); }
