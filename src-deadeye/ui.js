@@ -104,7 +104,7 @@ const UI = {
       ${r('tsens', 'Touch sensitivity', .2, 3, .05, v => (+v).toFixed(2))}
       ${r('fov', 'Field of view', 70, 110, 1)}
       ${r('vol', 'Volume', 0, 1, .05, v => Math.round(v * 100) + '%')}
-      <label>Graphics <select data-s="q"><option value="0" ${SET.q == 0 ? 'selected' : ''}>Fast (no glow)</option><option value="1" ${SET.q == 1 ? 'selected' : ''}>High</option><option value="2" ${SET.q == 2 ? 'selected' : ''}>Ultra</option></select></label>
+      <label>Graphics <select data-s="q"><option value="0" ${SET.q == 0 ? 'selected' : ''}>Fastest</option><option value="1" ${SET.q == 1 ? 'selected' : ''}>Balanced</option><option value="2" ${SET.q == 2 ? 'selected' : ''}>Sharp (shadows)</option></select></label>
       <label class="tog"><input type="checkbox" data-s="dyn" ${SET.dyn ? 'checked' : ''}> Dynamic resolution (keeps frame rate smooth)</label>
       <label class="tog"><input type="checkbox" data-s="showFps" ${SET.showFps ? 'checked' : ''}> Show frame rate</label>
       <label class="tog"><input type="checkbox" data-s="invert" ${SET.invert ? 'checked' : ''}> Invert look up/down</label>

@@ -186,16 +186,16 @@ function matchTick(dt) {
     e.prot = Math.max(0, (e.prot || 0) - dt);
     if (!e.alive && M.owns(e.id) && !e.out) { e.respawnT -= dt; if (e.respawnT <= 0) { spawnEnt(e); NET.send({ t:'spawn', id:M.gid(e.id) }); } }
   }
-  if (HILL.mesh) { HILL.mesh.rotation.y += dt * .4; const k = .5 + Math.sin(G.t * 4) * .15; HILL.ring.material.opacity = k; HILL.beam.material.opacity = .18 + k * .15; HILL.ring.material.color.setHex(M.holder === 0 ? TEAM_COLS[0] : M.holder === 1 ? TEAM_COLS[1] : M.holder === -2 ? 0xffffff : 0xffd23f).multiplyScalar(2.5); }
+  if (HILL.mesh) { HILL.mesh.rotation.y += dt * .4; const k = .5 + Math.sin(G.t * 4) * .15; HILL.ring.material.opacity = k; HILL.beam.material.opacity = .1 + k * .08; HILL.ring.material.color.setHex(M.holder === 0 ? TEAM_COLS[0] : M.holder === 1 ? TEAM_COLS[1] : M.holder === -2 ? 0xffffff : 0xffd23f); }
 }
 const inHill = e => M.hill && Math.hypot(e.pos.x - M.hill.x, e.pos.z - M.hill.z) < M.hill.r && Math.abs(e.pos.y - M.hill.y) < 1.5;
 const HILL = {};
 function hillMesh() {
   if (HILL.mesh) HILL.mesh.removeFromParent(); HILL.mesh = null; if (!M.hill) return;
   const g = new THREE.Group(), h = M.hill;
-  HILL.ring = new THREE.Mesh(new THREE.RingGeometry(h.r - .25, h.r, 48), new THREE.MeshBasicMaterial({ color:new THREE.Color(0xffd23f).multiplyScalar(2.5), transparent:true, side:THREE.DoubleSide, depthWrite:false }));
+  HILL.ring = new THREE.Mesh(new THREE.RingGeometry(h.r - .25, h.r, 48), new THREE.MeshBasicMaterial({ color:0xffc83d, transparent:true, side:THREE.DoubleSide, depthWrite:false }));
   HILL.ring.rotation.x = -Math.PI / 2; HILL.ring.position.y = .06; g.add(HILL.ring);
-  HILL.beam = new THREE.Mesh(new THREE.CylinderGeometry(h.r, h.r, 40, 32, 1, true), new THREE.MeshBasicMaterial({ color:0xffd23f, transparent:true, opacity:.25, side:THREE.DoubleSide, depthWrite:false, blending:THREE.AdditiveBlending }));
+  HILL.beam = new THREE.Mesh(new THREE.CylinderGeometry(h.r, h.r, 40, 32, 1, true), new THREE.MeshBasicMaterial({ color:0xffd23f, transparent:true, opacity:.15, side:THREE.DoubleSide, depthWrite:false }));
   HILL.beam.position.y = 20; g.add(HILL.beam);
   g.position.set(h.x, h.y, h.z); scene.add(g); HILL.mesh = g;
 }
@@ -223,7 +223,7 @@ const HUD = {
   scope(k, w) { const s = $('scope'); const on = k > .55 && !w.pistol && !w.melee; s.style.opacity = on ? Math.min(1, (k - .55) / .3) : 0; s.classList.toggle('on', on); $('xh').style.opacity = on ? 0 : 1 - k * .7; $('zoomN').textContent = w.zoom.length > 1 ? `${(SET.fov / w.zoom[WEAP.zoomLvl % w.zoom.length]).toFixed(1)}×` : ''; },
   tick(dt) {
     const tl = Math.ceil(G.timeLeft); $('timer').textContent = `${(tl / 60) | 0}:${String(tl % 60).padStart(2, '0')}`;
-    this.hurtK = Math.max(0, this.hurtK - dt * .8); if (POST.on) POST.grade.uniforms.uHurt.value = Math.max(this.hurtK, ME.alive && ME.hp < 35 ? .35 : 0);
+    this.hurtK = Math.max(0, this.hurtK - dt * .8); const hk = Math.max(this.hurtK, ME.alive && ME.hp < 35 ? .35 : 0); if (Math.abs(hk - (this._hk || 0)) > .02) { this._hk = hk; $('hurt').style.opacity = hk.toFixed(2); }
     if (!this._bt || G.t - this._bt > .25) { this._bt = G.t; this.top(); }
   },
   top() {

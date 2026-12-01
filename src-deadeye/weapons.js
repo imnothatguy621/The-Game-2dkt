@@ -30,8 +30,8 @@ const carbonTex = (() => { const cv = document.createElement('canvas'); cv.width
 function camoMat(w, camo, part) {
   if (camo === 'gold') return new THREE.MeshStandardMaterial({ color:part === 'acc' ? 0xfff2a8 : 0xd4a017, metalness:.95, roughness:.22 });
   if (camo === 'carbon') return new THREE.MeshStandardMaterial({ map:carbonTex, color:part === 'acc' ? w.acc : 0xffffff, metalness:.4, roughness:.35 });
-  if (camo === 'neon') return new THREE.MeshBasicMaterial({ color:new THREE.Color(part === 'acc' ? 0xffffff : w.acc).multiplyScalar(part === 'acc' ? 3 : 1.6), wireframe:part !== 'acc' });
-  return part === 'acc' ? new THREE.MeshBasicMaterial({ color:new THREE.Color(w.acc).multiplyScalar(2.6) }) : new THREE.MeshStandardMaterial({ color:w.col, metalness:.55, roughness:.45 });
+  if (camo === 'neon') return new THREE.MeshBasicMaterial({ color:part === 'acc' ? 0xffffff : w.acc, wireframe:part !== 'acc' });
+  return part === 'acc' ? new THREE.MeshLambertMaterial({ color:w.acc }) : new THREE.MeshStandardMaterial({ color:w.col, metalness:.5, roughness:.5 });
 }
 function gunMesh(w, camo, third) {
   const g = new THREE.Group(), B = camoMat(w, camo, 'body'), A = camoMat(w, camo, 'acc'), D = new THREE.MeshStandardMaterial({ color:0x15161c, metalness:.6, roughness:.5 });
@@ -173,7 +173,7 @@ function zap(a, b) {
   pts.push(b.clone());
   for (let i = 0; i < pts.length - 1; i++) tracer(pts[i], pts[i + 1], 0x8fb4ff, .3);
 }
-function boltMesh() { const m = new THREE.Mesh(new THREE.CylinderGeometry(.015, .015, .55, 6), new THREE.MeshBasicMaterial({ color:new THREE.Color(0xffd23f).multiplyScalar(2.5) })); scene.add(m); return m; }
+function boltMesh() { const m = new THREE.Mesh(new THREE.CylinderGeometry(.015, .015, .55, 6), new THREE.MeshBasicMaterial({ color:0xe0a020 })); scene.add(m); return m; }
 function projTick(dt) {
   for (let i = PROJ.length - 1; i >= 0; i--) {
     const p = PROJ[i]; p.t += dt;

@@ -1,6 +1,6 @@
 /* ================= operators (blocky avatars), nav graph, bots ================= */
-const OP_COLS = [0x00e5ff, 0xff2bd6, 0xffd23f, 0x7cff6b, 0xff7a1a, 0xb388ff, 0xff4d6d, 0x4dd2ff, 0xc6ff00, 0xff9ecb, 0x00ffc8, 0xffffff];
-const TEAM_COLS = [0x2f8cff, 0xff3b5c];
+const OP_COLS = [0x3b82f6, 0xef4444, 0xf59e0b, 0x22c55e, 0x8b5cf6, 0xec4899, 0x14b8a6, 0xf97316, 0x64748b, 0x84cc16, 0x0ea5e9, 0xa855f7];
+const TEAM_COLS = [0x2f6fdf, 0xd8343f];
 const BOX = new THREE.BoxGeometry(1, 1, 1);
 function nameSprite(name, col) {
   const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64; const g = cv.getContext('2d');
@@ -10,10 +10,10 @@ function nameSprite(name, col) {
 }
 function buildOperator(col, name, wid, camo) {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
-  const suit = new THREE.MeshStandardMaterial({ color:0x2a2f3e, roughness:.55, metalness:.25 });
-  const armor = new THREE.MeshStandardMaterial({ color:col, roughness:.45, metalness:.2 });
-  const glow = new THREE.MeshBasicMaterial({ color:new THREE.Color(col).multiplyScalar(2.4) });
-  const visor = new THREE.MeshBasicMaterial({ color:new THREE.Color(col).lerp(new THREE.Color(0xffffff), .35).multiplyScalar(2.2) });
+  const suit = new THREE.MeshLambertMaterial({ color:0x3a4250 });
+  const armor = new THREE.MeshLambertMaterial({ color:col });
+  const glow = new THREE.MeshLambertMaterial({ color:0xf2f2f2 });
+  const visor = new THREE.MeshLambertMaterial({ color:0x1d2530 });
   const part = (sx, sy, sz, x, y, z, m, parent) => { const o = new THREE.Mesh(BOX, m); o.scale.set(sx, sy, sz); o.position.set(x, y, z); o.castShadow = SET.q >= 2; (parent || body).add(o); return o; };
   const legs = [];
   for (const s of [-1, 1]) {

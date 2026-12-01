@@ -1,9 +1,9 @@
 /* ================= progression: credits, Armory, mastery camos, reticles, stats, cloud save, leaderboards ================= */
 const RET_SHAPES = ['cross', 'dot', 'circle', 'chevron', 'mil'];
-const RET_COLS = ['#00e5ff', '#ff2bd6', '#ffd23f', '#7cff6b', '#ff4d4d', '#ffffff'];
+const RET_COLS = ['#ffffff', '#4ea1ff', '#ff8a3d', '#ffc83d', '#4ade80', '#f05252'];
 const PROG = (() => {
   const KEY = 'dp_prog';
-  const fresh = () => ({ v:1, credits:300, owned:['scout', 'revolver', 'karambit'], lo:{ primary:'scout', secondary:'revolver' }, camo:{}, ws:{}, ret:{ shape:'cross', color:'#00e5ff', zoom:0 }, tot:{ kills:0, deaths:0, hs:0, wins:0, matches:0, longest:0, best:0, air:0 }, t:0 });
+  const fresh = () => ({ v:1, credits:300, owned:['scout', 'revolver', 'karambit'], lo:{ primary:'scout', secondary:'revolver' }, camo:{}, ws:{}, ret:{ shape:'cross', color:'#ffffff', zoom:0 }, tot:{ kills:0, deaths:0, hs:0, wins:0, matches:0, longest:0, best:0, air:0 }, t:0 });
   let D = fresh();
   try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s && s.v === 1) D = Object.assign(fresh(), s); } catch (e) {}
   let pushT = null;

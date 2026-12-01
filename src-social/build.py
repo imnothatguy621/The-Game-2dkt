@@ -78,6 +78,7 @@ s = once(s, "const trainCost = ovr => Math.round(120 * Math.pow(1.065, ovr - 60)
 s = inject(s, open(os.path.join(R, 'src-gfx', 'kickoff-mgr.js')).read(), 'MGRX')
 s = inject(s, rd('kickoff.js') + '\n' + rd('social.js') + '\n' + rd('gate.js'))
 s = inject(s, open(os.path.join(R, 'src-gfx', 'kickoff-admin.js')).read(), 'ADMX')
+s = inject(s, open(os.path.join(R, 'src-gfx', 'kickoff-deadeye.js')).read(), 'DPX')
 open(p, 'w').write(s)
 
 # Skywarden
