@@ -134,6 +134,7 @@ input[type=checkbox]{width:22px;height:22px;min-height:0;accent-color:var(--cy)}
 #tPause{left:calc(10px + env(safe-area-inset-left))} #tBoard{left:calc(66px + env(safe-area-inset-left))}
 body.touch #wBox{bottom:auto;top:calc(110px + env(safe-area-inset-top))} body.touch #hpBox{bottom:auto;top:calc(58px + env(safe-area-inset-top))} body.touch #fps{top:auto;bottom:4px}
 body.touch #feed{top:calc(8px + env(safe-area-inset-top))}
+body.has-qs #feed{top:calc(50px + env(safe-area-inset-top))}
 @media (max-height:500px){.tb[data-k=fire]{width:92px;height:92px;bottom:calc(100px + env(safe-area-inset-bottom))} .tb[data-k=reload],.tb[data-k=melee],.tb[data-k=zoom]{bottom:calc(210px + env(safe-area-inset-bottom))} #tKnob{width:120px;height:120px}}
 #rotate{display:none;position:fixed;inset:0;z-index:60;background:#060a16;place-items:center;text-align:center;padding:24px;font-weight:700;font-size:18px}
 #rotate div{font-size:56px;animation:rot 1.6s ease-in-out infinite} @keyframes rot{50%{transform:rotate(90deg)}}
@@ -7450,6 +7451,11 @@ window.__DP = { G, M, ME, NET, UI, PROG, WEAP, startMatch, leaveMatch, SET };
   const box = document.createElement('div'); box.id = 'socBox'; box.hidden = true; box.innerHTML = '<div class="sc" id="socCard"></div>';
   const toasts = document.createElement('div'); toasts.id = 'socToast';
   document.body.append(btn, box, toasts);
+  // Quickswitch: one tap to the school courses page, always in the top-right corner
+  const qs = document.createElement('a'); qs.id = 'qsBtn'; qs.href = 'https://web.toddleapp.com/platform/371515084452762303/courses'; qs.target = '_blank'; qs.rel = 'noopener'; qs.textContent = '⇄ Quickswitch';
+  qs.style.cssText = 'position:fixed;top:calc(8px + env(safe-area-inset-top));right:calc(8px + env(safe-area-inset-right));z-index:9500;padding:7px 13px;border-radius:999px;background:rgba(8,16,30,.85);border:1px solid rgba(160,200,255,.4);color:#eaf2ff;font:700 13px system-ui,-apple-system,Segoe UI,sans-serif;text-decoration:none;box-shadow:0 4px 14px rgba(0,0,0,.35);-webkit-tap-highlight-color:transparent';
+  for (const ev of ['pointerdown', 'touchstart', 'mousedown', 'keydown']) qs.addEventListener(ev, e => e.stopPropagation(), { passive:true });
+  document.body.appendChild(qs); document.body.classList.add('has-qs');
   // typing in the panel must not move the player
   for (const ev of ['keydown', 'keyup', 'keypress']) box.addEventListener(ev, e => { e.stopPropagation(); if (ev === 'keydown' && e.key === 'Escape') close(); });
   box.addEventListener('pointerdown', e => e.stopPropagation());
