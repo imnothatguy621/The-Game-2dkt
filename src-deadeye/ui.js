@@ -1,6 +1,6 @@
 /* ================= menus: home, modes, custom lobbies, Armory, leaderboards, settings, pause, results ================= */
 const UI = {
-  cur:null, lb:{ metric:'kd', period:'all', scope:'global' }, arm:{ tab:'weapons', sel:'scout' }, custom:{ mode:'ffa', gravity:1, infinite:false, only:'', score:25, time:300, bots:true, skill:1 },
+  cur:null, lb:{ metric:'kd', period:'all', scope:'global' }, arm:{ tab:'weapons', sel:'scout' }, custom:{ map:'random', mode:'ffa', gravity:1, infinite:false, only:'', score:25, time:300, bots:true, skill:1 },
   el:() => $('ui'),
   show(name, arg) {
     this.cur = name; const el = this.el();
@@ -28,7 +28,7 @@ const UI = {
         <button class="card" data-a="go" data-v="armory"><b>Armory</b><small>Rifles, camos and reticles</small></button>
         <button class="card" data-a="go" data-v="lb"><b>Leaderboards</b><small>Global and friends</small></button>
       </div>
-      <div class="row"><button data-a="botcycle">🤖 Bots: <b>${BOT_SKILL[G.botSkill].n}</b></button><button data-a="go" data-v="settings">⚙ Settings</button><button data-a="go" data-v="help">? How to play</button><button data-a="go" data-v="credits">★ Credits</button><a class="btn" href="/">⚽ Kickoff Rivals</a><a class="btn" href="/skywarden">✈ Skywarden</a></div>
+      <div class="row"><button data-a="go" data-v="maps">🗺 Map: <b>${SET.map === 'random' || !MAPS[SET.map] ? 'Random' : esc(MAPS[SET.map].n)}</b></button><button data-a="botcycle">🤖 Bots: <b>${BOT_SKILL[G.botSkill].n}</b></button><button data-a="go" data-v="settings">⚙ Settings</button><button data-a="go" data-v="help">? How to play</button><button data-a="go" data-v="credits">★ Credits</button><a class="btn" href="/">⚽ Kickoff Rivals</a><a class="btn" href="/skywarden">✈ Skywarden</a></div>
     </div>`;
   },
   s_modes() {
@@ -41,6 +41,7 @@ const UI = {
     const opt = (v, t, cur) => `<option value="${v}" ${String(cur) === String(v) ? 'selected' : ''}>${t}</option>`;
     return this.top('Custom lobby') + `<div class="panel">
       <h3>Make a lobby</h3>
+      <label>Map <select data-c="map">${opt('random', 'Random', C.map)}${MAP_ORDER.map(k => opt(k, MAPS[k].n, C.map)).join('')}</select></label>
       <label>Mode <select data-c="mode">${Object.entries(MODES).map(([k, m]) => opt(k, m.n, C.mode)).join('')}</select></label>
       <label>Gravity <b>${Math.round(C.gravity * 100)}%</b><input type="range" min="0.3" max="1.6" step="0.1" value="${C.gravity}" data-c="gravity"></label>
       <label>Weapons <select data-c="only">${opt('', 'Any (your loadout)', C.only)}${WDEF.filter(w => w.cat !== 'side').map(w => opt(w.id, w.n + ' only', C.only)).join('')}</select></label>
@@ -53,7 +54,12 @@ const UI = {
     <div class="panel"><h3>Join a lobby</h3><p>Type the code your friend sees on their screen.</p>
       <div class="row"><input id="joinCode" maxlength="8" placeholder="CODE" autocomplete="off" style="text-transform:uppercase;max-width:200px"><button class="pri" data-a="joinTyped">Join</button></div></div>`;
   },
-  customRules() { const C = this.custom; return { gravity:+C.gravity, infinite:!!C.infinite, only:C.only || null, score:C.mode === 'koth' ? +C.score * 4 : +C.score, time:+C.time, bots:!!C.bots, custom:true }; },
+  customRules() { const C = this.custom; return { gravity:+C.gravity, infinite:!!C.infinite, only:C.only || null, score:C.mode === 'koth' ? +C.score * 4 : +C.score, time:+C.time, bots:!!C.bots, custom:true, map:C.map === 'random' ? null : C.map }; },
+  s_maps() {
+    const sw = id => { const T = THEMES[MAPS[id].theme] || THEMES.day, h = c => '#' + c.toString(16).padStart(6, '0'); return `background:linear-gradient(180deg,${h(T.sky[0])} 0%,${h(T.sky[1])} 55%,${T.floor[0]} 56%,${T.floor[1]} 100%)`; };
+    const card = id => `<button class="mapc${SET.map === id ? ' on' : ''}" data-a="pickMap" data-v="${id}"><i style="${id === 'random' ? 'background:conic-gradient(#ff5d73,#ffc83d,#4ade80,#4ea1ff,#b388ff,#ff5d73)' : sw(id)}"></i><b>${id === 'random' ? '🎲 Random' : esc(MAPS[id].n)}</b><small>${id === 'random' ? 'A different map every match' : esc(MAPS[id].desc)}</small></button>`;
+    return this.top('Maps') + `<p class="d" style="text-align:center">Pick the map for your matches. Online lobbies use the host's map.</p><div class="maps">${['random', ...MAP_ORDER].map(card).join('')}</div>`;
+  },
   s_armory() {
     const A = this.arm, T = (k, n) => `<button class="${A.tab === k ? 'on' : ''}" data-a="armTab" data-v="${k}">${n}</button>`;
     let body = '';
@@ -187,9 +193,10 @@ const UI = {
     else if (a === 'resume') resumeGame();
     else if (a === 'leave') { if (G.online) leaveMatch(); else { G.state = 'over'; leaveMatch(); } }
     else if (a === 'copy') { const link = location.origin + '/deadeye?room=' + NET.code; (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(() => this.toast('Invite link copied!'), () => this.toast(link)); }
-    else if (a === 'again') { const m = G.mode, r = G.rules, on = G.online, pub = NET.pub; leaveMatch(); if (on && pub) this.act('quick', m); else if (on) this.show('custom'); else startMatch(m, r, false); }
+    else if (a === 'again') { const m = G.mode, r = G.rules, on = G.online, pub = NET.pub; leaveMatch(); if (on && pub) this.act('quick', m); else if (on) this.show('custom'); else startMatch(m, Object.assign({}, r, { map:SET.map === 'random' && !r.custom ? null : r.map }), false); }
     else if (a === 'toMenu') leaveMatch();
     else if (a === 'reload') location.reload();
+    else if (a === 'pickMap') { SET.map = v; saveSet(); if (G.state === 'menu' && v !== 'random') loadMap(v); this.show('menu'); }
     else if (a === 'botcycle') { G.botSkill = SET.botSkill = (G.botSkill + 1) % BOT_SKILL.length; saveSet(); this.show(this.cur); }
   },
 };

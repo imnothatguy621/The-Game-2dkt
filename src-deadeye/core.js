@@ -8,7 +8,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rnd = (a, b) => a + Math.random() * (b - a);
 const lerp = (a, b, k) => a + (b - a) * k;
 const MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
-const SET = (() => { const d = { sens:1, tsens:1, fov:90, q:MOBILE ? 1 : 2, vol:.8, invert:false, dyn:true, showFps:false, botSkill:1 }; try { return Object.assign(d, JSON.parse(localStorage.getItem('dp_set') || '{}')); } catch (e) { return d; } })();
+const SET = (() => { const d = { sens:1, tsens:1, fov:90, q:MOBILE ? 1 : 2, vol:.8, invert:false, dyn:true, showFps:false, botSkill:1, map:'random' }; try { return Object.assign(d, JSON.parse(localStorage.getItem('dp_set') || '{}')); } catch (e) { return d; } })();
 const saveSet = () => { try { localStorage.setItem('dp_set', JSON.stringify(SET)); } catch (e) {} };
 
 const canvas = $('c');
@@ -76,7 +76,12 @@ scene.add(MOON); scene.add(MOON.target);
   const pos = g.attributes.position;
   for (let i = 0; i < pos.count; i++) { const y = Math.max(0, pos.getY(i) / 400); const c = hor.clone().lerp(top, Math.min(1, Math.pow(y, .6))); cols.push(c.r, c.g, c.b); }
   g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
-  scene.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors:true, side:THREE.BackSide, fog:false })));
+  window.SKY = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors:true, side:THREE.BackSide, fog:false })); scene.add(SKY);
+}
+function skyColors(top, hor) {
+  const g = SKY.geometry, pos = g.attributes.position, col = g.attributes.color, T = new THREE.Color(top), H = new THREE.Color(hor);
+  for (let i = 0; i < pos.count; i++) { const y = Math.max(0, pos.getY(i) / 400); const c = H.clone().lerp(T, Math.min(1, Math.pow(y, .6))); col.setXYZ(i, c.r, c.g, c.b); }
+  col.needsUpdate = true;
 }
 
 /* ---------- materials: clean colour blocks, soft ground occlusion, no noisy textures ---------- */
@@ -157,9 +162,9 @@ function flushAO() {
 function neonStrip(x, y, z) { const m = new THREE.Object3D(); m.position.set(x, y, z); return m; }
 function box(x0, x1, y0, y1, z0, z1, mat, opts) {
   opts = opts || {};
-  const s = { t:'box', x0, x1, y0, y1, z0, z1, pen:opts.pen != null ? opts.pen : 1 }; SOLIDS.push(s);
+  const s = { t:'box', x0, x1, y0, y1, z0, z1, pen:opts.pen != null ? opts.pen : 1, noWalk:!!opts.noWalk }; SOLIDS.push(s);
   if (opts.hidden) return s;
-  const h = y1 - y0, b = Math.min(.08, h * .2);
+  const h = y1 - y0, b = opts.bevel != null ? opts.bevel : Math.min(.08, h * .2);
   vbox(x0, x1, y0, y1, z0, z1, mat || MAT.wall, b);
   // ground every tall block with a curb and finish it with a painted cap
   if (y0 === 0 && h >= 1.5 && opts.curb !== false) vbox(x0 - .06, x1 + .06, 0, .28, z0 - .06, z1 + .06, MAT.trim, .03);
@@ -181,8 +186,10 @@ function ramp(x0, x1, z0, z1, axis, h0, h1, mat, thick) {
   addGeo(g, mat || MAT.metal, 0, 0, 0);
   // yellow edge trims along the slope, chunky so they read from far away
   const len = axis === 'x' ? Math.hypot(x1 - x0, h1 - h0) : Math.hypot(z1 - z0, h1 - h0), ang = Math.atan2(h1 - h0, axis === 'x' ? x1 - x0 : z1 - z0), my = (h0 + h1) / 2;
+  if (window.RAMP_TRIM !== false) {
   if (axis === 'x') for (const z of [z0 + .09, z1 - .09]) addGeo(chamferBox(len, .1, .18, .03), MAT.yellow, (x0 + x1) / 2, my + .03, z, 0, 0, ang);
   else for (const x of [x0 + .09, x1 - .09]) addGeo(chamferBox(.18, .1, len, .03), MAT.yellow, x, my + .03, (z0 + z1) / 2, -ang, 0, 0);
+  }
   if (thick) {
     // catwalk: railings on both sides and a support pillar in the middle
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, top = H(cx, cz);
@@ -218,12 +225,13 @@ function pad(x, z, y, vx, vy, vz) {
   PADS[PADS.length - 1].arrow = ar;
 }
 // shipping-container style crate: painted body with chunky vertical ribs and a dark frame
-function container(x0, x1, h, z0, z1, mat) {
-  box(x0, x1, 0, h, z0, z1, mat, { pen:1, curb:false });
-  const rib = (a, b, along) => { for (let i = 1; i <= 3; i++) { const t = i / 4; if (along === 'x') { const x = lerp(x0, x1, t); vbox(x - .06, x + .06, .08, h - .12, a - .05, a + .05, mat, .02); vbox(x - .06, x + .06, .08, h - .12, b - .05, b + .05, mat, .02); } else { const z = lerp(z0, z1, t); vbox(a - .05, a + .05, .08, h - .12, z - .06, z + .06, mat, .02); vbox(b - .05, b + .05, .08, h - .12, z - .06, z + .06, mat, .02); } } };
+function container(x0, x1, h, z0, z1, mat, y0) {
+  y0 = y0 || 0;
+  box(x0, x1, y0, y0 + h, z0, z1, mat, { pen:1, curb:false });
+  const rib = (a, b, along) => { for (let i = 1; i <= 3; i++) { const t = i / 4; if (along === 'x') { const x = lerp(x0, x1, t); vbox(x - .06, x + .06, .08 + y0, y0 + h - .12, a - .05, a + .05, mat, .02); vbox(x - .06, x + .06, .08 + y0, y0 + h - .12, b - .05, b + .05, mat, .02); } else { const z = lerp(z0, z1, t); vbox(a - .05, a + .05, .08 + y0, y0 + h - .12, z - .06, z + .06, mat, .02); vbox(b - .05, b + .05, .08 + y0, y0 + h - .12, z - .06, z + .06, mat, .02); } } };
   rib(z0, z1, 'x'); rib(x0, x1, 'z');
-  vbox(x0 - .04, x1 + .04, h - .12, h + .02, z0 - .04, z1 + .04, MAT.metal, .03);
-  vbox(x0 - .04, x1 + .04, 0, .1, z0 - .04, z1 + .04, MAT.metal, .03);
+  vbox(x0 - .04, x1 + .04, y0 + h - .12, y0 + h + .02, z0 - .04, z1 + .04, MAT.metal, .03);
+  vbox(x0 - .04, x1 + .04, y0, y0 + .1, z0 - .04, z1 + .04, MAT.metal, .03);
 }
 function barrels(cx, cz, mat) {
   box(cx - .85, cx + .85, 0, 1.15, cz - .85, cz + .85, null, { hidden:true, pen:1 });
@@ -238,7 +246,7 @@ function doorFrame(x, z, nx, nz, w, hgt) {
   else { vbox(x - w / 2 - t, x - w / 2, 0, hgt, oz - d / 2, oz + d / 2, MAT.metal, .02); vbox(x + w / 2, x + w / 2 + t, 0, hgt, oz - d / 2, oz + d / 2, MAT.metal, .02); vbox(x - w / 2 - t, x + w / 2 + t, hgt, hgt + t, oz - d / 2, oz + d / 2, MAT.metal, .02); vbox(x - w / 2, x + w / 2, 0, hgt, oz - .01, oz + .01, MAT.blue, .005); }
 }
 const M4 = (fx, fz) => [[1, 1], [-1, 1], [1, -1], [-1, -1]].filter(([a, b]) => (fx || a === 1) && (fz || b === 1));
-function buildArena() {
+function buildFoundry() {
   const S = 34;
   // floor with painted lane lines
   const f = new THREE.Mesh(new THREE.PlaneGeometry(S * 2, S * 2), MAT.floor); f.rotation.x = -Math.PI / 2; f.receiveShadow = SET.q >= 2; ARENA.add(f);
@@ -295,19 +303,18 @@ function buildArena() {
     container(a * 12 - 1.2, a * 12 + 1.2, 2.2, b * 30 - 1.2, b * 30 + 1.2, CC[(k + 3) % 4]);
     barrels(a * 31.4, b * 16.5, k % 2 ? MAT.red : MAT.blue);
   }
-  flushStatic(); flushAO();
 }
-buildArena();
 const SPAWNS = [];
-for (const [a, b] of M4(true, true)) { SPAWNS.push([a * 23, 9, b * 23], [a * 30, 0, b * 4], [a * 4, 0, b * 30], [a * 12, 0, b * 5]); }
-SPAWNS.push([0, 6, 0], [0, 4, 24], [0, 4, -24], [24, 4, 0], [-24, 4, 0]);
+// the loaded map's world settings (maps.js fills these in)
+const WORLD = { floor:true, hx:34, hz:34, killY:-20, teamAxis:'x', navStep:3, id:'foundry' };
 
 /* ---------- collision queries ---------- */
 function rampH(s, x, z) { return s.axis === 'x' ? lerp(s.h0, s.h1, clamp((x - s.x0) / (s.x1 - s.x0), 0, 1)) : lerp(s.h0, s.h1, clamp((z - s.z0) / (s.z1 - s.z0), 0, 1)); }
 // highest walkable surface under (x,z) that is not above maxY
 function floorAt(x, z, maxY, r) {
-  let best = 0; r = r || 0;
+  let best = WORLD.floor ? 0 : -1000; r = r || 0;
   for (const s of SOLIDS) {
+    if (s.off) continue;
     if (x < s.x0 - r || x > s.x1 + r || z < s.z0 - r || z > s.z1 + r) continue;
     const top = s.t === 'box' ? s.y1 : rampH(s, clamp(x, s.x0, s.x1), clamp(z, s.z0, s.z1));
     if (s.t === 'box' && s.y0 > maxY) continue;
@@ -320,6 +327,7 @@ function floorAt(x, z, maxY, r) {
 function pushOut(p, hgt, r, step) {
   let hit = false;
   for (const s of SOLIDS) {
+    if (s.off) continue;
     if (p.x < s.x0 - r || p.x > s.x1 + r || p.z < s.z0 - r || p.z > s.z1 + r) continue;
     let top, bot = s.t === 'box' ? s.y0 : 0;
     if (s.t === 'box') top = s.y1; else { top = rampH(s, clamp(p.x, s.x0, s.x1), clamp(p.z, s.z0, s.z1)); if (s.thick) bot = top - s.thick; }
@@ -334,7 +342,7 @@ function pushOut(p, hgt, r, step) {
 }
 function ceilingAt(x, z, fromY, r) {
   let best = 1e9;
-  for (const s of SOLIDS) { if (x < s.x0 - r || x > s.x1 + r || z < s.z0 - r || z > s.z1 + r) continue; const y0 = s.t === 'box' ? s.y0 : s.thick ? rampH(s, clamp(x, s.x0, s.x1), clamp(z, s.z0, s.z1)) - s.thick : 0; if (y0 <= fromY) continue; best = Math.min(best, y0); }
+  for (const s of SOLIDS) { if (s.off) continue; if (x < s.x0 - r || x > s.x1 + r || z < s.z0 - r || z > s.z1 + r) continue; const y0 = s.t === 'box' ? s.y0 : s.thick ? rampH(s, clamp(x, s.x0, s.x1), clamp(z, s.z0, s.z1)) - s.thick : 0; if (y0 <= fromY) continue; best = Math.min(best, y0); }
   return best;
 }
 
@@ -343,6 +351,7 @@ function ceilingAt(x, z, fromY, r) {
 function rayWorld(o, dir, maxD, all) {
   const hits = [];
   for (const s of SOLIDS) {
+    if (s.off) continue;
     let tmin = 0, tmax = maxD, nAxis = -1, nSign = 0;
     const bx = [s.x0, s.x1], by = s.t === 'box' ? [s.y0, s.y1] : [s.thick ? Math.min(s.h0, s.h1) - s.thick : 0, Math.max(s.h0, s.h1)], bz = [s.z0, s.z1];
     const B = [bx, by, bz], O = [o.x, o.y, o.z], D = [dir.x, dir.y, dir.z];
@@ -366,7 +375,7 @@ function rayWorld(o, dir, maxD, all) {
     const n = new V3(); n.setComponent(nAxis, nSign); hits.push({ d:tmin, s, n });
   }
   // floor plane
-  if (dir.y < 0) { const t = -o.y / dir.y; if (t > 0 && t < maxD) hits.push({ d:t, s:{ pen:0, floor:true }, n:new V3(0, 1, 0) }); }
+  if (dir.y < 0 && WORLD.floor) { const t = -o.y / dir.y; if (t > 0 && t < maxD) hits.push({ d:t, s:{ pen:0, floor:true }, n:new V3(0, 1, 0) }); }
   hits.sort((a, b) => a.d - b.d);
   return all ? hits : hits[0] || null;
 }

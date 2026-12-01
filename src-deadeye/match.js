@@ -6,7 +6,7 @@ const MODES = {
 };
 const BASE_RULES = { teams:false, oitc:false, koth:false, gravity:1, speed:1, infinite:false, only:null, score:25, time:300, size:8, lives:0, bots:true };
 const G = { state:'menu', mode:'ffa', rules:Object.assign({}, BASE_RULES), botSkill:SET.botSkill == null ? 1 : SET.botSkill, timeLeft:300, t:0, online:false };
-const HILLS = [ { x:0, y:6, z:0, r:3.6 }, { x:0, y:4, z:24, r:3.6 }, { x:-24, y:4, z:0, r:3.6 }, { x:0, y:4, z:-24, r:3.6 }, { x:24, y:4, z:0, r:3.6 }, { x:12, y:0, z:-12, r:4 }, { x:-12, y:0, z:12, r:4 } ];
+const HILLS = [];   // filled by loadMap()
 
 const M = {
   ents:new Map(), sc:new Map(), ts:[0, 0], hill:null, hillI:0, hillT:0, authority:true, myStats:null, nextBot:1,
@@ -48,7 +48,10 @@ function fillBots() {
 }
 function spawnPoint(e) {
   const foes = [...M.ents.values()].filter(o => o !== e && o.alive && !(G.rules.teams && o.team === e.team));
-  const sc = SPAWNS.map(s => { const p = new V3(s[0], s[1], s[2]); let md = 99; for (const o of foes) md = Math.min(md, o.pos.distanceTo(p)); if (G.rules.teams) { for (const o of M.ents.values()) if (o !== e && o.team === e.team && o.alive) md += Math.max(0, 25 - o.pos.distanceTo(p)) * .15; } return { p, md:md + Math.random() * 6 }; });
+  // team games: each team spawns on its own half of the map
+  let list = SPAWNS;
+  if (G.rules.teams) { const ax = WORLD.teamAxis === 'z' ? 2 : 0, side = (e.team || 0) ? 1 : -1, mine = SPAWNS.filter(s => s[ax] * side > 2); if (mine.length >= 3) list = mine; }
+  const sc = list.map(s => { const p = new V3(s[0], s[1], s[2]); let md = 99; for (const o of foes) md = Math.min(md, o.pos.distanceTo(p)); if (G.rules.teams) { for (const o of M.ents.values()) if (o !== e && o.team === e.team && o.alive) md += Math.max(0, 25 - o.pos.distanceTo(p)) * .15; } return { p, md:md + Math.random() * 6 }; });
   sc.sort((a, b) => b.md - a.md);
   return sc[(Math.random() * Math.min(3, sc.length)) | 0].p;
 }
@@ -128,6 +131,9 @@ function myKO(V, info, streak) {
 /* ---------- match flow ---------- */
 function startMatch(mode, rules, online) {
   G.mode = mode; G.rules = Object.assign({}, BASE_RULES, MODES[mode].rules, rules || {});
+  if (!G.rules.map || !MAPS[G.rules.map]) G.rules.map = pickMap(SET.map && SET.map !== 'random' ? SET.map : null);
+  if (WORLD.id !== G.rules.map) loadMap(G.rules.map);
+  if (WORLD.big && !(rules && rules.size)) G.rules.size = Math.max(G.rules.size || 8, 12);
   G.timeLeft = G.rules.time; G.t = 0; G.online = !!online; M.authority = !online || NET.role === 'host';
   for (const id of [...M.ents.keys()]) if (id !== 'me') removeEnt(id);
   M.sc.clear(); M.ts = [0, 0]; M.nextBot = 1; M.hillI = (Math.random() * HILLS.length) | 0; M.hillT = 60; M.hill = G.rules.koth ? HILLS[M.hillI] : null;
@@ -143,7 +149,7 @@ function startMatch(mode, rules, online) {
   HUD.weapon(); HUD.hp(); HUD.board(); HUD.mode(); $('feed').innerHTML = '';
   if (!TOUCH) canvas.requestPointerLock && canvas.requestPointerLock();
   audioInit();
-  HUD.big(MODES[mode].n.toUpperCase(), MODES[mode].s);
+  HUD.big(MODES[mode].n.toUpperCase(), (MAPS[WORLD.id] || {}).n + ' · ' + MODES[mode].s);
 }
 function endMatch(win) {
   if (G.state === 'over') return;
@@ -299,11 +305,12 @@ function simStep(dt, now) {
   } else {
     // menu: slow fly-around of the arena
     menuT += dt * .08;
-    camera.position.set(Math.cos(menuT) * 30, 15 + Math.sin(menuT * .7) * 3, Math.sin(menuT) * 30); camera.lookAt(0, 3, 0);
+    const R = Math.min(70, Math.max(WORLD.hx, WORLD.hz) * .85); camera.position.set(Math.cos(menuT) * R, R * .45 + Math.sin(menuT * .7) * 3, Math.sin(menuT) * R); camera.lookAt(0, 2, 0);
     if (camera.fov !== 70) { camera.fov = 70; camera.updateProjectionMatrix(); }
     VM.visible = false;
   }
   if (G.state !== 'menu') VM.visible = ME.alive;
   for (const p of PADS) if (p.arrow) { p.arrow.position.y = p.y + .9 + Math.sin(now / 300) * .15; p.arrow.rotation.y += dt * 2; }
+  tilesTick(dt); for (const f of MAPFX) f(now / 1000);
   partTick(dt); tracerTick(dt);
 }

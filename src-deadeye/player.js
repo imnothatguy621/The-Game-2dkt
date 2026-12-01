@@ -151,9 +151,9 @@ function movePlayer(dt, pad) {
   }
   if (!ME.onGround) ME.airT += dt;
   // jump pads
-  for (const pd of PADS) if (ME.padCd <= 0 && Math.hypot(P.x - pd.x, P.z - pd.z) < pd.r && Math.abs(P.y - pd.y) < .5) { V.set(pd.vx, pd.vy * Math.sqrt(ccfg.gravity || 1), pd.vz); ME.onGround = false; ME.padCd = .5; ME.slide = 0; sfx('pad', .7); }
+  for (const pd of PADS) if (ME.padCd <= 0 && Math.hypot(P.x - pd.x, P.z - pd.z) < pd.r && Math.abs(P.y - pd.y) < .5) { padUse(ME, pd); ME.padCd = .6; ME.slide = 0; sfx('pad', .7); }
   // out of the arena
-  if (P.y < -20 || Math.abs(P.x) > 40 || Math.abs(P.z) > 40) { if (ME.alive) M.selfKO(null, 'fell'); }
+  if (P.y < WORLD.killY || Math.abs(P.x) > WORLD.hx + 8 || Math.abs(P.z) > WORLD.hz + 8) { if (ME.alive) M.selfKO(null, 'fell'); }
   // camera eye height
   const tgtEye = ME.slide > 0 ? .95 : (wantSlide && ME.onGround) ? 1.15 : 1.62;
   ME.crouch = wantSlide && ME.onGround && !ME.slide;
@@ -187,5 +187,5 @@ function cameraUpdate(dt) {
   const W = WEAP.cur(), sc = WEAP.scopeK();
   const fovT = lerp(SET.fov + (ME.slide > 0 ? 6 : 0) + Math.min(8, Math.max(0, hs - 8) * .8), W ? W.zoom[WEAP.zoomLvl % W.zoom.length] : 30, sc);
   if (Math.abs(camera.fov - fovT) > .05) { camera.fov = fovT; camera.updateProjectionMatrix(); }
-  MOON.position.set(ME.pos.x - 30, 60, ME.pos.z + 25); MOON.target.position.set(ME.pos.x, 0, ME.pos.z);
+  const sd = MOON.userData.dir || [-30, 60, 25]; MOON.position.set(ME.pos.x + sd[0], sd[1], ME.pos.z + sd[2]); MOON.target.position.set(ME.pos.x, 0, ME.pos.z);
 }

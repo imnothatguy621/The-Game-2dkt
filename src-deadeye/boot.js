@@ -1,6 +1,6 @@
 /* ================= boot + shared account adapter ================= */
 setupPost(); dynInit(); resize();
-try { buildNav(); } catch (e) { console.warn('nav', e); }
+try { loadMap(SET.map && SET.map !== 'random' && MAPS[SET.map] ? SET.map : 'foundry'); } catch (e) { console.warn('map', e); }
 M.ents.set('me', ME);
 UI.show('menu');
 loadAssets();

@@ -92,8 +92,9 @@ const NAV = { nodes:[], edges:[] };
 function walkableHeights(x, z) {
   const hs = [];
   const covered = SOLIDS.some(s => x > s.x0 - .45 && x < s.x1 + .45 && z > s.z0 - .45 && z < s.z1 + .45 && (s.t === 'box' ? s.y0 < 1.8 : s.thick ? rampH(s, clamp(x, s.x0, s.x1), clamp(z, s.z0, s.z1)) - s.thick < 1.9 : rampH(s, clamp(x, s.x0, s.x1), clamp(z, s.z0, s.z1)) > .5));
-  if (!covered) hs.push(0);
+  if (!covered && WORLD.floor) hs.push(0);
   for (const s of SOLIDS) {
+    if (s.noWalk || s.off) continue;
     if (x < s.x0 || x > s.x1 || z < s.z0 || z > s.z1) continue;
     const h = s.t === 'box' ? s.y1 : rampH(s, x, z);
     if (s.t === 'box' && (s.x1 - s.x0 < 1.6 || s.z1 - s.z0 < 1.6)) continue;
@@ -116,14 +117,14 @@ function walkSeg(a, b) {
   return Math.abs(h - b.y) < .3;
 }
 function buildNav() {
-  const st = 3, nodes = NAV.nodes, idx = new Map();
-  for (let x = -30; x <= 30; x += st) for (let z = -30; z <= 30; z += st) {
+  const st = WORLD.navStep || 3, nodes = NAV.nodes, idx = new Map();
+  for (let x = -Math.floor(WORLD.hx / st) * st; x <= WORLD.hx; x += st) for (let z = -Math.floor(WORLD.hz / st) * st; z <= WORLD.hz; z += st) {
     for (const h of walkableHeights(x, z)) { const id = nodes.length; nodes.push({ id, x, y:h, z, e:[] }); idx.set(x + ',' + z + ',' + Math.round(h * 2), id); }
   }
   const byXZ = new Map(); for (const n of nodes) { const k = n.x + ',' + n.z; if (!byXZ.has(k)) byXZ.set(k, []); byXZ.get(k).push(n); }
   for (const n of nodes) for (const [dx, dz] of [[st, 0], [0, st], [st, st], [st, -st], [-st, 0], [0, -st], [-st, -st], [-st, st]]) {
     const list = byXZ.get((n.x + dx) + ',' + (n.z + dz)); if (!list) continue;
-    for (const m of list) { if (m.y > n.y + 2.2) continue; if (walkSeg(n, m)) n.e.push(m.id); else if (m.y < n.y - 1 && Math.hypot(dx, dz) < st * 1.1) n.e.push(m.id); }
+    for (const m of list) { if (m.y > n.y + 2.2) continue; if (walkSeg(n, m)) n.e.push(m.id); else if (m.y < n.y - 1 && Math.hypot(dx, dz) < st * 1.1 && floorAt((n.x + m.x) / 2, (n.z + m.z) / 2, n.y + .5) > m.y - .5) n.e.push(m.id); }
   }
   // jump pads: one-way links from the pad to where it lands
   for (const pd of PADS) {
@@ -132,7 +133,7 @@ function buildNav() {
     if (near && ln && ln !== near) { near.e.push(ln.id); near.pad = pd; }
   }
 }
-function simulateLanding(pd) { const p = new V3(pd.x, pd.y + .1, pd.z), v = new V3(pd.vx, pd.vy, pd.vz); for (let i = 0; i < 400; i++) { const dt = 1 / 60; v.y -= GRAV.v * dt; p.addScaledVector(v, dt); const f = floorAt(p.x, p.z, p.y + .5, .2); if (v.y < 0 && p.y <= f) { p.y = f; return p; } } return null; }
+function simulateLanding(pd) { if (pd.tp) return new V3(pd.tp[0], pd.tp[1], pd.tp[2]); if (pd.zip) return new V3(pd.zip[0], pd.zip[1], pd.zip[2]); const p = new V3(pd.x, pd.y + .1, pd.z), v = new V3(pd.vx, pd.vy, pd.vz); for (let i = 0; i < 400; i++) { const dt = 1 / 60; v.y -= GRAV.v * dt; p.addScaledVector(v, dt); const f = floorAt(p.x, p.z, p.y + .5, .2); if (v.y < 0 && p.y <= f) { p.y = f; return p; } } return null; }
 function nearestNode(x, y, z, maxDY) { let best = null, bd = 1e9; for (const n of NAV.nodes) { const dy = Math.abs(n.y - y); if (maxDY != null && dy > maxDY) continue; const d = (n.x - x) ** 2 + (n.z - z) ** 2 + dy * dy * 4; if (d < bd) { bd = d; best = n; } } return best; }
 function findPath(a, b) {
   if (!a || !b) return null; const N = NAV.nodes, open = [a.id], g = new Map([[a.id, 0]]), from = new Map(), h = n => Math.hypot(N[n].x - b.x, N[n].y - b.y, N[n].z - b.z);
@@ -235,7 +236,7 @@ function botThink(e, dt) {
     const flat = new V3(d.x, 0, d.z).normalize(), side = new V3(-flat.z, 0, flat.x);
     if (meleeMode) {
       wish.copy(flat); if (B.strafeT <= 0) { B.strafeT = rnd(.3, .7); B.strafeDir = -B.strafeDir; } wish.addScaledVector(side, B.strafeDir * .35);
-      if (e.onGround && dist > 6 && Math.random() < dt * 1.2) e.vel.y = MOVE.jump;
+      if (e.onGround && botSafe(e) && dist > 6 && Math.random() < dt * 1.2) e.vel.y = MOVE.jump;
       if (dist < 2.3 && B.cd <= 0) { B.cd = .55; M.damage(e.id, T.id, 100, { head:false, dist, w:'karambit', melee:true }); M.netFx({ k:'shot', w:'karambit', o:[e.pos.x, e.pos.y + 1, e.pos.z], by:e.id }); }
     } else if (e.hp < 45 && B.style !== 'rusher' && dist < 40) {
       // hurt: back away sideways toward cover and crouch
@@ -245,7 +246,7 @@ function botThink(e, dt) {
       // keep a comfortable range for the weapon, strafe ADAD while not scoped
       const want = w.pistol ? 12 : w.cat === 'semi' ? 22 : B.style === 'rusher' ? 18 : 32;
       if (dist > want + 10) wish.addScaledVector(flat, .8); else if (dist < want - 10) wish.addScaledVector(flat, -.6);
-      if (B.strafeT <= 0) { B.strafeT = rnd(.22, .8); B.strafeDir = Math.random() < .7 ? -B.strafeDir : B.strafeDir; if (e.onGround && Math.random() < .07) e.vel.y = MOVE.jump * .95; }
+      if (B.strafeT <= 0) { B.strafeT = rnd(.22, .8); B.strafeDir = Math.random() < .7 ? -B.strafeDir : B.strafeDir; if (e.onGround && botSafe(e) && Math.random() < .07) e.vel.y = MOVE.jump * .95; }
       const scoping = B.react <= 0 && B.cd <= 0 && !w.pistol;
       if (!scoping) wish.addScaledVector(side, B.strafeDir * .85);
       else { speedK = .25; if (B.style === 'sniper' && Math.random() < dt * .8) B.crouchT = rnd(.6, 1.4); }
@@ -286,7 +287,7 @@ function botThink(e, dt) {
           botAim(e, Math.atan2(-to.x, -to.z) + (B.lookOff || 0), -.04, dt, 6);
           // bunny-hop on long straight runs, slide down ramps
           const hs = Math.hypot(e.vel.x, e.vel.z);
-          if (e.onGround && hs > 6 && B.style !== 'sniper' && Math.random() < dt * (B.hopN > 0 ? 6 : .5)) { e.vel.y = MOVE.jump; B.hopN = B.hopN > 0 ? B.hopN - 1 : (Math.random() * 3) | 0; }
+          if (e.onGround && botSafe(e) && hs > 6 && B.style !== 'sniper' && Math.random() < dt * (B.hopN > 0 ? 6 : .5)) { e.vel.y = MOVE.jump; B.hopN = B.hopN > 0 ? B.hopN - 1 : (Math.random() * 3) | 0; }
           if (e.onGround && hs > 5.5 && B.slideT <= -1 && floorAt(e.pos.x + wish.x * .8, e.pos.z + wish.z * .8, e.pos.y + .3) < e.pos.y - .15) { B.slideT = .8; e.vel.x *= 1.25; e.vel.z *= 1.25; }
         }
         if (e.onGround && Math.hypot(e.vel.x, e.vel.z) < .6 && wish.lengthSq() > 0) { B.stuck = (B.stuck || 0) + dt; if (B.stuck > .7) { e.vel.y = MOVE.jump; B.stuck = 0; B.t = 0; } } else B.stuck = 0;
@@ -324,18 +325,23 @@ function botMove(e, wish, dt, w, k) {
     }
   } else if (wl > .05) { V.x += B.wish.x * dt * 2.5; V.z += B.wish.z * dt * 2.5; }
   V.y -= GRAV.v * (G.rules.gravity || 1) * dt;
+  const ox = P.x, oz = P.z;
   P.x += V.x * dt; P.z += V.z * dt;
+  // never walk off a ledge into water, lava or the void
+  if (e.onGround && !e.zip && floorAt(P.x + V.x * .12, P.z + V.z * .12, P.y + .55, .1) < WORLD.killY + 1) { P.x = ox; P.z = oz; V.x *= -.3; V.z *= -.3; B.wish.multiplyScalar(-1); }
   if (pushOut(P, 1.8, .36, .55)) { if (P._hitAxis === 'x') V.x = 0; else V.z = 0; }
   P.y += V.y * dt;
   const fl = floorAt(P.x, P.z, P.y + .55, .2);
   if (P.y <= fl && V.y <= 0) { P.y = fl; V.y = 0; e.onGround = true; } else if (P.y > fl + .05) e.onGround = false;
-  for (const pd of PADS) if (Math.hypot(P.x - pd.x, P.z - pd.z) < pd.r && Math.abs(P.y - pd.y) < .5 && (e.padCd || 0) <= 0) { V.set(pd.vx, pd.vy * Math.sqrt(G.rules.gravity || 1), pd.vz); e.onGround = false; e.padCd = .6; }
+  for (const pd of PADS) if (Math.hypot(P.x - pd.x, P.z - pd.z) < pd.r && Math.abs(P.y - pd.y) < .5 && (e.padCd || 0) <= 0) { padUse(e, pd); e.padCd = .6; }
   e.padCd = (e.padCd || 0) - dt;
   e.air = !e.onGround;
-  if (P.y < -20 || Math.abs(P.x) > 40 || Math.abs(P.z) > 40) M.ko(e.id, null, { w:'fall' });
+  if (P.y < WORLD.killY || Math.abs(P.x) > WORLD.hx + 8 || Math.abs(P.z) > WORLD.hz + 8) M.ko(e.id, null, { w:'fall' });
 }
 function sfxAt(kind, pos, vol) {
   const d = pos.distanceTo(camera.position), v = vol * clamp(1.2 - d / 70, .08, 1);
   const right = new V3(Math.cos(ME.yaw), 0, -Math.sin(ME.yaw)), pan = pos.clone().sub(camera.position).normalize().dot(right);
   sfx(kind, v, pan * .8);
 }
+// would a hop right now land somewhere safe (not water, lava or the void)?
+function botSafe(e) { if (WORLD.floor) return true; const t = .75, P = e.pos, V = e.vel; return floorAt(P.x + V.x * t, P.z + V.z * t, P.y + 1.5, .1) > WORLD.killY + 1 && floorAt(P.x + V.x * t * .5, P.z + V.z * t * .5, P.y + 1.5, .1) > WORLD.killY + 1; }

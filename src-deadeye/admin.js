@@ -71,14 +71,14 @@ function modPanel(open) {
     <p class="mnote">Admin only. Combat hacks work in matches against bots, never online, so other players stay safe.</p>
     <div class="mgrid">${MOD_LIST.map(tog).join('')}</div>
     <div class="mrowb"><button data-m="c10">+10,000 credits</button><button data-m="c100">+100,000 credits</button></div>
-    ${G.state === 'play' || G.state === 'paused' ? `<div class="mrowb"><button data-m="tower">Teleport to a tower</button>${!G.online ? '<button data-m="bot">Add a bot</button><button data-m="win">Win this match</button>' : ''}</div>` : ''}
+    ${G.state === 'play' || G.state === 'paused' ? `<div class="mrowb"><button data-m="tower">Teleport to high ground</button>${!G.online ? '<button data-m="bot">Add a bot</button><button data-m="win">Win this match</button>' : ''}</div>` : ''}
   </div>`;
   p.querySelectorAll('[data-mod]').forEach(i => i.addEventListener('change', () => { MOD.S[i.dataset.mod] = i.checked; MOD.save(); if (i.dataset.mod === 'unlock' && UI.cur) UI.refresh(); }));
   p.querySelectorAll('[data-m]').forEach(b => b.addEventListener('click', e => {
     e.stopPropagation(); const a = b.dataset.m;
     if (a === 'x') modPanel(false);
     else if (a === 'c10' || a === 'c100') { PROG.data.credits += a === 'c10' ? 10000 : 100000; PROG.save(); UI.toast('Credits added'); if (UI.cur) UI.refresh(); }
-    else if (a === 'tower') { const t = [[-23, 9.05, -23], [23, 9.05, 23], [-23, 9.05, 23], [23, 9.05, -23]][(Math.random() * 4) | 0]; ME.pos.set(t[0], t[1], t[2]); ME.vel.set(0, 0, 0); modPanel(false); }
+    else if (a === 'tower') { const hs = HILLS.slice().sort((a, b) => b.y - a.y), h = hs[(Math.random() * Math.min(2, hs.length)) | 0] || { x:0, y:0, z:0 }; ME.pos.set(h.x, floorAt(h.x, h.z, h.y + 1, .3), h.z); ME.vel.set(0, 0, 0); modPanel(false); }
     else if (a === 'bot' && !G.online) { addBot(G.rules.teams ? 1 : 0); UI.toast('Bot added'); }
     else if (a === 'win' && !G.online) { modPanel(false); endMatch(G.rules.teams ? ME.team : 'me'); }
   }));
