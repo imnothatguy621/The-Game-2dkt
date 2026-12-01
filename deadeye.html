@@ -5247,7 +5247,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rnd = (a, b) => a + Math.random() * (b - a);
 const lerp = (a, b, k) => a + (b - a) * k;
 const MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
-const SET = (() => { const d = { sens:1, tsens:1, fov:90, q:MOBILE ? 1 : 2, vol:.8, invert:false, dyn:true, showFps:false }; try { return Object.assign(d, JSON.parse(localStorage.getItem('dp_set') || '{}')); } catch (e) { return d; } })();
+const SET = (() => { const d = { sens:1, tsens:1, fov:90, q:MOBILE ? 1 : 2, vol:.8, invert:false, dyn:true, showFps:false, botSkill:1 }; try { return Object.assign(d, JSON.parse(localStorage.getItem('dp_set') || '{}')); } catch (e) { return d; } })();
 const saveSet = () => { try { localStorage.setItem('dp_set', JSON.stringify(SET)); } catch (e) {} };
 
 const canvas = $('c');
@@ -6293,7 +6293,11 @@ function fakeName() {
 }
 
 /* ---------- bots: human-like aim, movement and decisions ---------- */
-const BOT_SKILL = [ { n:'Recruit', react:[.6, 1.0], err:.05, scope:[.4, .65], head:.12, aim:8 }, { n:'Veteran', react:[.38, .7], err:.03, scope:[.28, .48], head:.25, aim:11 }, { n:'Deadeye', react:[.25, .45], err:.017, scope:[.2, .34], head:.4, aim:14 } ];
+const BOT_SKILL = [
+  { n:'Easy', react:[1.0, 1.6], err:.085, scope:[.75, 1.15], head:.05, aim:5, see:50, rest:.7, fov:.6 },
+  { n:'Normal', react:[.7, 1.1], err:.055, scope:[.5, .8], head:.12, aim:7, see:70, rest:.4, fov:.5 },
+  { n:'Hard', react:[.45, .75], err:.032, scope:[.32, .5], head:.22, aim:10, see:90, rest:.2, fov:.45 },
+  { n:'Deadeye', react:[.28, .48], err:.018, scope:[.22, .35], head:.38, aim:13, see:95, rest:.1, fov:.4 } ];
 const BOT_STYLES = ['sniper', 'roamer', 'rusher'];
 function botInit(e) {
   const B = e.bot;
@@ -6314,10 +6318,10 @@ function botSee(e, S) {
   let best = null, bd = 1e9;
   for (const o of M.ents.values()) {
     if (o === e || !o.alive || (G.rules.teams && M.sameTeam(o.id, e.id))) continue;
-    const d = o.pos.distanceTo(e.pos); if (d > 95) continue;
+    const d = o.pos.distanceTo(e.pos); if (d > S.see) continue;
     const tgt = o.pos.clone().setY(o.pos.y + 1.1), to = tgt.clone().sub(eye).setY(0).normalize();
     // field of view about 120°, a bit wider up close; someone already being fought stays tracked
-    if (fwd.dot(to) < (d < 8 ? -.3 : .45) && B.target !== o) continue;
+    if (fwd.dot(to) < (d < 8 ? -.3 : S.fov) && B.target !== o) continue;
     if (!lineOfSight(eye, tgt)) continue;
     const sc = d - (o === B.target ? 20 : 0) - (o.hp < 60 ? 6 : 0);
     if (sc < bd) { bd = sc; best = o; }
@@ -6334,6 +6338,7 @@ function botGoal(e) {
 }
 function botThink(e, dt) {
   const B = e.bot, S = BOT_SKILL[G.botSkill] || BOT_SKILL[1];
+  e.bot.S = S;
   if (!B.style) botInit(e);
   const w = WBY[e.w] || WBY.scout;
   B.t -= dt; B.scan -= dt; B.cd = Math.max(0, B.cd - dt); B.strafeT -= dt; B.glanceT -= dt; B.slideT -= dt; B.crouchT -= dt;
@@ -6379,7 +6384,7 @@ function botThink(e, dt) {
       if (B.react <= 0 && B.cd <= 0 && off < (w.pistol ? .12 : .06) + S.err) {
         B.scopeT += dt; e.scoped = !w.pistol;
         if (B.scopeT > (w.pistol ? rnd(.08, .2) : rnd(S.scope[0], S.scope[1]))) {
-          B.scopeT = 0; e.scoped = false; B.cd = w.cycle + rnd(.08, .35);
+          B.scopeT = 0; e.scoped = false; B.cd = w.cycle + rnd(.08, .35) + S.rest * rnd(.5, 1.5);
           botShoot(e, w, aimP, S);
           B.strafeT = 0;                                       // reposition right after the shot
         }
@@ -6639,7 +6644,7 @@ const MODES = {
   koth:{ n:'Team Sniper · King of the Hill', s:'4v4. Hold the glowing hill', rules:{ teams:true, koth:true, score:75, time:300, size:8 } },
 };
 const BASE_RULES = { teams:false, oitc:false, koth:false, gravity:1, speed:1, infinite:false, only:null, score:25, time:300, size:8, lives:0, bots:true };
-const G = { state:'menu', mode:'ffa', rules:Object.assign({}, BASE_RULES), botSkill:1, timeLeft:300, t:0, online:false };
+const G = { state:'menu', mode:'ffa', rules:Object.assign({}, BASE_RULES), botSkill:SET.botSkill == null ? 1 : SET.botSkill, timeLeft:300, t:0, online:false };
 const HILLS = [ { x:0, y:6, z:0, r:3.6 }, { x:0, y:4, z:24, r:3.6 }, { x:-24, y:4, z:0, r:3.6 }, { x:0, y:4, z:-24, r:3.6 }, { x:24, y:4, z:0, r:3.6 }, { x:12, y:0, z:-12, r:4 }, { x:-12, y:0, z:12, r:4 } ];
 
 const M = {
@@ -7178,7 +7183,7 @@ const UI = {
         <button class="card" data-a="go" data-v="armory"><b>Armory</b><small>Rifles, camos and reticles</small></button>
         <button class="card" data-a="go" data-v="lb"><b>Leaderboards</b><small>Global and friends</small></button>
       </div>
-      <div class="row"><button data-a="go" data-v="settings">⚙ Settings</button><button data-a="go" data-v="help">? How to play</button><button data-a="go" data-v="credits">★ Credits</button><a class="btn" href="/">⚽ Kickoff Rivals</a><a class="btn" href="/skywarden">✈ Skywarden</a></div>
+      <div class="row"><button data-a="botcycle">🤖 Bots: <b>${BOT_SKILL[G.botSkill].n}</b></button><button data-a="go" data-v="settings">⚙ Settings</button><button data-a="go" data-v="help">? How to play</button><button data-a="go" data-v="credits">★ Credits</button><a class="btn" href="/">⚽ Kickoff Rivals</a><a class="btn" href="/skywarden">✈ Skywarden</a></div>
     </div>`;
   },
   s_modes() {
@@ -7255,6 +7260,7 @@ const UI = {
       ${r('fov', 'Field of view', 70, 110, 1)}
       ${r('vol', 'Volume', 0, 1, .05, v => Math.round(v * 100) + '%')}
       <label>Graphics <select data-s="q"><option value="0" ${SET.q == 0 ? 'selected' : ''}>Fastest</option><option value="1" ${SET.q == 1 ? 'selected' : ''}>Balanced</option><option value="2" ${SET.q == 2 ? 'selected' : ''}>Sharp (shadows)</option></select></label>
+      <label>Bot difficulty <select data-k="skill">${BOT_SKILL.map((b, i) => `<option value="${i}" ${G.botSkill === i ? 'selected' : ''}>${b.n}</option>`).join('')}</select></label>
       <label class="tog"><input type="checkbox" data-s="dyn" ${SET.dyn ? 'checked' : ''}> Dynamic resolution (keeps frame rate smooth)</label>
       <label class="tog"><input type="checkbox" data-s="showFps" ${SET.showFps ? 'checked' : ''}> Show frame rate</label>
       <label class="tog"><input type="checkbox" data-s="invert" ${SET.invert ? 'checked' : ''}> Invert look up/down</label>
@@ -7300,7 +7306,7 @@ const UI = {
   },
   results(win, winId, iWon) { $('hud').hidden = true; this.show('results', { win, winId, iWon }); sfx(iWon ? 'ko' : 'click', .8); },
   input(i) {
-    if (i.dataset.k === 'skill') { G.botSkill = +i.value; return; }
+    if (i.dataset.k === 'skill') { G.botSkill = SET.botSkill = +i.value; saveSet(); return; }
     if (i.dataset.k === 'armSel') { this.arm.sel = i.value; this.show('armory'); return; }
     if (i.dataset.c) { const k = i.dataset.c; this.custom[k] = i.type === 'checkbox' ? i.checked : i.value; if (i.type === 'range') i.previousElementSibling.textContent = Math.round(i.value * 100) + '%'; if (k === 'mode') { this.custom.score = this.custom.mode === 'koth' ? 25 : 25; this.show('custom'); } return; }
     if (i.dataset.s) {
@@ -7339,6 +7345,7 @@ const UI = {
     else if (a === 'again') { const m = G.mode, r = G.rules, on = G.online, pub = NET.pub; leaveMatch(); if (on && pub) this.act('quick', m); else if (on) this.show('custom'); else startMatch(m, r, false); }
     else if (a === 'toMenu') leaveMatch();
     else if (a === 'reload') location.reload();
+    else if (a === 'botcycle') { G.botSkill = SET.botSkill = (G.botSkill + 1) % BOT_SKILL.length; saveSet(); this.show(this.cur); }
   },
 };
 function openPause() { if (G.state !== 'play') return; G.state = 'paused'; IN.fire = false; WEAP.holding = false; IN.aim = false; UI.show('pause'); }

@@ -28,7 +28,7 @@ const UI = {
         <button class="card" data-a="go" data-v="armory"><b>Armory</b><small>Rifles, camos and reticles</small></button>
         <button class="card" data-a="go" data-v="lb"><b>Leaderboards</b><small>Global and friends</small></button>
       </div>
-      <div class="row"><button data-a="go" data-v="settings">⚙ Settings</button><button data-a="go" data-v="help">? How to play</button><button data-a="go" data-v="credits">★ Credits</button><a class="btn" href="/">⚽ Kickoff Rivals</a><a class="btn" href="/skywarden">✈ Skywarden</a></div>
+      <div class="row"><button data-a="botcycle">🤖 Bots: <b>${BOT_SKILL[G.botSkill].n}</b></button><button data-a="go" data-v="settings">⚙ Settings</button><button data-a="go" data-v="help">? How to play</button><button data-a="go" data-v="credits">★ Credits</button><a class="btn" href="/">⚽ Kickoff Rivals</a><a class="btn" href="/skywarden">✈ Skywarden</a></div>
     </div>`;
   },
   s_modes() {
@@ -105,6 +105,7 @@ const UI = {
       ${r('fov', 'Field of view', 70, 110, 1)}
       ${r('vol', 'Volume', 0, 1, .05, v => Math.round(v * 100) + '%')}
       <label>Graphics <select data-s="q"><option value="0" ${SET.q == 0 ? 'selected' : ''}>Fastest</option><option value="1" ${SET.q == 1 ? 'selected' : ''}>Balanced</option><option value="2" ${SET.q == 2 ? 'selected' : ''}>Sharp (shadows)</option></select></label>
+      <label>Bot difficulty <select data-k="skill">${BOT_SKILL.map((b, i) => `<option value="${i}" ${G.botSkill === i ? 'selected' : ''}>${b.n}</option>`).join('')}</select></label>
       <label class="tog"><input type="checkbox" data-s="dyn" ${SET.dyn ? 'checked' : ''}> Dynamic resolution (keeps frame rate smooth)</label>
       <label class="tog"><input type="checkbox" data-s="showFps" ${SET.showFps ? 'checked' : ''}> Show frame rate</label>
       <label class="tog"><input type="checkbox" data-s="invert" ${SET.invert ? 'checked' : ''}> Invert look up/down</label>
@@ -150,7 +151,7 @@ const UI = {
   },
   results(win, winId, iWon) { $('hud').hidden = true; this.show('results', { win, winId, iWon }); sfx(iWon ? 'ko' : 'click', .8); },
   input(i) {
-    if (i.dataset.k === 'skill') { G.botSkill = +i.value; return; }
+    if (i.dataset.k === 'skill') { G.botSkill = SET.botSkill = +i.value; saveSet(); return; }
     if (i.dataset.k === 'armSel') { this.arm.sel = i.value; this.show('armory'); return; }
     if (i.dataset.c) { const k = i.dataset.c; this.custom[k] = i.type === 'checkbox' ? i.checked : i.value; if (i.type === 'range') i.previousElementSibling.textContent = Math.round(i.value * 100) + '%'; if (k === 'mode') { this.custom.score = this.custom.mode === 'koth' ? 25 : 25; this.show('custom'); } return; }
     if (i.dataset.s) {
@@ -189,6 +190,7 @@ const UI = {
     else if (a === 'again') { const m = G.mode, r = G.rules, on = G.online, pub = NET.pub; leaveMatch(); if (on && pub) this.act('quick', m); else if (on) this.show('custom'); else startMatch(m, r, false); }
     else if (a === 'toMenu') leaveMatch();
     else if (a === 'reload') location.reload();
+    else if (a === 'botcycle') { G.botSkill = SET.botSkill = (G.botSkill + 1) % BOT_SKILL.length; saveSet(); this.show(this.cur); }
   },
 };
 function openPause() { if (G.state !== 'play') return; G.state = 'paused'; IN.fire = false; WEAP.holding = false; IN.aim = false; UI.show('pause'); }

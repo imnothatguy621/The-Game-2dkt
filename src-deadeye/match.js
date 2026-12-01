@@ -5,7 +5,7 @@ const MODES = {
   koth:{ n:'Team Sniper · King of the Hill', s:'4v4. Hold the glowing hill', rules:{ teams:true, koth:true, score:75, time:300, size:8 } },
 };
 const BASE_RULES = { teams:false, oitc:false, koth:false, gravity:1, speed:1, infinite:false, only:null, score:25, time:300, size:8, lives:0, bots:true };
-const G = { state:'menu', mode:'ffa', rules:Object.assign({}, BASE_RULES), botSkill:1, timeLeft:300, t:0, online:false };
+const G = { state:'menu', mode:'ffa', rules:Object.assign({}, BASE_RULES), botSkill:SET.botSkill == null ? 1 : SET.botSkill, timeLeft:300, t:0, online:false };
 const HILLS = [ { x:0, y:6, z:0, r:3.6 }, { x:0, y:4, z:24, r:3.6 }, { x:-24, y:4, z:0, r:3.6 }, { x:0, y:4, z:-24, r:3.6 }, { x:24, y:4, z:0, r:3.6 }, { x:12, y:0, z:-12, r:4 }, { x:-12, y:0, z:12, r:4 } ];
 
 const M = {

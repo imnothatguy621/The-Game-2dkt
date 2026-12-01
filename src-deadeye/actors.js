@@ -161,7 +161,11 @@ function fakeName() {
 }
 
 /* ---------- bots: human-like aim, movement and decisions ---------- */
-const BOT_SKILL = [ { n:'Recruit', react:[.6, 1.0], err:.05, scope:[.4, .65], head:.12, aim:8 }, { n:'Veteran', react:[.38, .7], err:.03, scope:[.28, .48], head:.25, aim:11 }, { n:'Deadeye', react:[.25, .45], err:.017, scope:[.2, .34], head:.4, aim:14 } ];
+const BOT_SKILL = [
+  { n:'Easy', react:[1.0, 1.6], err:.085, scope:[.75, 1.15], head:.05, aim:5, see:50, rest:.7, fov:.6 },
+  { n:'Normal', react:[.7, 1.1], err:.055, scope:[.5, .8], head:.12, aim:7, see:70, rest:.4, fov:.5 },
+  { n:'Hard', react:[.45, .75], err:.032, scope:[.32, .5], head:.22, aim:10, see:90, rest:.2, fov:.45 },
+  { n:'Deadeye', react:[.28, .48], err:.018, scope:[.22, .35], head:.38, aim:13, see:95, rest:.1, fov:.4 } ];
 const BOT_STYLES = ['sniper', 'roamer', 'rusher'];
 function botInit(e) {
   const B = e.bot;
@@ -182,10 +186,10 @@ function botSee(e, S) {
   let best = null, bd = 1e9;
   for (const o of M.ents.values()) {
     if (o === e || !o.alive || (G.rules.teams && M.sameTeam(o.id, e.id))) continue;
-    const d = o.pos.distanceTo(e.pos); if (d > 95) continue;
+    const d = o.pos.distanceTo(e.pos); if (d > S.see) continue;
     const tgt = o.pos.clone().setY(o.pos.y + 1.1), to = tgt.clone().sub(eye).setY(0).normalize();
     // field of view about 120°, a bit wider up close; someone already being fought stays tracked
-    if (fwd.dot(to) < (d < 8 ? -.3 : .45) && B.target !== o) continue;
+    if (fwd.dot(to) < (d < 8 ? -.3 : S.fov) && B.target !== o) continue;
     if (!lineOfSight(eye, tgt)) continue;
     const sc = d - (o === B.target ? 20 : 0) - (o.hp < 60 ? 6 : 0);
     if (sc < bd) { bd = sc; best = o; }
@@ -202,6 +206,7 @@ function botGoal(e) {
 }
 function botThink(e, dt) {
   const B = e.bot, S = BOT_SKILL[G.botSkill] || BOT_SKILL[1];
+  e.bot.S = S;
   if (!B.style) botInit(e);
   const w = WBY[e.w] || WBY.scout;
   B.t -= dt; B.scan -= dt; B.cd = Math.max(0, B.cd - dt); B.strafeT -= dt; B.glanceT -= dt; B.slideT -= dt; B.crouchT -= dt;
@@ -247,7 +252,7 @@ function botThink(e, dt) {
       if (B.react <= 0 && B.cd <= 0 && off < (w.pistol ? .12 : .06) + S.err) {
         B.scopeT += dt; e.scoped = !w.pistol;
         if (B.scopeT > (w.pistol ? rnd(.08, .2) : rnd(S.scope[0], S.scope[1]))) {
-          B.scopeT = 0; e.scoped = false; B.cd = w.cycle + rnd(.08, .35);
+          B.scopeT = 0; e.scoped = false; B.cd = w.cycle + rnd(.08, .35) + S.rest * rnd(.5, 1.5);
           botShoot(e, w, aimP, S);
           B.strafeT = 0;                                       // reposition right after the shot
         }
