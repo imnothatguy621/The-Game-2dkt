@@ -13280,9 +13280,9 @@ window.__SW = { SA, saPower, saEnable, CR, modPrice, PROF, STATS, profEdit, prof
 (() => {
   const A = window.SOC_ADAPTER; if (!A) return;
   const allowed = /^https?:$/.test(location.protocol) && !/claude\.ai|claudeusercontent/.test(location.host);
-  const GAME_NAMES = { kickoff:'Kickoff Rivals', skywarden:'Skywarden' };
+  const GAME_NAMES = { kickoff:'Kickoff Rivals', skywarden:'Skywarden', deadeye:'Deadeye Protocol' };
   const OTHER = A.game === 'kickoff' ? 'skywarden' : 'kickoff';
-  const URLS = { kickoff:'/', skywarden:'/skywarden' };
+  const URLS = { kickoff:'/', skywarden:'/skywarden', deadeye:'/deadeye' };
   const SOC = window.SOC = { user:null, name:'', sb:null, list:[], invites:[], seen:new Set(), tab:'friends', open:false, lastFriendsT:0 };
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 
@@ -13497,7 +13497,7 @@ window.__SW = { SA, saPower, saEnable, CR, modPrice, PROF, STATS, profEdit, prof
     } else {
       const inc = incoming().length;
       const tabs = `<div class="tabs"><button type="button" data-t="friends" class="${T === 'friends' ? 'on' : ''}">Friends</button><button type="button" data-t="requests" class="${T === 'requests' ? 'on' : ''}">Requests${inc ? ' (' + inc + ')' : ''}</button><button type="button" data-t="lobby" class="${T === 'lobby' ? 'on' : ''}">Lobby</button></div>`;
-      const head = `<div class="hd"><div><h2>👥 ${esc(SOC.name || 'Player')}</h2><p style="margin:0;font-size:13px">Signed in · same account in both games · <a href="#" data-s="signout" style="color:#8ea0c4">sign out</a></p></div>${x}</div>${tabs}`;
+      const head = `<div class="hd"><div><h2>👥 ${esc(SOC.name || 'Player')}</h2><p style="margin:0;font-size:13px">Signed in · same account in every game · <a href="#" data-s="signout" style="color:#8ea0c4">sign out</a></p></div>${x}</div>${tabs}`;
       let body = '';
       if (T === 'friends') {
         const fr = SOC.list.filter(f => f.state === 'friend').sort((a, b) => (b.online - a.online) || a.username.localeCompare(b.username));
@@ -13505,6 +13505,7 @@ window.__SW = { SA, saPower, saEnable, CR, modPrice, PROF, STATS, profEdit, prof
           + (fr.length ? fr.map(f => `<div class="row"><span class="st ${f.online ? 'on' : ''}"></span><span class="nm">${esc(f.username)}<small>${f.online ? 'Online · playing ' + esc(GAME_NAMES[f.game] || 'a game') : 'Offline'}</small></span>`
             + `<button type="button" class="ok" data-inv="${esc(f.user_id)}">Invite</button><button type="button" class="no" data-rm="${f.fid}" title="Remove friend">✕</button></div>`).join('')
             : '<p>No friends yet. Ask a friend for their username and add them above.</p>');
+        body += `<p style="margin-top:14px;font-size:13px">Our games: ${Object.keys(GAME_NAMES).map(g => g === A.game ? '<b>' + GAME_NAMES[g] + '</b>' : `<a href="${URLS[g]}" style="color:#7fe8ff">${GAME_NAMES[g]}</a>`).join(' · ')}</p>`;
       } else if (T === 'requests') {
         const inn = incoming(), out = SOC.list.filter(f => f.state === 'outgoing');
         body = (inn.length ? inn.map(f => `<div class="row"><span class="nm">${esc(f.username)}<small>wants to be friends</small></span><button type="button" class="ok" data-acc="${f.fid}">Accept</button><button type="button" class="no" data-dec="${f.fid}">Decline</button></div>`).join('') : '<p>No new requests.</p>')
@@ -13594,8 +13595,9 @@ window.__SW = { SA, saPower, saEnable, CR, modPrice, PROF, STATS, profEdit, prof
   const allowed = /^https?:$/.test(location.protocol) && !/claude\.ai|claudeusercontent/.test(host);
   const dev = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(host);           // local testing stays open
   if (!allowed || dev) return;
-  const GAME = A.game === 'kickoff' ? 'Kickoff Rivals' : 'Skywarden';
-  const OTHER = A.game === 'kickoff' ? 'Skywarden' : 'Kickoff Rivals';
+  const NAMES = { kickoff:'Kickoff Rivals', skywarden:'Skywarden', deadeye:'Deadeye Protocol' };
+  const GAME = NAMES[A.game] || 'Kickoff Rivals';
+  const OTHERS = Object.keys(NAMES).filter(k => k !== A.game).map(k => NAMES[k]).join(' and ');
 
   const css = document.createElement('style');
   css.textContent = `
@@ -13611,8 +13613,8 @@ window.__SW = { SA, saPower, saEnable, CR, modPrice, PROF, STATS, profEdit, prof
   #krGate.wait button,#krGate.wait .why,#krGate.wait .off{visibility:hidden}`;
   document.head.appendChild(css);
   const g = document.createElement('div'); g.id = 'krGate'; g.className = 'wait';
-  g.innerHTML = `<div class="gc"><h1>${A.game === 'kickoff' ? 'KICKOFF <em>RIVALS</em>' : 'SKY<em>WARDEN</em>'}</h1>
-    <p><b>Sign in to play.</b> One free account works in both ${GAME} and ${OTHER}, and your progress is saved to it.</p>
+  g.innerHTML = `<div class="gc"><h1>${A.game === 'kickoff' ? 'KICKOFF <em>RIVALS</em>' : A.game === 'deadeye' ? 'DEADEYE <em>PROTOCOL</em>' : 'SKY<em>WARDEN</em>'}</h1>
+    <p><b>Sign in to play.</b> One free account works in ${GAME}, ${OTHERS}, and your progress is saved to it.</p>
     <button type="button" class="pri" data-g="in">Sign in or create an account</button>
     <p class="why">No password: we email you a sign-in link.</p>
     <p class="st" id="krGateSt"></p>

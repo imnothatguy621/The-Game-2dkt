@@ -4,6 +4,16 @@ The main game is one file: index.html, an original 11-a-side football game (thre
 
 Backup: skywarden.html is the previous game, Skywarden, kept as is. To switch back, rename skywarden.html to index.html.
 
+## Deadeye Protocol (/deadeye)
+A fast online one-tap sniper arena at `/deadeye` (deadeye.html), built from `src-deadeye/` with `python3 src-deadeye/build.py`.
+- Hold fire to scope (lower sensitivity), release to shoot; a quick tap is an inaccurate hip-fire. Slide, bunny-hop and jump pads.
+- 12 weapons (bolt-action, marksman, exotic, sidearms and a knife), credits from matches, an Armory, mastery camos (Carbon Fiber, Gold, Neon Wireframe) and custom reticles.
+- Modes: Free-for-All (first to 25), One in the Chamber, Team Sniper King of the Hill, and custom lobbies shared by link (`/deadeye?room=CODE`) with gravity, infinite ammo and weapon rules.
+- Online play is peer-to-peer (PeerJS); the host runs the bots and relays the match. Quick Play joins or opens public lobbies.
+- Same account as the other games. Progress saves to `profiles.deadeye`; leaderboards (global/friends, today/all time) use `dp_submit` and `dp_leaderboard` from `src-social/deadeye.sql`.
+- Tablet first: move stick, drag-to-look, big fire button you can drag to fine-aim, dynamic resolution to keep the frame rate high.
+- Kid friendly: no chat, no blood (KOs burst into neon cubes).
+
 ## Deploy on Vercel
 1. Put index.html (and optionally vercel.json) at the TOP LEVEL of your GitHub repo.
    Delete any old copies, the old vendor/ folder and any other .html game files.
@@ -48,7 +58,7 @@ in Supabase (row-level security: each player can only read and write their own r
 are merged on sign-in. Google must be enabled under Supabase → Authentication → Sign In / Providers, with
 https://the-game-2kdt.vercel.app set as the Site URL and allowed redirect.
 
-## Friends, lobbies and one account for both games
+## Friends, lobbies and one account for every game
 Kickoff Rivals (index.html) and Skywarden (skywarden.html) share one Supabase account: same email, same username.
 Signing in on one page signs you in on the other (same site). The 👥 Friends button (bottom right of the menus) lets players
 add friends by username, accept requests, see who's online and in which game, and invite friends into their lobby.

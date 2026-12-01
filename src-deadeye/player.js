@@ -1,0 +1,191 @@
+/* ================= player: input (mouse/keyboard, touch, gamepad), momentum movement, camera ================= */
+const GRAV = { v:22 };
+const ME = {
+  id:'me', pos:new V3(0, 6, 0), vel:new V3(), yaw:0, pitch:0, onGround:false, crouch:false, slide:0, slideCd:0,
+  eye:1.62, eyeCur:1.62, hp:100, alive:true, jumpBuf:0, coyote:0, lastGround:0, airT:0, padCd:0, landKick:0, bob:0, stepT:0,
+};
+const IN = { keys:{}, mdx:0, mdy:0, fire:false, firePress:false, fireRelease:false, aim:false, jumpPress:false, slide:false, swapPress:false, reloadPress:false, meleePress:false, zoomPress:false,
+  tx:0, tz:0, tstick:false, lookDX:0, lookDY:0, locked:false };
+const TOUCH = MOBILE || (('ontouchstart' in window || navigator.maxTouchPoints > 0) && matchMedia('(pointer:coarse)').matches);
+
+/* ---------- desktop ---------- */
+addEventListener('keydown', e => {
+  if (e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+  if (['Space', 'Tab'].includes(e.code)) e.preventDefault();
+  if (!IN.keys[e.code]) {
+    if (e.code === 'Space') IN.jumpPress = true;
+    if (e.code === 'KeyQ' || e.code === 'Digit1' || e.code === 'Digit2') IN.swapPress = e.code;
+    if (e.code === 'KeyR') IN.reloadPress = true;
+    if (e.code === 'KeyF' || e.code === 'KeyV') IN.meleePress = true;
+    if (e.code === 'KeyZ') IN.zoomPress = true;
+  }
+  IN.keys[e.code] = true;
+});
+addEventListener('keyup', e => { IN.keys[e.code] = false; });
+addEventListener('blur', () => { IN.keys = {}; if (IN.fire) { IN.fire = false; IN.fireRelease = true; } IN.aim = false; });
+canvas.addEventListener('mousedown', e => {
+  if (TOUCH) return;
+  if (!IN.locked) { if (G.state === 'play') canvas.requestPointerLock(); return; }
+  if (e.button === 0) { IN.fire = true; IN.firePress = true; }
+  if (e.button === 2) IN.aim = true;
+});
+addEventListener('mouseup', e => { if (e.button === 0 && IN.fire) { IN.fire = false; IN.fireRelease = true; } if (e.button === 2) IN.aim = false; });
+addEventListener('contextmenu', e => { if (G.state === 'play') e.preventDefault(); });
+addEventListener('wheel', e => { if (G.state === 'play' && IN.locked) IN.zoomPress = true; }, { passive:true });
+document.addEventListener('pointerlockchange', () => { IN.locked = document.pointerLockElement === canvas; if (!IN.locked && G.state === 'play' && !TOUCH) openPause(); });
+addEventListener('mousemove', e => { if (IN.locked) { IN.mdx += e.movementX; IN.mdy += e.movementY; } });
+
+/* ---------- touch: left stick moves, right side drags to look, big action buttons ---------- */
+if (TOUCH) {
+  document.body.classList.add('touch');
+  const stick = $('tStick'), knob = $('tKnob'), look = $('tLook');
+  let sid = null, ox = 0, oy = 0, lid = null, lx = 0, ly = 0;
+  const R = () => knob.offsetWidth / 2;
+  const home = () => { knob.style.left = ''; knob.style.top = ''; knob.classList.remove('on'); knob.firstChild.style.transform = ''; };
+  stick.addEventListener('touchstart', e => { const t = e.changedTouches[0]; sid = t.identifier; ox = t.clientX; oy = t.clientY; knob.style.left = ox - R() + 'px'; knob.style.top = oy - R() + 'px'; knob.classList.add('on'); IN.tstick = true; audioInit(); e.preventDefault(); }, { passive:false });
+  stick.addEventListener('touchmove', e => { for (const t of e.changedTouches) if (t.identifier === sid) { const r = R() * .7; let dx = (t.clientX - ox) / r, dy = (t.clientY - oy) / r; const m = Math.hypot(dx, dy); if (m > 1) { dx /= m; dy /= m; } IN.tx = dx; IN.tz = dy; knob.firstChild.style.transform = `translate(${dx * r * .8}px,${dy * r * .8}px)`; } e.preventDefault(); }, { passive:false });
+  const sEnd = e => { for (const t of e.changedTouches) if (t.identifier === sid) { sid = null; IN.tstick = false; IN.tx = IN.tz = 0; home(); } };
+  stick.addEventListener('touchend', sEnd); stick.addEventListener('touchcancel', sEnd);
+  look.addEventListener('touchstart', e => { const t = e.changedTouches[0]; if (lid == null) { lid = t.identifier; lx = t.clientX; ly = t.clientY; } audioInit(); e.preventDefault(); }, { passive:false });
+  look.addEventListener('touchmove', e => { for (const t of e.changedTouches) if (t.identifier === lid) { IN.lookDX += t.clientX - lx; IN.lookDY += t.clientY - ly; lx = t.clientX; ly = t.clientY; } e.preventDefault(); }, { passive:false });
+  const lEnd = e => { for (const t of e.changedTouches) if (t.identifier === lid) lid = null; };
+  look.addEventListener('touchend', lEnd); look.addEventListener('touchcancel', lEnd);
+  // buttons; the FIRE button also steers the camera while held (drag it to fine-aim inside the scope)
+  document.querySelectorAll('.tb').forEach(b => {
+    const k = b.dataset.k; let bid = null, bx = 0, by = 0;
+    b.addEventListener('touchstart', e => {
+      const t = e.changedTouches[0]; bid = t.identifier; bx = t.clientX; by = t.clientY; b.classList.add('on'); audioInit();
+      if (k === 'fire') { IN.fire = true; IN.firePress = true; } else if (k === 'jump') IN.jumpPress = true; else if (k === 'slide') IN.slide = true;
+      else if (k === 'swap') IN.swapPress = 'KeyQ'; else if (k === 'reload') IN.reloadPress = true; else if (k === 'melee') IN.meleePress = true; else if (k === 'zoom') IN.zoomPress = true; else if (k === 'aim') IN.aim = !IN.aim;
+      if (navigator.vibrate) navigator.vibrate(6); e.preventDefault(); e.stopPropagation();
+    }, { passive:false });
+    b.addEventListener('touchmove', e => { if (k !== 'fire') return; for (const t of e.changedTouches) if (t.identifier === bid) { IN.lookDX += (t.clientX - bx) * .8; IN.lookDY += (t.clientY - by) * .8; bx = t.clientX; by = t.clientY; } e.preventDefault(); }, { passive:false });
+    const up = e => { for (const t of e.changedTouches) if (t.identifier === bid) { bid = null; b.classList.remove('on'); if (k === 'fire') { IN.fire = false; IN.fireRelease = true; } if (k === 'slide') IN.slide = false; } e.preventDefault(); };
+    b.addEventListener('touchend', up, { passive:false }); b.addEventListener('touchcancel', up, { passive:false });
+  });
+  document.addEventListener('gesturestart', e => e.preventDefault());
+}
+/* ---------- gamepad ---------- */
+const PADP = {};
+function pollPad() {
+  const pads = navigator.getGamepads ? navigator.getGamepads() : []; const gp = pads && [...pads].find(Boolean); if (!gp) return null;
+  const b = i => gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > .35);
+  const edge = (i, f) => { const now = b(i); if (now && !PADP[i]) f(); PADP[i] = now; };
+  const rt = b(7);
+  if (rt && !PADP.rt) { IN.fire = true; IN.firePress = true; } if (!rt && PADP.rt) { IN.fire = false; IN.fireRelease = true; } PADP.rt = rt;
+  IN.aim = b(6) || IN.aim && !TOUCH && IN.keys._never;
+  edge(0, () => IN.jumpPress = true); edge(3, () => IN.swapPress = 'KeyQ'); edge(2, () => IN.reloadPress = true); edge(5, () => IN.meleePress = true); edge(9, () => G.state === 'play' ? openPause() : null);
+  IN.slide = IN.slide || b(1);
+  const dz = v => Math.abs(v) > .15 ? v : 0;
+  return { mx:dz(gp.axes[0]), mz:dz(gp.axes[1]), lx:dz(gp.axes[2]), ly:dz(gp.axes[3]) };
+}
+
+/* ---------- movement ---------- */
+const MOVE = { ground:7.4, accel:80, air:1.6, airAccel:30, friction:8.5, jump:7.6, maxAir:17, slideBoost:3.2, slideFric:.9, stepUp:.55, r:.36, hgt:1.8 };
+function wishDir(pad) {
+  let x = 0, z = 0;
+  if (IN.keys.KeyW || IN.keys.ArrowUp) z -= 1; if (IN.keys.KeyS || IN.keys.ArrowDown) z += 1; if (IN.keys.KeyA || IN.keys.ArrowLeft) x -= 1; if (IN.keys.KeyD || IN.keys.ArrowRight) x += 1;
+  if (IN.tstick) { x = IN.tx; z = IN.tz; }
+  if (pad && (pad.mx || pad.mz)) { x = pad.mx; z = pad.mz; }
+  const m = Math.hypot(x, z); if (m < .08) return new V3();
+  const s = Math.sin(ME.yaw), c = Math.cos(ME.yaw);
+  const k = Math.min(1, m) / m;
+  return new V3((x * c + z * s) * k, 0, (-x * s + z * c) * k);
+}
+function accelerate(v, wish, wishSpeed, accel, dt) {
+  const cur = v.x * wish.x + v.z * wish.z, add = wishSpeed - cur; if (add <= 0) return;
+  const a = Math.min(accel * wishSpeed * dt, add); v.x += wish.x * a; v.z += wish.z * a;
+}
+function movePlayer(dt, pad) {
+  const P = ME.pos, V = ME.vel, W = WEAP.cur(), wm = W ? W.move : 1, ccfg = G.rules;
+  const wish = wishDir(pad), wl = wish.length(), wn = wl > 0 ? wish.clone().divideScalar(wl) : wish;
+  const scoped = WEAP.scoped();
+  ME.jumpBuf -= dt; ME.coyote -= dt; ME.slideCd -= dt; ME.padCd -= dt;
+  if (IN.jumpPress) { ME.jumpBuf = .14; IN.jumpPress = false; }
+  const wantSlide = IN.slide || IN.keys.ShiftLeft || IN.keys.ControlLeft || IN.keys.KeyC;
+  const hs = Math.hypot(V.x, V.z);
+  if (ME.onGround) {
+    // start a slide at speed
+    if (wantSlide && !ME.slide && hs > 5.2 && ME.slideCd <= 0) { ME.slide = 1.1; const k = (hs + MOVE.slideBoost) / hs; V.x *= k; V.z *= k; ME.slideCd = .6; sfx('slide', .6); }
+    if (ME.slide > 0) {
+      ME.slide -= dt;
+      // slopes speed you up going down and slow you going up
+      const fx = floorAt(P.x + .4, P.z, P.y + .6) - floorAt(P.x - .4, P.z, P.y + .6), fz = floorAt(P.x, P.z + .4, P.y + .6) - floorAt(P.x, P.z - .4, P.y + .6);
+      V.x -= fx / .8 * GRAV.v * .55 * dt; V.z -= fz / .8 * GRAV.v * .55 * dt;
+      const sp = Math.hypot(V.x, V.z), drop = sp * MOVE.slideFric * dt;
+      if (sp > 0) { const k = Math.max(0, sp - drop) / sp; V.x *= k; V.z *= k; }
+      accelerate(V, wn, 1.5, 6, dt);
+      if (!wantSlide || Math.hypot(V.x, V.z) < 3.4) ME.slide = 0;
+    } else {
+      // friction, skipped on the frame you bunny-hop
+      if (ME.jumpBuf <= 0) { const sp = Math.hypot(V.x, V.z); if (sp > 0) { const drop = Math.max(sp, 2) * MOVE.friction * dt; const k = Math.max(0, sp - drop) / sp; V.x *= k; V.z *= k; } }
+      const target = MOVE.ground * wm * (scoped ? .55 : 1) * (wantSlide ? .55 : 1) * (ccfg.speed || 1);
+      accelerate(V, wn, target * Math.min(1, wl), MOVE.accel / 7.4, dt);
+    }
+    if (ME.jumpBuf > 0) { V.y = MOVE.jump * Math.sqrt((ccfg.gravity || 1)) ; ME.onGround = false; ME.jumpBuf = 0; ME.coyote = 0; if (ME.slide > 0) { const sp = Math.hypot(V.x, V.z) || 1; V.x += V.x / sp * 1.2; V.z += V.z / sp * 1.2; } ME.slide = 0; }
+  } else {
+    if (ME.jumpBuf > 0 && ME.coyote > 0) { V.y = MOVE.jump; ME.jumpBuf = 0; ME.coyote = 0; }
+    // air strafing: small wish speed but strong accel = classic strafe-jump gain
+    accelerate(V, wn, MOVE.air * Math.min(1, wl), MOVE.airAccel, dt);
+    const sp = Math.hypot(V.x, V.z); if (sp > MOVE.maxAir) { V.x *= MOVE.maxAir / sp; V.z *= MOVE.maxAir / sp; }
+    V.y -= GRAV.v * (ccfg.gravity || 1) * dt;
+  }
+  // integrate with wall collision
+  const steps = Math.max(1, Math.ceil(Math.hypot(V.x, V.y, V.z) * dt / .25));
+  for (let i = 0; i < steps; i++) {
+    const h = dt / steps;
+    P.x += V.x * h; P.z += V.z * h;
+    const pre = P.clone();
+    if (pushOut(P, ME.crouch || ME.slide > 0 ? 1.1 : MOVE.hgt, MOVE.r, MOVE.stepUp)) { if (P._hitAxis === 'x') V.x = 0; else V.z = 0; }
+    P.y += V.y * h;
+    const fl = floorAt(P.x, P.z, P.y + MOVE.stepUp, MOVE.r * .55);
+    if (P.y <= fl && V.y <= 0) {
+      if (!ME.onGround && V.y < -9) { ME.landKick = Math.min(.22, -V.y * .012); sfx('land', .5); }
+      P.y = fl; V.y = 0; if (!ME.onGround) ME.lastGround = performance.now(); ME.onGround = true; ME.coyote = .1; ME.airT = 0;
+    } else {
+      if (ME.onGround && P.y - fl > .05 && V.y <= 0 && P.y - fl < MOVE.stepUp + .05 && !ME.slide) { P.y = fl; }
+      else if (P.y > fl + .02) { if (ME.onGround) ME.coyote = .1; ME.onGround = false; }
+    }
+    const ceil = ceilingAt(P.x, P.z, P.y + .5, MOVE.r);
+    if (P.y + MOVE.hgt > ceil && V.y > 0) { V.y = 0; P.y = ceil - MOVE.hgt; }
+  }
+  if (!ME.onGround) ME.airT += dt;
+  // jump pads
+  for (const pd of PADS) if (ME.padCd <= 0 && Math.hypot(P.x - pd.x, P.z - pd.z) < pd.r && Math.abs(P.y - pd.y) < .5) { V.set(pd.vx, pd.vy * Math.sqrt(ccfg.gravity || 1), pd.vz); ME.onGround = false; ME.padCd = .5; ME.slide = 0; sfx('pad', .7); }
+  // out of the arena
+  if (P.y < -20 || Math.abs(P.x) > 40 || Math.abs(P.z) > 40) { if (ME.alive) M.selfKO(null, 'fell'); }
+  // camera eye height
+  const tgtEye = ME.slide > 0 ? .95 : (wantSlide && ME.onGround) ? 1.15 : 1.62;
+  ME.crouch = wantSlide && ME.onGround && !ME.slide;
+  ME.eyeCur = lerp(ME.eyeCur, tgtEye, Math.min(1, dt * 14));
+  // footsteps
+  if (ME.onGround && !ME.slide && hs > 2) { ME.stepT -= dt * hs / 3.2; if (ME.stepT <= 0) { ME.stepT = 1; sfx('step', .4); } }
+  ME.landKick = Math.max(0, ME.landKick - dt * .9);
+}
+function lookUpdate(dt, pad) {
+  const W = WEAP.cur(), sc = WEAP.scopeK();
+  const zoomSens = 1 - sc * (1 - (W && W.scopeSens || .38));
+  const inv = SET.invert ? -1 : 1;
+  let dx = IN.mdx * .0022 * SET.sens, dy = IN.mdy * .0022 * SET.sens;
+  dx += IN.lookDX * .0052 * SET.tsens; dy += IN.lookDY * .0052 * SET.tsens;
+  if (pad) { dx += pad.lx * dt * 3.2 * SET.sens; dy += pad.ly * dt * 2.6 * SET.sens; }
+  IN.mdx = IN.mdy = IN.lookDX = IN.lookDY = 0;
+  ME.yaw -= dx * zoomSens; ME.pitch -= dy * zoomSens * inv;
+  ME.pitch = clamp(ME.pitch, -1.5, 1.5);
+}
+const CAMK = { kick:0, shake:0, roll:0 };
+function cameraUpdate(dt) {
+  const hs = Math.hypot(ME.vel.x, ME.vel.z);
+  if (ME.onGround && !ME.slide) ME.bob += dt * hs * 1.25;
+  const bob = ME.onGround && !WEAP.scoped() ? Math.sin(ME.bob) * .035 * Math.min(1, hs / 7) : 0;
+  camera.position.set(ME.pos.x, ME.pos.y + ME.eyeCur + bob - ME.landKick, ME.pos.z);
+  CAMK.kick = lerp(CAMK.kick, 0, Math.min(1, dt * 9));
+  const side = (ME.vel.x * Math.cos(ME.yaw) - ME.vel.z * Math.sin(ME.yaw));
+  CAMK.roll = lerp(CAMK.roll, (ME.slide > 0 ? .06 : 0) - side * .0035, Math.min(1, dt * 8));
+  camera.rotation.order = 'YXZ'; camera.rotation.set(ME.pitch + CAMK.kick, ME.yaw, CAMK.roll);
+  // zoom
+  const W = WEAP.cur(), sc = WEAP.scopeK();
+  const fovT = lerp(SET.fov + (ME.slide > 0 ? 6 : 0) + Math.min(8, Math.max(0, hs - 8) * .8), W ? W.zoom[WEAP.zoomLvl % W.zoom.length] : 30, sc);
+  if (Math.abs(camera.fov - fovT) > .05) { camera.fov = fovT; camera.updateProjectionMatrix(); }
+  MOON.position.set(ME.pos.x - 30, 60, ME.pos.z + 25); MOON.target.position.set(ME.pos.x, 0, ME.pos.z);
+}

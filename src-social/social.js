@@ -5,9 +5,9 @@
 (() => {
   const A = window.SOC_ADAPTER; if (!A) return;
   const allowed = /^https?:$/.test(location.protocol) && !/claude\.ai|claudeusercontent/.test(location.host);
-  const GAME_NAMES = { kickoff:'Kickoff Rivals', skywarden:'Skywarden' };
+  const GAME_NAMES = { kickoff:'Kickoff Rivals', skywarden:'Skywarden', deadeye:'Deadeye Protocol' };
   const OTHER = A.game === 'kickoff' ? 'skywarden' : 'kickoff';
-  const URLS = { kickoff:'/', skywarden:'/skywarden' };
+  const URLS = { kickoff:'/', skywarden:'/skywarden', deadeye:'/deadeye' };
   const SOC = window.SOC = { user:null, name:'', sb:null, list:[], invites:[], seen:new Set(), tab:'friends', open:false, lastFriendsT:0 };
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 
@@ -222,7 +222,7 @@
     } else {
       const inc = incoming().length;
       const tabs = `<div class="tabs"><button type="button" data-t="friends" class="${T === 'friends' ? 'on' : ''}">Friends</button><button type="button" data-t="requests" class="${T === 'requests' ? 'on' : ''}">Requests${inc ? ' (' + inc + ')' : ''}</button><button type="button" data-t="lobby" class="${T === 'lobby' ? 'on' : ''}">Lobby</button></div>`;
-      const head = `<div class="hd"><div><h2>👥 ${esc(SOC.name || 'Player')}</h2><p style="margin:0;font-size:13px">Signed in · same account in both games · <a href="#" data-s="signout" style="color:#8ea0c4">sign out</a></p></div>${x}</div>${tabs}`;
+      const head = `<div class="hd"><div><h2>👥 ${esc(SOC.name || 'Player')}</h2><p style="margin:0;font-size:13px">Signed in · same account in every game · <a href="#" data-s="signout" style="color:#8ea0c4">sign out</a></p></div>${x}</div>${tabs}`;
       let body = '';
       if (T === 'friends') {
         const fr = SOC.list.filter(f => f.state === 'friend').sort((a, b) => (b.online - a.online) || a.username.localeCompare(b.username));
@@ -230,6 +230,7 @@
           + (fr.length ? fr.map(f => `<div class="row"><span class="st ${f.online ? 'on' : ''}"></span><span class="nm">${esc(f.username)}<small>${f.online ? 'Online · playing ' + esc(GAME_NAMES[f.game] || 'a game') : 'Offline'}</small></span>`
             + `<button type="button" class="ok" data-inv="${esc(f.user_id)}">Invite</button><button type="button" class="no" data-rm="${f.fid}" title="Remove friend">✕</button></div>`).join('')
             : '<p>No friends yet. Ask a friend for their username and add them above.</p>');
+        body += `<p style="margin-top:14px;font-size:13px">Our games: ${Object.keys(GAME_NAMES).map(g => g === A.game ? '<b>' + GAME_NAMES[g] + '</b>' : `<a href="${URLS[g]}" style="color:#7fe8ff">${GAME_NAMES[g]}</a>`).join(' · ')}</p>`;
       } else if (T === 'requests') {
         const inn = incoming(), out = SOC.list.filter(f => f.state === 'outgoing');
         body = (inn.length ? inn.map(f => `<div class="row"><span class="nm">${esc(f.username)}<small>wants to be friends</small></span><button type="button" class="ok" data-acc="${f.fid}">Accept</button><button type="button" class="no" data-dec="${f.fid}">Decline</button></div>`).join('') : '<p>No new requests.</p>')

@@ -10,8 +10,9 @@
   const allowed = /^https?:$/.test(location.protocol) && !/claude\.ai|claudeusercontent/.test(host);
   const dev = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(host);           // local testing stays open
   if (!allowed || dev) return;
-  const GAME = A.game === 'kickoff' ? 'Kickoff Rivals' : 'Skywarden';
-  const OTHER = A.game === 'kickoff' ? 'Skywarden' : 'Kickoff Rivals';
+  const NAMES = { kickoff:'Kickoff Rivals', skywarden:'Skywarden', deadeye:'Deadeye Protocol' };
+  const GAME = NAMES[A.game] || 'Kickoff Rivals';
+  const OTHERS = Object.keys(NAMES).filter(k => k !== A.game).map(k => NAMES[k]).join(' and ');
 
   const css = document.createElement('style');
   css.textContent = `
@@ -27,8 +28,8 @@
   #krGate.wait button,#krGate.wait .why,#krGate.wait .off{visibility:hidden}`;
   document.head.appendChild(css);
   const g = document.createElement('div'); g.id = 'krGate'; g.className = 'wait';
-  g.innerHTML = `<div class="gc"><h1>${A.game === 'kickoff' ? 'KICKOFF <em>RIVALS</em>' : 'SKY<em>WARDEN</em>'}</h1>
-    <p><b>Sign in to play.</b> One free account works in both ${GAME} and ${OTHER}, and your progress is saved to it.</p>
+  g.innerHTML = `<div class="gc"><h1>${A.game === 'kickoff' ? 'KICKOFF <em>RIVALS</em>' : A.game === 'deadeye' ? 'DEADEYE <em>PROTOCOL</em>' : 'SKY<em>WARDEN</em>'}</h1>
+    <p><b>Sign in to play.</b> One free account works in ${GAME}, ${OTHERS}, and your progress is saved to it.</p>
     <button type="button" class="pri" data-g="in">Sign in or create an account</button>
     <p class="why">No password: we email you a sign-in link.</p>
     <p class="st" id="krGateSt"></p>

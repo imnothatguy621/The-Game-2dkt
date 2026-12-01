@@ -1,6 +1,6 @@
 // Skywarden offline support: keeps the game and its fonts on the device so it runs with no connection.
-const VERSION = 'sw-2026-11-04d';
-const CORE = ['./', './index.html', './skywarden.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
+const VERSION = 'sw-2026-12-01a';
+const CORE = ['./', './index.html', './skywarden.html', './deadeye.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(CORE)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION && k.startsWith('sw-')).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
