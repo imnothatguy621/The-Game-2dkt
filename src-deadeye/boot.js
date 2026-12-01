@@ -5,6 +5,7 @@ M.ents.set('me', ME);
 UI.show('menu');
 loadAssets();
 requestAnimationFrame(frame);
+{ const bt = document.getElementById('boot'); if (bt) bt.remove(); }
 // touch extras: pause and scoreboard buttons
 $('tPause').addEventListener('click', () => openPause());
 $('tBoard').addEventListener('touchstart', e => { IN.board = true; e.preventDefault(); }, { passive:false });

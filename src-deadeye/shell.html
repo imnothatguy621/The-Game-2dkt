@@ -142,6 +142,16 @@ body.touch #feed{top:calc(8px + env(safe-area-inset-top))}
 </style>
 </head>
 <body>
+<div id="boot" style="position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:#101820;color:#f1f5f9;font:600 17px system-ui,-apple-system,sans-serif;text-align:center;padding:20px">
+  <div><div style="font:900 italic 34px system-ui">DEADEYE <span style="color:#ff8a3d">PROTOCOL</span></div><p id="bootMsg" style="margin-top:12px;color:#9aa8b8">Loading…</p></div>
+</div>
+<script>
+  // shows what went wrong on the device instead of a screen that never loads
+  window.__bootErr = [];
+  function __bootShow(t) { var m = document.getElementById('bootMsg'); if (m) m.innerHTML = t; }
+  window.addEventListener('error', function (e) { if (/no webgl/.test(e.message || '')) return; __bootErr.push((e.message || 'error') + (e.filename ? ' @' + String(e.filename).split('/').pop() + ':' + e.lineno : '')); if (document.getElementById('boot')) __bootShow('<b style="color:#f05252">Something went wrong while loading.</b><br><small style="color:#9aa8b8">' + __bootErr.join('<br>').replace(/</g, '&lt;') + '</small><br><br><button onclick="location.reload()" style="font:inherit;padding:10px 18px;border-radius:12px;border:0;background:#2f7cf6;color:#fff">Try again</button>'); });
+  setTimeout(function () { if (document.getElementById('boot') && !__bootErr.length) __bootShow('Still loading… <br><small>' + navigator.userAgent.replace(/</g, '') + '</small><br><br><button onclick="location.reload()" style="font:inherit;padding:10px 18px;border-radius:12px;border:0;background:#2f7cf6;color:#fff">Reload</button>'); }, 15000);
+</script>
 <canvas id="c"></canvas>
 <div id="hud" hidden>
   <div id="hurt"></div>
