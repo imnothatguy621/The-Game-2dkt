@@ -12,7 +12,10 @@ A fast online one-tap sniper arena at `/deadeye` (deadeye.html), built from `src
 - Online play is peer-to-peer (PeerJS); the host runs the bots and relays the match. Quick Play joins or opens public lobbies.
 - Same account as the other games. Progress saves to `profiles.deadeye`; leaderboards (global/friends, today/all time) use `dp_submit` and `dp_leaderboard` from `src-social/deadeye.sql`.
 - Tablet first: move stick, drag-to-look, big fire button you can drag to fine-aim, dynamic resolution to keep the frame rate high.
-- Kid friendly: no chat, no blood (KOs burst into neon cubes).
+- Kid friendly: no chat, no blood (KOs burst into cubes).
+- Look: block-avatar players and bots, Quaternius gun models (CC0, `models/deadeye/guns.glb`) repainted in bold colours, blocky first-person arms, and a bevelled industrial map built in code (containers, catwalks, trims, soft contact shadows). Credits are on the in-game Credits screen and in `models/deadeye/CREDITS.txt`.
+- Bots: spring-damped human-like aim, player-style acceleration, strafing, cover, bunny-hops, slides and vantage holds, with ordinary gamer-tag names. Difficulty (Easy, Normal, Hard, Deadeye) is on the menu, in Settings and in Game modes.
+- A loading screen shows any start-up error (or a WebGL warning) instead of a page that never loads.
 
 ## Deploy on Vercel
 1. Put index.html (and optionally vercel.json) at the TOP LEVEL of your GitHub repo.
@@ -59,6 +62,8 @@ are merged on sign-in. Google must be enabled under Supabase → Authentication 
 https://the-game-2kdt.vercel.app set as the Site URL and allowed redirect.
 
 ## Friends, lobbies and one account for every game
+Signing in remembers the device (and the email). Players can also make a password (Friends → 🔑 password) so any browser or device can sign in without an email link.
+
 Kickoff Rivals (index.html) and Skywarden (skywarden.html) share one Supabase account: same email, same username.
 Signing in on one page signs you in on the other (same site). The 👥 Friends button (bottom right of the menus) lets players
 add friends by username, accept requests, see who's online and in which game, and invite friends into their lobby.
