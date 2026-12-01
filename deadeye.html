@@ -7483,7 +7483,7 @@ window.__DP = { G, M, ME, NET, UI, PROG, WEAP, startMatch, leaveMatch, SET };
     SOC.sb = await A.getClient();
     if (SOC.sb && !SOC._listening) {
       SOC._listening = true;
-      SOC.sb.auth.onAuthStateChange((ev, session) => { const u = session ? session.user : null; if ((u && u.id) !== (SOC.user && SOC.user.id)) setUser(u); });
+      SOC.sb.auth.onAuthStateChange((ev, session) => { const u = session ? session.user : null; if ((u && u.id) !== (SOC.user && SOC.user.id)) setTimeout(() => setUser(u), 0); });   // deferred: awaiting Supabase inside this callback can stall
       const { data } = await SOC.sb.auth.getSession();
       setUser(data && data.session ? data.session.user : null);
     }
@@ -7500,9 +7500,10 @@ window.__DP = { G, M, ME, NET, UI, PROG, WEAP, startMatch, leaveMatch, SET };
       SOC._greeted = true;
       toast(`Signed in as <b>${esc(SOC.name)}</b>. It's the same account in ${GAME_NAMES[OTHER]}.`, null, 5000);
     }
+    if (['signin', 'pcnew', 'email-old', 'email-new'].includes(SOC.tab) && SOC.name) { SOC.tab = 'friends'; if (SOC.open) close(); }
     heartbeat(); loadFriends(); pollInvites(); refreshBtn(); if (SOC.open) render();
     // once per device: offer a password so other browsers can sign in without an email link
-    try { if (SOC.name && !localStorage.getItem('soc_haspw') && !localStorage.getItem('soc_pwhint')) { localStorage.setItem('soc_pwhint', '1'); setTimeout(() => toast('This device will remember you. Want to sign in on other browsers too? Make a password.', [['Make a password', () => openPanel('pass'), 'ok'], ['Not now']], 12000), 2500); } } catch (e) {}
+    try { if (SOC.name && !localStorage.getItem('soc_haspw') && !localStorage.getItem('soc_pwhint')) { localStorage.setItem('soc_pwhint', '1'); setTimeout(() => toast('This device will remember you. To sign in on other browsers or devices, make a passcode.', [['Make a passcode', () => openPanel('pass'), 'ok'], ['Not now']], 12000), 2500); } } catch (e) {}
   }
   SOC.username = () => SOC.name;
 
@@ -7517,7 +7518,7 @@ window.__DP = { G, M, ME, NET, UI, PROG, WEAP, startMatch, leaveMatch, SET };
     if (!SOC.user) return;
     const { data, error } = await rpc('soc_friend_list');
     if (!error && Array.isArray(data)) { SOC.list = data; SOC.lastFriendsT = Date.now(); }
-    refreshBtn(); if (SOC.open && !['name', 'signin', 'email-old', 'email-new', 'pass'].includes(SOC.tab)) render();
+    refreshBtn(); if (SOC.open && !['name', 'signin', 'email-old', 'email-new', 'pass', 'pcnew'].includes(SOC.tab)) render();
   }
   SOC.friendsOnline = (game) => SOC.list.filter(f => f.state === 'friend' && f.online && (!game || f.game === game));
   const incoming = () => SOC.list.filter(f => f.state === 'incoming');
@@ -7588,14 +7589,36 @@ window.__DP = { G, M, ME, NET, UI, PROG, WEAP, startMatch, leaveMatch, SET };
     else { msg(''); toast('Signed in. This device will remember you.', null, 4000); }
   }
   async function setPass(a, b) {
-    if (String(a).length < 6) { msg('Use at least 6 characters.'); return; }
-    if (a !== b) { msg("The two passwords don't match."); return; }
-    const c = await client(); msg('Saving…');
-    const { error } = await c.auth.updateUser({ password:a });
-    if (error) { msg('Could not save the password: ' + error.message); return; }
+    if (String(a).length < 4) { msg('Use at least 4 characters.'); return; }
+    if (a !== b) { msg("The two passcodes don't match."); return; }
+    msg('Saving…');
+    const { data, error } = await rpc('pc_set', { passcode:a });
+    if (error || data !== 'ok') { msg('Could not save the passcode' + (error ? ': ' + error.message : '.')); return; }
     try { localStorage.setItem('soc_haspw', '1'); } catch (e) {}
     SOC.tab = 'friends'; render();
-    toast('Password saved. Now you can sign in on any browser or device with your email and this password.', null, 7000);
+    toast(`Passcode saved. Sign in anywhere with <b>${esc(SOC.name)}</b> and your passcode.`, null, 7000);
+  }
+  // username + passcode: the passcode function hands back a one-time token that becomes a normal session
+  const lastName = () => { try { return localStorage.getItem('soc_uname') || ''; } catch (e) { return ''; } };
+  const PC_MSG = { badname:'Usernames are 3 to 16 letters, numbers or _.', badcode:'Passcodes are at least 4 characters.', taken:'That username is taken. Try another.', wrong:'Wrong passcode. Check it and try again.', nouser:"There's no account with that username. Tap \"I'm new\" to make one.", nopasscode:'That account has no passcode yet. Sign in with email, then make a passcode in the 👥 panel.', locked:'Too many wrong tries. Wait 10 minutes and try again.' };
+  async function passcode(action, name, code, code2) {
+    name = String(name || '').trim();
+    if (!/^[A-Za-z0-9_]{3,16}$/.test(name)) { msg(PC_MSG.badname); return; }
+    if (String(code).length < 4) { msg(PC_MSG.badcode); return; }
+    if (action === 'signup' && code !== code2) { msg("The two passcodes don't match."); return; }
+    const c = await client(); if (!c) { msg('Sign-in needs the website and an internet connection.'); return; }
+    msg(action === 'signup' ? 'Making your account…' : 'Signing in…');
+    box.querySelectorAll('button[type=submit]').forEach(b => b.disabled = true);
+    try {
+      const r = await fetch(c.supabaseUrl + '/functions/v1/passcode', { method:'POST', headers:{ 'Content-Type':'application/json', apikey:c.supabaseKey, Authorization:'Bearer ' + c.supabaseKey }, body:JSON.stringify({ action, username:name, passcode:code }) });
+      const j = await r.json().catch(() => ({}));
+      if (j.status !== 'ok') { msg(PC_MSG[j.status] || 'Something went wrong. Try again in a moment.'); return; }
+      const { error } = await c.auth.verifyOtp({ token_hash:j.token_hash, type:'magiclink' });
+      if (error) { msg('Could not sign in: ' + error.message); return; }
+      try { localStorage.setItem('soc_uname', name); localStorage.setItem('soc_haspw', '1'); } catch (e) {}
+      msg(''); toast(action === 'signup' ? `Welcome, <b>${esc(name)}</b>! Your account is ready and this device will remember you.` : 'Signed in. This device will remember you.', null, 5000);
+    } catch (e) { msg('Could not reach the account server. Check your internet.'); }
+    finally { box.querySelectorAll('button[type=submit]').forEach(b => b.disabled = false); }
   }
   async function setName(name) {
     name = String(name || '').trim();
@@ -7618,7 +7641,7 @@ window.__DP = { G, M, ME, NET, UI, PROG, WEAP, startMatch, leaveMatch, SET };
     SOC.open = true; box.hidden = false;
     card().innerHTML = '<p>Loading…</p>';
     await client();
-    if (!SOC.user) SOC.tab = SOC.tab === 'email-old' || SOC.tab === 'email-new' ? SOC.tab : 'signin';
+    if (!SOC.user) SOC.tab = ['email-old', 'email-new', 'pcnew'].includes(SOC.tab) ? SOC.tab : 'signin';
     else if (!SOC.name && !A.ownsProfile) SOC.tab = 'name';
     else if (SOC.tab === 'signin' || SOC.tab === 'name' || SOC.tab.startsWith('email')) SOC.tab = 'friends';
     render(); if (SOC.user) loadFriends();
@@ -7635,9 +7658,20 @@ window.__DP = { G, M, ME, NET, UI, PROG, WEAP, startMatch, leaveMatch, SET };
     const T = SOC.tab;
     if (T === 'signin') {
       c.innerHTML = `<div class="hd"><h2>Sign in</h2>${x}</div>
-        <p>One account works in <b>both</b> games: Kickoff Rivals and Skywarden. Same email, same username.</p>
-        <p style="color:#eaf2ff;font-weight:700;margin-top:12px">Have you signed in to ${GAME_NAMES[OTHER]} before?</p>
-        <div class="big"><button class="pri" type="button" data-s="old">Yes, use that account</button><button type="button" data-s="new">No, I'm new</button></div>`;
+        <p>One account works in every game. Sign in with your <b>username</b> and <b>passcode</b>. No email needed.</p>
+        <form data-s="pcform"><input id="socPcName" maxlength="16" autocomplete="username" placeholder="Username" aria-label="Username" value="${esc(lastName())}">
+        <input id="socPcCode" type="password" inputmode="text" maxlength="32" autocomplete="current-password" placeholder="Passcode" aria-label="Passcode">
+        <div class="msg"></div><div class="big"><button class="pri" type="submit">SIGN IN</button><button type="button" data-t="pcnew">I'm new: make an account</button></div></form>
+        <p style="font-size:13px;margin-top:10px">Made your account with an email link? <a href="#" data-s="old" style="color:#7fe8ff">Sign in with email</a>, then make a passcode in the 👥 panel.</p>`;
+      setTimeout(() => { const i = document.getElementById(lastName() ? 'socPcCode' : 'socPcName'); i && i.focus(); }, 30);
+    } else if (T === 'pcnew') {
+      c.innerHTML = `<div class="hd"><h2>Make an account</h2>${x}</div>
+        <p>Pick a username (3 to 16 letters, numbers or _, not your real name) and a passcode of at least 4 characters. Remember your passcode: it's how you sign in on any device.</p>
+        <form data-s="pcnewform"><input id="socPcName" maxlength="16" autocomplete="username" placeholder="Username, e.g. GoalMachine_9" aria-label="Username">
+        <input id="socPcCode" type="password" maxlength="32" autocomplete="new-password" placeholder="Passcode (4+ characters)" aria-label="Passcode">
+        <input id="socPcCode2" type="password" maxlength="32" autocomplete="new-password" placeholder="Passcode again" aria-label="Passcode again">
+        <div class="msg"></div><div class="big"><button class="pri" type="submit">CREATE ACCOUNT</button><button type="button" data-t="signin">Back</button></div></form>`;
+      setTimeout(() => { const i = document.getElementById('socPcName'); i && i.focus(); }, 30);
     } else if (T === 'email-old' || T === 'email-new') {
       const old = T === 'email-old';
       c.innerHTML = `<div class="hd"><h2>${old ? 'Use your ' + GAME_NAMES[OTHER] + ' account' : 'Make an account'}</h2>${x}</div>
@@ -7648,11 +7682,11 @@ window.__DP = { G, M, ME, NET, UI, PROG, WEAP, startMatch, leaveMatch, SET };
         <p style="font-size:13px">No password yet? Leave it empty and we'll email you a sign-in link. Once you're in, you can make a password so any browser or device can sign in without email.</p></form>`;
       setTimeout(() => { const i = document.getElementById(lastEmail() ? 'socPass' : 'socEmail'); i && i.focus(); }, 30);
     } else if (T === 'pass') {
-      c.innerHTML = `<div class="hd"><h2>Make a password</h2>${x}</div>
-        <p>Then you can sign in on any browser or device (Safari, Chrome, a tablet, a computer) with your email and password, no email link needed. This device already remembers you.</p>
-        <form data-s="passform"><input type="password" id="socNewPass" autocomplete="new-password" placeholder="New password (6+ characters)" aria-label="New password">
-        <input type="password" id="socNewPass2" autocomplete="new-password" placeholder="Type it again" aria-label="Repeat password">
-        <div class="msg"></div><div class="big"><button class="pri" type="submit">SAVE PASSWORD</button><button type="button" data-t="friends">Back</button></div></form>`;
+      c.innerHTML = `<div class="hd"><h2>Passcode</h2>${x}</div>
+        <p>Sign in on any browser or device with your username <b>${esc(SOC.name || '')}</b> and this passcode. No email needed. This device already remembers you.</p>
+        <form data-s="passform"><input type="password" id="socNewPass" maxlength="32" autocomplete="new-password" placeholder="New passcode (4+ characters)" aria-label="New passcode">
+        <input type="password" id="socNewPass2" maxlength="32" autocomplete="new-password" placeholder="Type it again" aria-label="Repeat passcode">
+        <div class="msg"></div><div class="big"><button class="pri" type="submit">SAVE PASSCODE</button><button type="button" data-t="friends">Back</button></div></form>`;
       setTimeout(() => { const i = document.getElementById('socNewPass'); i && i.focus(); }, 30);
     } else if (T === 'name') {
       c.innerHTML = `<div class="hd"><h2>Pick a username</h2>${x}</div>
@@ -7663,7 +7697,7 @@ window.__DP = { G, M, ME, NET, UI, PROG, WEAP, startMatch, leaveMatch, SET };
     } else {
       const inc = incoming().length;
       const tabs = `<div class="tabs"><button type="button" data-t="friends" class="${T === 'friends' ? 'on' : ''}">Friends</button><button type="button" data-t="requests" class="${T === 'requests' ? 'on' : ''}">Requests${inc ? ' (' + inc + ')' : ''}</button><button type="button" data-t="lobby" class="${T === 'lobby' ? 'on' : ''}">Lobby</button></div>`;
-      const head = `<div class="hd"><div><h2>👥 ${esc(SOC.name || 'Player')}</h2><p style="margin:0;font-size:13px">Signed in on this device · <a href="#" data-t="pass" style="color:#7fe8ff">🔑 password</a> · <a href="#" data-s="signout" style="color:#8ea0c4">sign out</a></p></div>${x}</div>${tabs}`;
+      const head = `<div class="hd"><div><h2>👥 ${esc(SOC.name || 'Player')}</h2><p style="margin:0;font-size:13px">Signed in on this device · <a href="#" data-t="pass" style="color:#7fe8ff">🔑 passcode</a> · <a href="#" data-s="signout" style="color:#8ea0c4">sign out</a></p></div>${x}</div>${tabs}`;
       let body = '';
       if (T === 'friends') {
         const fr = SOC.list.filter(f => f.state === 'friend').sort((a, b) => (b.online - a.online) || a.username.localeCompare(b.username));
@@ -7701,6 +7735,8 @@ window.__DP = { G, M, ME, NET, UI, PROG, WEAP, startMatch, leaveMatch, SET };
     e.preventDefault();
     const f = e.target.dataset.s;
     if (f === 'emailform') { const v = (document.getElementById('socEmail').value || '').trim(), pw = (document.getElementById('socPass') || {}).value || ''; if (v) { rememberEmail(v); if (pw) passSignIn(v, pw); else sendLink(v); } }
+    else if (f === 'pcform') passcode('signin', document.getElementById('socPcName').value, document.getElementById('socPcCode').value);
+    else if (f === 'pcnewform') passcode('signup', document.getElementById('socPcName').value, document.getElementById('socPcCode').value, document.getElementById('socPcCode2').value);
     else if (f === 'passform') setPass(document.getElementById('socNewPass').value, document.getElementById('socNewPass2').value);
     else if (f === 'nameform') setName(document.getElementById('socName').value);
     else if (f === 'addform') { const i = document.getElementById('socAdd'); addFriend(i.value); i.value = ''; }
@@ -7783,7 +7819,7 @@ window.__DP = { G, M, ME, NET, UI, PROG, WEAP, startMatch, leaveMatch, SET };
   g.innerHTML = `<div class="gc"><h1>${A.game === 'kickoff' ? 'KICKOFF <em>RIVALS</em>' : A.game === 'deadeye' ? 'DEADEYE <em>PROTOCOL</em>' : 'SKY<em>WARDEN</em>'}</h1>
     <p><b>Sign in to play.</b> One free account works in ${GAME}, ${OTHERS}, and your progress is saved to it.</p>
     <button type="button" class="pri" data-g="in">Sign in or create an account</button>
-    <p class="why">No password: we email you a sign-in link.</p>
+    <p class="why">Username and passcode. No email needed.</p>
     <p class="st" id="krGateSt"></p>
     <div class="off"><p>We can't reach the account server right now.</p><button type="button" data-g="off">Play offline for now</button><button type="button" data-g="retry">Try again</button></div></div>`;
   document.body.appendChild(g);

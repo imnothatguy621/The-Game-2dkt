@@ -31,7 +31,7 @@
   g.innerHTML = `<div class="gc"><h1>${A.game === 'kickoff' ? 'KICKOFF <em>RIVALS</em>' : A.game === 'deadeye' ? 'DEADEYE <em>PROTOCOL</em>' : 'SKY<em>WARDEN</em>'}</h1>
     <p><b>Sign in to play.</b> One free account works in ${GAME}, ${OTHERS}, and your progress is saved to it.</p>
     <button type="button" class="pri" data-g="in">Sign in or create an account</button>
-    <p class="why">No password: we email you a sign-in link.</p>
+    <p class="why">Username and passcode. No email needed.</p>
     <p class="st" id="krGateSt"></p>
     <div class="off"><p>We can't reach the account server right now.</p><button type="button" data-g="off">Play offline for now</button><button type="button" data-g="retry">Try again</button></div></div>`;
   document.body.appendChild(g);

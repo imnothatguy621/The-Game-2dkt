@@ -62,7 +62,7 @@ are merged on sign-in. Google must be enabled under Supabase → Authentication 
 https://the-game-2kdt.vercel.app set as the Site URL and allowed redirect.
 
 ## Friends, lobbies and one account for every game
-Signing in remembers the device (and the email). Players can also make a password (Friends → 🔑 password) so any browser or device can sign in without an email link.
+Sign in with a **username and passcode** (no email, so no email rate limits): the `passcode` Supabase edge function creates accounts and checks passcodes (bcrypt hashes in `pc_auth`, 8 wrong tries lock a name for 10 minutes) and returns a one-time token the page turns into a normal session. Email-link sign-in still works and those players can add a passcode (Friends → 🔑 passcode). The device stays signed in.
 
 Kickoff Rivals (index.html) and Skywarden (skywarden.html) share one Supabase account: same email, same username.
 Signing in on one page signs you in on the other (same site). The 👥 Friends button (bottom right of the menus) lets players
