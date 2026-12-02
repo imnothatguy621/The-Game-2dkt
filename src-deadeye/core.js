@@ -16,7 +16,7 @@ if (!(() => { try { const c = document.createElement('canvas'); return !!(c.getC
 const renderer = new THREE.WebGLRenderer({ canvas, antialias:SET.q >= 2 || (SET.q === 1 && !MOBILE), powerPreference:'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, SET.q >= 2 ? 1.75 : SET.q === 1 ? 1.25 : 1));
 renderer.outputEncoding = THREE.sRGBEncoding;
-renderer.shadowMap.enabled = SET.q >= 2; renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.enabled = SET.q >= 1; renderer.shadowMap.type = SET.q >= 2 ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xc9dcef, 70, 220);
 const camera = new THREE.PerspectiveCamera(SET.fov, 1, .05, 600);
@@ -39,7 +39,7 @@ const GradeShader = {
 };
 function setupPost() {
   POST.on = false;
-  if (!SET.bloom || !THREE.EffectComposer) { renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .92; return; }   // simple look: no glow pass, more frames
+  if (!SET.bloom || !THREE.EffectComposer) { renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05; return; }   // simple look: no glow pass, more frames
   const w = innerWidth, h = innerHeight, gl2 = renderer.capabilities.isWebGL2;
   const half = gl2 && (renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float'));
   const o = { minFilter:THREE.LinearFilter, magFilter:THREE.LinearFilter, format:THREE.RGBAFormat, type:half ? THREE.HalfFloatType : THREE.UnsignedByteType };
@@ -67,8 +67,8 @@ addEventListener('resize', resize);
 
 /* ---------- lights & sky ---------- */
 const HEMI = new THREE.HemisphereLight(0xdce9fb, 0x6f6656, .62); scene.add(HEMI);
-const MOON = new THREE.DirectionalLight(0xfff1dc, .95); MOON.position.set(-30, 60, 25); MOON.castShadow = SET.q >= 2;
-MOON.shadow.mapSize.set(1024, 1024); Object.assign(MOON.shadow.camera, { left:-40, right:40, top:40, bottom:-40, near:5, far:140 }); MOON.shadow.bias = -.0005;
+const MOON = new THREE.DirectionalLight(0xfff1dc, .95); MOON.position.set(-30, 60, 25); MOON.castShadow = SET.q >= 1;
+MOON.shadow.mapSize.set(SET.q >= 2 ? 2048 : 1024, SET.q >= 2 ? 2048 : 1024); Object.assign(MOON.shadow.camera, { left:-32, right:32, top:32, bottom:-32, near:5, far:160 }); MOON.shadow.bias = -.0006; MOON.shadow.normalBias = .03; MOON.shadow.radius = 3;
 scene.add(MOON); scene.add(MOON.target);
 {
   // plain daytime sky
@@ -78,6 +78,16 @@ scene.add(MOON); scene.add(MOON.target);
   g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
   window.SKY = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors:true, side:THREE.BackSide, fog:false })); scene.add(SKY);
 }
+// soft clouds and a sun glow (all sprites, drawn without fog)
+const SKYD = (() => {
+  const g = new THREE.Group(); scene.add(g);
+  const puff = (() => { const cv = document.createElement('canvas'); cv.width = 128; cv.height = 64; const c = cv.getContext('2d'); for (let i = 0; i < 9; i++) { const x = 20 + Math.random() * 88, y = 26 + Math.random() * 16, r = 14 + Math.random() * 14; const gr = c.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(255,255,255,.9)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = gr; c.fillRect(0, 0, 128, 64); } return new THREE.CanvasTexture(cv); })();
+  const glow = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const c = cv.getContext('2d'); const gr = c.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,240,1)'); gr.addColorStop(.18, 'rgba(255,245,210,.9)'); gr.addColorStop(1, 'rgba(255,230,180,0)'); c.fillStyle = gr; c.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(cv); })();
+  const cm = new THREE.SpriteMaterial({ map:puff, fog:false, transparent:true, depthWrite:false, opacity:.85 });
+  for (let i = 0; i < 16; i++) { const s = new THREE.Sprite(cm); const a = i / 16 * Math.PI * 2 + Math.random() * .3, r = 230 + Math.random() * 90; s.position.set(Math.cos(a) * r, 70 + Math.random() * 70, Math.sin(a) * r); s.scale.set(140 + Math.random() * 90, 50 + Math.random() * 25, 1); g.add(s); }
+  const sun = new THREE.Sprite(new THREE.SpriteMaterial({ map:glow, fog:false, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending })); sun.scale.setScalar(110); g.add(sun);
+  return { g, cm, sun, set(dir, col, cloud) { const d = new V3(dir[0], dir[1], dir[2]).normalize(); sun.position.copy(d.multiplyScalar(330)); sun.material.color.set(col); cm.color.set(cloud == null ? 0xffffff : cloud); cm.opacity = cloud === 0 ? 0 : .85; } };
+})();
 function skyColors(top, hor) {
   const g = SKY.geometry, pos = g.attributes.position, col = g.attributes.color, T = new THREE.Color(top), H = new THREE.Color(hor);
   for (let i = 0; i < pos.count; i++) { const y = Math.max(0, pos.getY(i) / 400); const c = H.clone().lerp(T, Math.min(1, Math.pow(y, .6))); col.setXYZ(i, c.r, c.g, c.b); }
@@ -92,29 +102,65 @@ function panelTex(base, line, n) {
   if (n > 1) { g.lineWidth = 1.5; for (let i = 1; i < n; i++) { const p = i * 256 / n; g.beginPath(); g.moveTo(p, 0); g.lineTo(p, 256); g.moveTo(0, p); g.lineTo(256, p); g.stroke(); } }
   const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); t.encoding = THREE.sRGBEncoding; return t;
 }
-// world-space (triplanar) panels plus a soft darkening where walls meet the ground
-function worldMat(tex, size, color, rough, metal) {
+// real surface textures (CC0, Poly Haven) stored as grey detail + normal maps, tinted per map like Roblox materials
+const TEXLIB = { base:'/models/deadeye/tex/', size:{ concrete:4, plaster:3, tiles:3, planks:2.6, grass:3, sand:3, snow:4, metal:2, brick:2.6, cobble:2.6, stone:3, marble:3, carpet:2.2, asphalt:4, rock:4, dirt:3, granite:3, rubber:3 }, cache:{} };
+const TEXL = new THREE.TextureLoader();
+function texLib(name, nrm) {
+  const k = name + (nrm ? '_n' : ''); if (TEXLIB.cache[k]) return TEXLIB.cache[k];
+  const t = TEXL.load(TEXLIB.base + k + '.jpg'); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = Math.min(SET.q >= 2 ? 8 : 4, renderer.capabilities.getMaxAnisotropy());
+  t.encoding = nrm ? THREE.LinearEncoding : THREE.sRGBEncoding; TEXLIB.cache[k] = t; return t;
+}
+// world-space (triplanar) texturing, normal maps, a large-scale variation that hides tiling,
+// and a soft darkening where walls meet the ground. tex can be a canvas texture or a TEXLIB name
+function worldMat(tex, size, color, rough, metal, nScale) {
+  const lib = typeof tex === 'string' ? tex : null, useN = !!lib && SET.q >= 1;
+  if (lib) { size = size && size > 1 ? size : TEXLIB.size[lib] || 3; tex = texLib(lib); }
   const C = SET.q >= 1 ? THREE.MeshStandardMaterial : THREE.MeshLambertMaterial;
-  const o = { color:color == null ? 0xffffff : color }; if (tex) o.map = tex; if (SET.q >= 1) { o.roughness = rough == null ? .85 : rough; o.metalness = metal || 0; }
-  const m = new C(o);
+  const o = { color:color == null ? 0xffffff : color }; if (tex) o.map = tex; if (SET.q >= 1) { o.roughness = rough == null ? .85 : rough; o.metalness = metal || 0; o.envMapIntensity = .55; }
+  const m = new C(o); if (lib) m.color.convertSRGBToLinear();   // texture-tinted colours are picked in sRGB
+  const U = { triS:{ value:size || 1 }, nrmMap:{ value:useN ? texLib(lib, true) : null }, nrmK:{ value:nScale == null ? 1 : nScale }, detK:{ value:lib ? 1.28 : 1 } };
+  m.userData.tri = U; m.userData.lib = lib;
   m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying vec3 vN;').replace('#include <project_vertex>', '#include <project_vertex>\nvW = (modelMatrix * vec4(transformed, 1.)).xyz; vN = normalize(mat3(modelMatrix) * objectNormal);');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying vec3 vN;').replace('#include <map_fragment>', `
-      vec3 an = abs(vN);
-      ${tex ? `vec2 tuv = an.y > .5 ? vW.xz : an.x > .5 ? vW.zy : vW.xy; vec4 texelColor = texture2D(map, tuv / ${size.toFixed(1)}); texelColor = mapTexelToLinear(texelColor); diffuseColor *= texelColor;` : ''}
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying vec3 vN; uniform float triS; uniform float detK; uniform float nrmK;' + (useN ? ' uniform sampler2D nrmMap;' : '')).replace('#include <map_fragment>', `
+      vec3 an = abs(vN); vec2 tuv = (an.y > .5 ? vW.xz : an.x > .5 ? vW.zy : vW.xy) / triS;
+      ${tex ? `vec4 texelColor = texture2D(map, tuv); texelColor.rgb *= detK;
+      ${lib ? 'texelColor.rgb *= mix(.86, 1.12, texture2D(map, tuv * .173 + .31).r);' : ''}
+      texelColor = mapTexelToLinear(texelColor); diffuseColor *= texelColor;` : ''}
       if (an.y < .5) diffuseColor.rgb *= mix(.6, 1., smoothstep(0., 1.2, vW.y));`);
+    if (useN) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      { vec3 tn = texture2D(nrmMap, tuv).xyz * 2. - 1.; tn.xy *= nrmK;
+        vec3 wn = normalize(vN); vec3 T = an.x > .5 && an.y <= .5 ? vec3(0., 0., 1.) : vec3(1., 0., 0.);
+        vec3 B = normalize(cross(wn, T)); T = normalize(cross(B, wn));
+        normal = normalize((viewMatrix * vec4(normalize(T * tn.x + B * tn.y + wn * tn.z), 0.)).xyz); }`);
   };
-  m.customProgramCacheKey = () => 'tri' + size + !!tex;
+  m.customProgramCacheKey = () => 'tri' + !!tex + !!lib + useN;
   return m;
+}
+// swap a material's texture (used when a map changes theme)
+function setLib(m, lib, color, size) {
+  const U = m.userData.tri; if (!U) return;
+  if (lib && m.userData.lib) { m.map = texLib(lib); U.triS.value = size || TEXLIB.size[lib] || 3; if (U.nrmMap.value) U.nrmMap.value = texLib(lib, true); m.userData.lib = lib; }
+  if (color != null) m.color.set(color);
+  m.needsUpdate = true;
 }
 const TEX = { floor:panelTex('#bdb7ac', '#a59f94', 2), concrete:panelTex('#ebe6dc', '#d9d3c8', 1), slate:panelTex('#5d6e83', '#53637a', 1) };
 const MAT = {
-  floor:worldMat(TEX.floor, 4, 0xffffff, .95), wall:worldMat(TEX.concrete, 3, 0xffffff, .9), dark:worldMat(TEX.slate, 3, 0xffffff, .85),
-  trim:worldMat(null, 1, 0x6f6a62, .9), metal:worldMat(null, 1, 0x5b636e, .42, .55), steel:worldMat(null, 1, 0x8b939d, .35, .6),
-  orange:worldMat(null, 1, 0xe8772e, .42, .12), teal:worldMat(null, 1, 0x1f9e93, .42, .12), yellow:worldMat(null, 1, 0xf2c230, .5, .05),
-  blue:worldMat(null, 1, 0x3b6fb6, .45, .12), red:worldMat(null, 1, 0xc4473d, .45, .12), crate:worldMat(null, 1, 0xe8772e, .42, .12), white:worldMat(null, 1, 0xf2efe8, .6),
+  floor:worldMat('concrete', 0, 0xbdb7ac, .95), wall:worldMat('plaster', 0, 0xebe6dc, .9, 0, .7), dark:worldMat('metal', 0, 0x5d6e83, .7, .3),
+  trim:worldMat('plaster', 0, 0x6f6a62, .9, 0, .5), metal:worldMat('metal', 0, 0x5b636e, .42, .55), steel:worldMat('metal', 0, 0x8b939d, .35, .6),
+  orange:worldMat('plaster', 0, 0xe8772e, .5, .08, .4), teal:worldMat('plaster', 0, 0x1f9e93, .5, .08, .4), yellow:worldMat('plaster', 0, 0xf2c230, .55, .05, .4),
+  blue:worldMat('plaster', 0, 0x3b6fb6, .5, .08, .4), red:worldMat('plaster', 0, 0xc4473d, .5, .08, .4), crate:worldMat('planks', 0, 0xc98a4e, .6), white:worldMat('plaster', 0, 0xf2efe8, .6, 0, .4),
+  panelFloor:worldMat(TEX.floor, 4, 0xffffff, .95), panelWall:worldMat(TEX.concrete, 3, 0xffffff, .9),
 };
-
+// soft image-based lighting from the current sky, so painted and metal surfaces catch some reflection
+const ENV = { pm:null, scene:new THREE.Scene(), tex:null };
+function buildEnv(top, hor, gnd) {
+  if (SET.q < 1 || !SET.env) return;   // off by default: PMREM can come out black on some GPUs
+  if (!ENV.pm) { ENV.pm = new THREE.PMREMGenerator(renderer); ENV.mesh = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), new THREE.ShaderMaterial({ side:THREE.BackSide, uniforms:{ t:{ value:new THREE.Color() }, h:{ value:new THREE.Color() }, g:{ value:new THREE.Color() } }, vertexShader:'varying vec3 p; void main(){ p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader:'uniform vec3 t; uniform vec3 h; uniform vec3 g; varying vec3 p; void main(){ float y = normalize(p).y; vec3 c = y > 0. ? mix(h, t, pow(y, .5)) : mix(h, g, pow(-y, .35)); gl_FragColor = vec4(c, 1.); }' })); ENV.scene.add(ENV.mesh); }
+  const u = ENV.mesh.material.uniforms; u.t.value.set(top); u.h.value.set(hor); u.g.value.set(gnd);
+  const rt = ENV.pm.fromScene(ENV.scene, 0); if (ENV.tex) ENV.tex.dispose(); ENV.tex = rt.texture; scene.environment = ENV.tex;
+}
 /* ---------- static geometry is merged per material: few draw calls, high frame rate ---------- */
 const SOLIDS = [];       // {t:'box', x0,x1,y0,y1,z0,z1} | {t:'ramp', x0,x1,z0,z1, axis:'x'|'z', h0, h1, thick}
 const PADS = [];         // jump pads {x,z,y,r,vx,vy,vz}
@@ -141,7 +187,7 @@ function flushStatic() {
     const P = new Float32Array(n * 3), N = new Float32Array(n * 3); let o = 0;
     for (const g of list) { P.set(g.attributes.position.array, o * 3); N.set(g.attributes.normal.array, o * 3); o += g.attributes.position.count; g.dispose(); }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3)); geo.computeBoundingSphere();
-    const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = SET.q >= 2; m.matrixAutoUpdate = false; m.updateMatrix(); ARENA.add(m);
+    const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = SET.q >= 1; m.matrixAutoUpdate = false; m.updateMatrix(); ARENA.add(m);
   }
   STATIC.clear();
 }
@@ -249,7 +295,7 @@ const M4 = (fx, fz) => [[1, 1], [-1, 1], [1, -1], [-1, -1]].filter(([a, b]) => (
 function buildFoundry() {
   const S = 34;
   // floor with painted lane lines
-  const f = new THREE.Mesh(new THREE.PlaneGeometry(S * 2, S * 2), MAT.floor); f.rotation.x = -Math.PI / 2; f.receiveShadow = SET.q >= 2; ARENA.add(f);
+  const f = new THREE.Mesh(new THREE.PlaneGeometry(S * 2, S * 2), MAT.floor); f.rotation.x = -Math.PI / 2; f.receiveShadow = SET.q >= 1; ARENA.add(f);
   for (const s of [1, -1]) { vbox(-9, 9, 0, .02, s * 11 - .09, s * 11 + .09, MAT.yellow, .005); vbox(s * 11 - .09, s * 11 + .09, 0, .02, -9, 9, MAT.yellow, .005); }
   // outer walls: slate with concrete buttresses, a cap and a run of pipes
   box(-S - 1, S + 1, 0, 9, -S - 1, -S, MAT.dark, { pen:0, cap:MAT.trim }); box(-S - 1, S + 1, 0, 9, S, S + 1, MAT.dark, { pen:0, cap:MAT.trim });

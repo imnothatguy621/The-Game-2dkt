@@ -22,6 +22,7 @@ const UI = {
       <div class="who">Playing as <b>${esc(PROG.name())}</b> · <span class="cr">◆ ${PROG.credits().toLocaleString()} credits</span></div>
       ${room ? `<button class="big pink" data-a="join" data-v="${esc(room.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8))}">Join your friend's lobby ${esc(room.toUpperCase())}</button>` : ''}
       <button class="big pri" data-a="quick" data-v="ffa">▶ QUICK PLAY<small>Free-for-All online · bots fill empty spots</small></button>
+      <div class="duelrow"><b>⚔ 1v1 DUEL</b><button data-a="quick" data-v="duel">Online</button><button data-a="duelBot">Vs a bot</button><button data-a="duelFriend">Vs a friend</button></div>
       <div class="grid2">
         <button class="card" data-a="go" data-v="modes"><b>Game modes</b><small>FFA · Gun Game · One in the Chamber · King of the Hill</small></button>
         <button class="card" data-a="go" data-v="custom"><b>Custom lobby</b><small>Your rules, share a link with friends</small></button>
@@ -32,7 +33,7 @@ const UI = {
     </div>`;
   },
   s_modes() {
-    return this.top('Game modes') + `<div class="modes">${Object.entries(MODES).map(([k, m]) => `<div class="mode m-${k}"><h3>${m.n}</h3><p>${m.s}.</p><p class="d">${k === 'ffa' ? '8 to 12 players. Instant respawns. First to 25 KOs or most KOs when time runs out.' : k === 'gg' ? 'Everyone starts with an assault rifle. Each KO swaps you to the next weapon: rockets, minigun, flamethrower, snipers, bows… and finally the katana.' : k === 'oitc' ? 'Everyone gets a revolver with 1 bullet and a knife. Any hit is a KO. Last one standing wins.' : 'Two teams of 4. Stand on the glowing hill to score. The hill moves every minute.'}</p>
+    return this.top('Game modes') + `<div class="modes">${Object.entries(MODES).map(([k, m]) => `<div class="mode m-${k}"><h3>${m.n}</h3><p>${m.s}.</p><p class="d">${k === 'ffa' ? '8 to 12 players. Instant respawns. First to 25 KOs or most KOs when time runs out.' : k === 'duel' ? 'Just you and one opponent on a small map. Every round you both get the same random loadout and one life. Win 5 rounds to win the duel.' : k === 'gg' ? 'Everyone starts with an assault rifle. Each KO swaps you to the next weapon: rockets, minigun, flamethrower, snipers, bows… and finally the katana.' : k === 'oitc' ? 'Everyone gets a revolver with 1 bullet and a knife. Any hit is a KO. Last one standing wins.' : 'Two teams of 4. Stand on the glowing hill to score. The hill moves every minute.'}</p>
       <div class="row"><button class="pri" data-a="quick" data-v="${k}">Play online</button><button data-a="bots" data-v="${k}">Practice vs bots</button></div></div>`).join('')}</div>
       <div class="row center"><label>Bot skill <select data-k="skill">${BOT_SKILL.map((b, i) => `<option value="${i}" ${G.botSkill === i ? 'selected' : ''}>${b.n}</option>`).join('')}</select></label></div>`;
   },
@@ -54,7 +55,7 @@ const UI = {
     <div class="panel"><h3>Join a lobby</h3><p>Type the code your friend sees on their screen.</p>
       <div class="row"><input id="joinCode" maxlength="8" placeholder="CODE" autocomplete="off" style="text-transform:uppercase;max-width:200px"><button class="pri" data-a="joinTyped">Join</button></div></div>`;
   },
-  customRules() { const C = this.custom; return { gravity:+C.gravity, infinite:!!C.infinite, only:C.only || null, score:C.mode === 'koth' ? +C.score * 4 : +C.score, time:+C.time, bots:!!C.bots, custom:true, map:C.map === 'random' ? null : C.map }; },
+  customRules() { const C = this.custom; return { gravity:+C.gravity, infinite:!!C.infinite, only:C.only || null, score:C.mode === 'koth' ? +C.score * 4 : +C.score, time:+C.time, bots:!!C.bots, custom:true, map:C.map === 'random' ? null : C.map, ...(C.mode === 'duel' ? { score:999, time:75, rounds:5, size:2 } : {}) }; },
   s_maps() {
     const sw = id => { const T = THEMES[MAPS[id].theme] || THEMES.day, h = c => '#' + c.toString(16).padStart(6, '0'); return `background:linear-gradient(180deg,${h(T.sky[0])} 0%,${h(T.sky[1])} 55%,${T.floor[0]} 56%,${T.floor[1]} 100%)`; };
     const card = id => `<button class="mapc${SET.map === id ? ' on' : ''}" data-a="pickMap" data-v="${id}"><i style="${id === 'random' ? 'background:conic-gradient(#ff5d73,#ffc83d,#4ade80,#4ea1ff,#b388ff,#ff5d73)' : sw(id)}"></i><b>${id === 'random' ? '🎲 Random' : esc(MAPS[id].n)}</b><small>${id === 'random' ? 'A different map every match' : esc(MAPS[id].desc)}</small></button>`;
@@ -135,6 +136,7 @@ const UI = {
     return this.top('Credits') + `<div class="panel help">
       <h3>Deadeye Protocol</h3><p>Game design and ideas: the creator of this site. Built with Claude (Anthropic).</p>
       <h3>Guns</h3><p>“Ultimate Gun Pack” by <b>Quaternius</b> · CC0 public domain · ${L('OpenGameArt', 'https://opengameart.org/content/low-poly-guns-pack')}. Repainted in a clean colour-blocked style. The crossbow is built from its scope plus coded parts.</p>
+      <h3>Surface textures</h3><p>Concrete, plaster, tiles, planks, grass, sand, snow, metal, brick, cobblestone, stone, marble, carpet, asphalt, rock, dirt, granite and rubber from <b>Poly Haven</b> · CC0 public domain · ${L('polyhaven.com', 'https://polyhaven.com/textures')}. Turned into grey detail + normal maps and tinted per map.</p>
       <h3>Look</h3><p>Players, map and arms are built in code from bevelled blocks: block-avatar style characters, colour-blocked concrete, containers, catwalks and trims. Map style inspired by the low-poly FPS maps collection by Johannes Nienaber on ${L('Sketchfab', 'https://sketchfab.com/Johannesnienaber/collections/fps-maps-df253ccba70b44d0b6eff0978239320b')} (inspiration only, no files used).</p>
       <h3>Tech</h3><p>${L('three.js', 'https://threejs.org')} (MIT) for 3D · ${L('PeerJS', 'https://peerjs.com')} (MIT) for online matches · ${L('Supabase', 'https://supabase.com')} for accounts, friends and leaderboards.</p>
       <h3>Sound</h3><p>All sound effects are made in code with the Web Audio API.</p>
@@ -148,14 +150,14 @@ const UI = {
       <div class="row"><button data-a="go" data-v="settings">⚙ Settings</button><button data-a="go" data-v="help">? Controls</button><button class="no" data-a="leave">Leave match</button></div></div>`;
   },
   s_results(a) {
-    const S = M.myStats, rows = [...M.ents.values()].map(e => [e, M.score(e.id)]).sort((x, y) => G.rules.koth ? y[1].s - x[1].s : y[1].k - x[1].k);
+    const S = M.myStats, rows = [...M.ents.values()].map(e => [e, M.score(e.id)]).sort((x, y) => G.rules.koth || G.rules.duel ? y[1].s - x[1].s : y[1].k - x[1].k);
     const title = a.iWon ? 'VICTORY' : G.rules.teams ? (a.win === ME.team ? 'VICTORY' : 'DEFEAT') : (a.winId ? esc(M.name(a.winId)) + ' WINS' : 'MATCH OVER');
     return `<div class="results"><h1 class="${a.iWon ? 'win' : ''}">${title}</h1>
       ${G.rules.koth ? `<p class="d">Blue ${Math.floor(M.ts[0])} · Red ${Math.floor(M.ts[1])}</p>` : ''}
       <div class="stats"><div><b>${S.kills}</b>KOs</div><div><b>${S.deaths}</b>Outs</div><div><b>${S.hs}</b>Headshots</div><div><b>${Math.round(S.longest)}m</b>Longest headshot</div><div><b>${S.best}</b>Best streak</div></div>
       <div class="earn">◆ +${S.credits.toLocaleString()} credits</div>
       <div id="vote" class="vote"></div>
-      <table class="lbt">${rows.slice(0, 8).map(([e, s], i) => `<tr class="${e === ME ? 'me' : ''}"><td>${i + 1}</td><td>${esc(e.name)}</td><td>${s.k} KOs</td><td>${G.rules.koth ? Math.floor(s.s) + 's on hill' : s.hs + ' HS'}</td></tr>`).join('')}</table>
+      <table class="lbt">${rows.slice(0, 8).map(([e, s], i) => `<tr class="${e === ME ? 'me' : ''}"><td>${i + 1}</td><td>${esc(e.name)}</td><td>${s.k} KOs</td><td>${G.rules.koth ? Math.floor(s.s) + 's on hill' : G.rules.duel ? (s.s || 0) + ' rounds' : s.hs + ' HS'}</td></tr>`).join('')}</table>
       <div class="row center">${G.online ? '' : '<button data-a="voteNow">Start now</button>'}<button data-a="toMenu">Main menu</button></div></div>`;
   },
   results(win, winId, iWon) { $('hud').hidden = true; this.show('results', { win, winId, iWon }); sfx(iWon ? 'ko' : 'click', .8); },
@@ -186,6 +188,8 @@ const UI = {
       netJoin(code).then(r => { if (r !== 'ok') { this.show('menu'); this.toast(r === 'full' ? 'That lobby is full.' : 'Could not find lobby ' + code + '. Check the code.'); } else history.replaceState(null, '', location.pathname); });
     }
     else if (a === 'mkLobby') { const code = newCode(); this.show(null); netHost(code, this.custom.mode, this.customRules(), false).then(r => { if (r === 'ok') { this.toast('Lobby ' + code + ' is open. Press pause to copy the invite link.'); HUD.big('LOBBY ' + code, 'Friends join with this code'); } else { this.show('custom'); this.toast('Could not open the lobby. Try again.'); } }); }
+    else if (a === 'duelBot') startMatch('duel', {}, false);
+    else if (a === 'duelFriend') { this.custom.mode = 'duel'; this.show('custom'); }
     else if (a === 'mkBots') startMatch(this.custom.mode, this.customRules(), false);
     else if (a === 'armTab') { this.arm.tab = v; this.show('armory'); }
     else if (a === 'buy') { if (PROG.buy(v)) { PROG.equip(v); this.toast(WBY[v].n + ' unlocked and equipped!'); sfx('ko', .6); } this.show('armory'); }

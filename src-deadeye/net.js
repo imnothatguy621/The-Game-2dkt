@@ -109,7 +109,7 @@ function hostConn(c) {
     c._seen = performance.now();
     if (m.t === 'hello') {
       const humans = [...M.ents.values()].filter(e => !e.bot).length;
-      if (humans >= 12 || G.state === 'over') { c.send({ t:'full' }); setTimeout(() => c.close(), 300); return; }
+      if (humans >= (G.rules.duel ? 2 : 12) || G.state === 'over') { c.send({ t:'full' }); setTimeout(() => c.close(), 300); return; }
       NET.conns.set(c.peer, c);
       const tc = teamCounts(); const hum = [0, 0]; for (const e of M.ents.values()) if (!e.bot) hum[e.team]++;
       const team = G.rules.teams ? (hum[0] <= hum[1] ? 0 : 1) : 0;

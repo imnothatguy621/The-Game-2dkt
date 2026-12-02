@@ -147,6 +147,8 @@ body.has-qs #feed{top:calc(50px + env(safe-area-inset-top))}
 #modBtn{position:fixed;z-index:9400;top:calc(8px + env(safe-area-inset-top));left:calc(152px + env(safe-area-inset-left));min-height:38px;padding:6px 12px;font-weight:800;font-size:13px;background:#3a2a08;border-color:#ffc83d;color:#ffd77a}
 #modBtn[hidden]{display:none}
 #modp{position:fixed;inset:0;z-index:9450;display:grid;place-items:center;background:rgba(5,8,14,.55);padding:16px}
+.duelrow{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;margin:10px auto 4px;background:rgba(10,16,32,.55);border:1px solid rgba(255,93,58,.45);border-radius:14px;padding:8px 12px;max-width:560px}
+.duelrow b{font:900 italic 18px system-ui;color:#ff8a5c;margin-right:6px} .duelrow button{padding:9px 14px;font-weight:800}
 #utilH{position:relative;display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:6px;background:rgba(6,10,22,.6);border-radius:10px;padding:4px 10px;overflow:hidden;font-size:13px;font-weight:800}
 #utilH b{font-size:20px} #utilH small{display:block;color:var(--dim);font-size:11px;font-weight:700} #utilH i{position:absolute;left:0;bottom:0;height:3px;background:var(--yl)} #utilH.empty{opacity:.55}
 .tb[data-k=util]{right:calc(196px + env(safe-area-inset-right));bottom:calc(330px + env(safe-area-inset-bottom));width:58px;height:58px;font-size:22px} .tb[data-k=util] small{position:absolute;right:4px;bottom:2px;font-size:12px} .tb.empty{opacity:.45}
@@ -5287,7 +5289,7 @@ if (!(() => { try { const c = document.createElement('canvas'); return !!(c.getC
 const renderer = new THREE.WebGLRenderer({ canvas, antialias:SET.q >= 2 || (SET.q === 1 && !MOBILE), powerPreference:'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, SET.q >= 2 ? 1.75 : SET.q === 1 ? 1.25 : 1));
 renderer.outputEncoding = THREE.sRGBEncoding;
-renderer.shadowMap.enabled = SET.q >= 2; renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.enabled = SET.q >= 1; renderer.shadowMap.type = SET.q >= 2 ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xc9dcef, 70, 220);
 const camera = new THREE.PerspectiveCamera(SET.fov, 1, .05, 600);
@@ -5310,7 +5312,7 @@ const GradeShader = {
 };
 function setupPost() {
   POST.on = false;
-  if (!SET.bloom || !THREE.EffectComposer) { renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .92; return; }   // simple look: no glow pass, more frames
+  if (!SET.bloom || !THREE.EffectComposer) { renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05; return; }   // simple look: no glow pass, more frames
   const w = innerWidth, h = innerHeight, gl2 = renderer.capabilities.isWebGL2;
   const half = gl2 && (renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float'));
   const o = { minFilter:THREE.LinearFilter, magFilter:THREE.LinearFilter, format:THREE.RGBAFormat, type:half ? THREE.HalfFloatType : THREE.UnsignedByteType };
@@ -5338,8 +5340,8 @@ addEventListener('resize', resize);
 
 /* ---------- lights & sky ---------- */
 const HEMI = new THREE.HemisphereLight(0xdce9fb, 0x6f6656, .62); scene.add(HEMI);
-const MOON = new THREE.DirectionalLight(0xfff1dc, .95); MOON.position.set(-30, 60, 25); MOON.castShadow = SET.q >= 2;
-MOON.shadow.mapSize.set(1024, 1024); Object.assign(MOON.shadow.camera, { left:-40, right:40, top:40, bottom:-40, near:5, far:140 }); MOON.shadow.bias = -.0005;
+const MOON = new THREE.DirectionalLight(0xfff1dc, .95); MOON.position.set(-30, 60, 25); MOON.castShadow = SET.q >= 1;
+MOON.shadow.mapSize.set(SET.q >= 2 ? 2048 : 1024, SET.q >= 2 ? 2048 : 1024); Object.assign(MOON.shadow.camera, { left:-32, right:32, top:32, bottom:-32, near:5, far:160 }); MOON.shadow.bias = -.0006; MOON.shadow.normalBias = .03; MOON.shadow.radius = 3;
 scene.add(MOON); scene.add(MOON.target);
 {
   // plain daytime sky
@@ -5349,6 +5351,16 @@ scene.add(MOON); scene.add(MOON.target);
   g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
   window.SKY = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors:true, side:THREE.BackSide, fog:false })); scene.add(SKY);
 }
+// soft clouds and a sun glow (all sprites, drawn without fog)
+const SKYD = (() => {
+  const g = new THREE.Group(); scene.add(g);
+  const puff = (() => { const cv = document.createElement('canvas'); cv.width = 128; cv.height = 64; const c = cv.getContext('2d'); for (let i = 0; i < 9; i++) { const x = 20 + Math.random() * 88, y = 26 + Math.random() * 16, r = 14 + Math.random() * 14; const gr = c.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(255,255,255,.9)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = gr; c.fillRect(0, 0, 128, 64); } return new THREE.CanvasTexture(cv); })();
+  const glow = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const c = cv.getContext('2d'); const gr = c.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,240,1)'); gr.addColorStop(.18, 'rgba(255,245,210,.9)'); gr.addColorStop(1, 'rgba(255,230,180,0)'); c.fillStyle = gr; c.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(cv); })();
+  const cm = new THREE.SpriteMaterial({ map:puff, fog:false, transparent:true, depthWrite:false, opacity:.85 });
+  for (let i = 0; i < 16; i++) { const s = new THREE.Sprite(cm); const a = i / 16 * Math.PI * 2 + Math.random() * .3, r = 230 + Math.random() * 90; s.position.set(Math.cos(a) * r, 70 + Math.random() * 70, Math.sin(a) * r); s.scale.set(140 + Math.random() * 90, 50 + Math.random() * 25, 1); g.add(s); }
+  const sun = new THREE.Sprite(new THREE.SpriteMaterial({ map:glow, fog:false, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending })); sun.scale.setScalar(110); g.add(sun);
+  return { g, cm, sun, set(dir, col, cloud) { const d = new V3(dir[0], dir[1], dir[2]).normalize(); sun.position.copy(d.multiplyScalar(330)); sun.material.color.set(col); cm.color.set(cloud == null ? 0xffffff : cloud); cm.opacity = cloud === 0 ? 0 : .85; } };
+})();
 function skyColors(top, hor) {
   const g = SKY.geometry, pos = g.attributes.position, col = g.attributes.color, T = new THREE.Color(top), H = new THREE.Color(hor);
   for (let i = 0; i < pos.count; i++) { const y = Math.max(0, pos.getY(i) / 400); const c = H.clone().lerp(T, Math.min(1, Math.pow(y, .6))); col.setXYZ(i, c.r, c.g, c.b); }
@@ -5363,29 +5375,65 @@ function panelTex(base, line, n) {
   if (n > 1) { g.lineWidth = 1.5; for (let i = 1; i < n; i++) { const p = i * 256 / n; g.beginPath(); g.moveTo(p, 0); g.lineTo(p, 256); g.moveTo(0, p); g.lineTo(256, p); g.stroke(); } }
   const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); t.encoding = THREE.sRGBEncoding; return t;
 }
-// world-space (triplanar) panels plus a soft darkening where walls meet the ground
-function worldMat(tex, size, color, rough, metal) {
+// real surface textures (CC0, Poly Haven) stored as grey detail + normal maps, tinted per map like Roblox materials
+const TEXLIB = { base:'/models/deadeye/tex/', size:{ concrete:4, plaster:3, tiles:3, planks:2.6, grass:3, sand:3, snow:4, metal:2, brick:2.6, cobble:2.6, stone:3, marble:3, carpet:2.2, asphalt:4, rock:4, dirt:3, granite:3, rubber:3 }, cache:{} };
+const TEXL = new THREE.TextureLoader();
+function texLib(name, nrm) {
+  const k = name + (nrm ? '_n' : ''); if (TEXLIB.cache[k]) return TEXLIB.cache[k];
+  const t = TEXL.load(TEXLIB.base + k + '.jpg'); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = Math.min(SET.q >= 2 ? 8 : 4, renderer.capabilities.getMaxAnisotropy());
+  t.encoding = nrm ? THREE.LinearEncoding : THREE.sRGBEncoding; TEXLIB.cache[k] = t; return t;
+}
+// world-space (triplanar) texturing, normal maps, a large-scale variation that hides tiling,
+// and a soft darkening where walls meet the ground. tex can be a canvas texture or a TEXLIB name
+function worldMat(tex, size, color, rough, metal, nScale) {
+  const lib = typeof tex === 'string' ? tex : null, useN = !!lib && SET.q >= 1;
+  if (lib) { size = size && size > 1 ? size : TEXLIB.size[lib] || 3; tex = texLib(lib); }
   const C = SET.q >= 1 ? THREE.MeshStandardMaterial : THREE.MeshLambertMaterial;
-  const o = { color:color == null ? 0xffffff : color }; if (tex) o.map = tex; if (SET.q >= 1) { o.roughness = rough == null ? .85 : rough; o.metalness = metal || 0; }
-  const m = new C(o);
+  const o = { color:color == null ? 0xffffff : color }; if (tex) o.map = tex; if (SET.q >= 1) { o.roughness = rough == null ? .85 : rough; o.metalness = metal || 0; o.envMapIntensity = .55; }
+  const m = new C(o); if (lib) m.color.convertSRGBToLinear();   // texture-tinted colours are picked in sRGB
+  const U = { triS:{ value:size || 1 }, nrmMap:{ value:useN ? texLib(lib, true) : null }, nrmK:{ value:nScale == null ? 1 : nScale }, detK:{ value:lib ? 1.28 : 1 } };
+  m.userData.tri = U; m.userData.lib = lib;
   m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying vec3 vN;').replace('#include <project_vertex>', '#include <project_vertex>\nvW = (modelMatrix * vec4(transformed, 1.)).xyz; vN = normalize(mat3(modelMatrix) * objectNormal);');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying vec3 vN;').replace('#include <map_fragment>', `
-      vec3 an = abs(vN);
-      ${tex ? `vec2 tuv = an.y > .5 ? vW.xz : an.x > .5 ? vW.zy : vW.xy; vec4 texelColor = texture2D(map, tuv / ${size.toFixed(1)}); texelColor = mapTexelToLinear(texelColor); diffuseColor *= texelColor;` : ''}
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying vec3 vN; uniform float triS; uniform float detK; uniform float nrmK;' + (useN ? ' uniform sampler2D nrmMap;' : '')).replace('#include <map_fragment>', `
+      vec3 an = abs(vN); vec2 tuv = (an.y > .5 ? vW.xz : an.x > .5 ? vW.zy : vW.xy) / triS;
+      ${tex ? `vec4 texelColor = texture2D(map, tuv); texelColor.rgb *= detK;
+      ${lib ? 'texelColor.rgb *= mix(.86, 1.12, texture2D(map, tuv * .173 + .31).r);' : ''}
+      texelColor = mapTexelToLinear(texelColor); diffuseColor *= texelColor;` : ''}
       if (an.y < .5) diffuseColor.rgb *= mix(.6, 1., smoothstep(0., 1.2, vW.y));`);
+    if (useN) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      { vec3 tn = texture2D(nrmMap, tuv).xyz * 2. - 1.; tn.xy *= nrmK;
+        vec3 wn = normalize(vN); vec3 T = an.x > .5 && an.y <= .5 ? vec3(0., 0., 1.) : vec3(1., 0., 0.);
+        vec3 B = normalize(cross(wn, T)); T = normalize(cross(B, wn));
+        normal = normalize((viewMatrix * vec4(normalize(T * tn.x + B * tn.y + wn * tn.z), 0.)).xyz); }`);
   };
-  m.customProgramCacheKey = () => 'tri' + size + !!tex;
+  m.customProgramCacheKey = () => 'tri' + !!tex + !!lib + useN;
   return m;
+}
+// swap a material's texture (used when a map changes theme)
+function setLib(m, lib, color, size) {
+  const U = m.userData.tri; if (!U) return;
+  if (lib && m.userData.lib) { m.map = texLib(lib); U.triS.value = size || TEXLIB.size[lib] || 3; if (U.nrmMap.value) U.nrmMap.value = texLib(lib, true); m.userData.lib = lib; }
+  if (color != null) m.color.set(color);
+  m.needsUpdate = true;
 }
 const TEX = { floor:panelTex('#bdb7ac', '#a59f94', 2), concrete:panelTex('#ebe6dc', '#d9d3c8', 1), slate:panelTex('#5d6e83', '#53637a', 1) };
 const MAT = {
-  floor:worldMat(TEX.floor, 4, 0xffffff, .95), wall:worldMat(TEX.concrete, 3, 0xffffff, .9), dark:worldMat(TEX.slate, 3, 0xffffff, .85),
-  trim:worldMat(null, 1, 0x6f6a62, .9), metal:worldMat(null, 1, 0x5b636e, .42, .55), steel:worldMat(null, 1, 0x8b939d, .35, .6),
-  orange:worldMat(null, 1, 0xe8772e, .42, .12), teal:worldMat(null, 1, 0x1f9e93, .42, .12), yellow:worldMat(null, 1, 0xf2c230, .5, .05),
-  blue:worldMat(null, 1, 0x3b6fb6, .45, .12), red:worldMat(null, 1, 0xc4473d, .45, .12), crate:worldMat(null, 1, 0xe8772e, .42, .12), white:worldMat(null, 1, 0xf2efe8, .6),
+  floor:worldMat('concrete', 0, 0xbdb7ac, .95), wall:worldMat('plaster', 0, 0xebe6dc, .9, 0, .7), dark:worldMat('metal', 0, 0x5d6e83, .7, .3),
+  trim:worldMat('plaster', 0, 0x6f6a62, .9, 0, .5), metal:worldMat('metal', 0, 0x5b636e, .42, .55), steel:worldMat('metal', 0, 0x8b939d, .35, .6),
+  orange:worldMat('plaster', 0, 0xe8772e, .5, .08, .4), teal:worldMat('plaster', 0, 0x1f9e93, .5, .08, .4), yellow:worldMat('plaster', 0, 0xf2c230, .55, .05, .4),
+  blue:worldMat('plaster', 0, 0x3b6fb6, .5, .08, .4), red:worldMat('plaster', 0, 0xc4473d, .5, .08, .4), crate:worldMat('planks', 0, 0xc98a4e, .6), white:worldMat('plaster', 0, 0xf2efe8, .6, 0, .4),
+  panelFloor:worldMat(TEX.floor, 4, 0xffffff, .95), panelWall:worldMat(TEX.concrete, 3, 0xffffff, .9),
 };
-
+// soft image-based lighting from the current sky, so painted and metal surfaces catch some reflection
+const ENV = { pm:null, scene:new THREE.Scene(), tex:null };
+function buildEnv(top, hor, gnd) {
+  if (SET.q < 1 || !SET.env) return;   // off by default: PMREM can come out black on some GPUs
+  if (!ENV.pm) { ENV.pm = new THREE.PMREMGenerator(renderer); ENV.mesh = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), new THREE.ShaderMaterial({ side:THREE.BackSide, uniforms:{ t:{ value:new THREE.Color() }, h:{ value:new THREE.Color() }, g:{ value:new THREE.Color() } }, vertexShader:'varying vec3 p; void main(){ p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader:'uniform vec3 t; uniform vec3 h; uniform vec3 g; varying vec3 p; void main(){ float y = normalize(p).y; vec3 c = y > 0. ? mix(h, t, pow(y, .5)) : mix(h, g, pow(-y, .35)); gl_FragColor = vec4(c, 1.); }' })); ENV.scene.add(ENV.mesh); }
+  const u = ENV.mesh.material.uniforms; u.t.value.set(top); u.h.value.set(hor); u.g.value.set(gnd);
+  const rt = ENV.pm.fromScene(ENV.scene, 0); if (ENV.tex) ENV.tex.dispose(); ENV.tex = rt.texture; scene.environment = ENV.tex;
+}
 /* ---------- static geometry is merged per material: few draw calls, high frame rate ---------- */
 const SOLIDS = [];       // {t:'box', x0,x1,y0,y1,z0,z1} | {t:'ramp', x0,x1,z0,z1, axis:'x'|'z', h0, h1, thick}
 const PADS = [];         // jump pads {x,z,y,r,vx,vy,vz}
@@ -5412,7 +5460,7 @@ function flushStatic() {
     const P = new Float32Array(n * 3), N = new Float32Array(n * 3); let o = 0;
     for (const g of list) { P.set(g.attributes.position.array, o * 3); N.set(g.attributes.normal.array, o * 3); o += g.attributes.position.count; g.dispose(); }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3)); geo.computeBoundingSphere();
-    const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = SET.q >= 2; m.matrixAutoUpdate = false; m.updateMatrix(); ARENA.add(m);
+    const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = SET.q >= 1; m.matrixAutoUpdate = false; m.updateMatrix(); ARENA.add(m);
   }
   STATIC.clear();
 }
@@ -5520,7 +5568,7 @@ const M4 = (fx, fz) => [[1, 1], [-1, 1], [1, -1], [-1, -1]].filter(([a, b]) => (
 function buildFoundry() {
   const S = 34;
   // floor with painted lane lines
-  const f = new THREE.Mesh(new THREE.PlaneGeometry(S * 2, S * 2), MAT.floor); f.rotation.x = -Math.PI / 2; f.receiveShadow = SET.q >= 2; ARENA.add(f);
+  const f = new THREE.Mesh(new THREE.PlaneGeometry(S * 2, S * 2), MAT.floor); f.rotation.x = -Math.PI / 2; f.receiveShadow = SET.q >= 1; ARENA.add(f);
   for (const s of [1, -1]) { vbox(-9, 9, 0, .02, s * 11 - .09, s * 11 + .09, MAT.yellow, .005); vbox(s * 11 - .09, s * 11 + .09, 0, .02, -9, 9, MAT.yellow, .005); }
   // outer walls: slate with concrete buttresses, a cap and a run of pipes
   box(-S - 1, S + 1, 0, 9, -S - 1, -S, MAT.dark, { pen:0, cap:MAT.trim }); box(-S - 1, S + 1, 0, 9, S, S + 1, MAT.dark, { pen:0, cap:MAT.trim });
@@ -6489,7 +6537,7 @@ function buildOperator(col, name, wid, camo) {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const key = new THREE.Color(col).getHexString();
   const shirt = opMat('shirt' + key, col, .55), pants = opMat('pants', 0x34405a, .7), skin = opMat('skin', 0xffd447, .5), shoe = opMat('shoe', 0x24272d, .6);
-  const shadow = SET.q >= 2;
+  const shadow = SET.q >= 1;
   const add = (geo, mat, x, y, z, parent) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.castShadow = shadow; (parent || body).add(o); return o; };
   const legs = [];
   for (const sd of [-1, 1]) {
@@ -6857,10 +6905,13 @@ function botSafe(e) { if (WORLD.floor) return true; const t = .75, P = e.pos, V 
    Every map is organised as Geometry, Cover, Decor, Hazards and Spawns. Units from the design brief are
    halved into metres (a "110x130" arena is 55 x 65 m). Big variants scale the footprint 1.75x and add a
    flanking tier. Spawns: team 0 on the negative side of WORLD.teamAxis, team 1 on the positive side. */
-let K = 1;                                   // footprint scale (1.75 for Big variants)
+let K = 1;                                   // footprint scale: TIGHT squeezes roomy maps, Big variants grow
+// every map was laid out roomy; these squeeze the empty space out so fights happen sooner
+const TIGHT = { arena:.9, backrooms:.85, battleground:.6, bridge:.75, chess:.8, construction:.8, crossroads:.6, delta:.8, dimension:.85, docks:.7, graveyard:.75, iceberg:.85, museum:.8, onyx:.9, playground:.85, sandbox:.85, range:.6, splash:.85, station:.7, editor:.85, village:.75, westown:.75, gate:.8, factory:.75, colosseum:.6, obstacle:.85 };
+const BIGK = 1.3;
 const S = v => v * K;
 const MC = {};
-const mt = (hex, r, m) => MC['m' + hex + r + m] || (MC['m' + hex + r + m] = worldMat(null, 1, hex, r == null ? .85 : r, m || 0));
+const mt = (hex, r, m, lib) => MC['m' + hex + r + m + lib] || (MC['m' + hex + r + m + lib] = worldMat(lib || ((m || 0) >= .3 ? 'metal' : 'plaster'), 0, hex, r == null ? .85 : r, m || 0, lib ? 1 : .45));
 const glow = hex => MC['g' + hex] || (MC['g' + hex] = new THREE.MeshBasicMaterial({ color:hex }));
 const tmat = (key, base, line, n, size, r) => MC['t' + key] || (MC['t' + key] = worldMat(panelTex(base, line, n), size || 3, 0xffffff, r == null ? .85 : r));
 const HILLS_ = [];
@@ -6879,7 +6930,7 @@ function coneV(cx, cz, r, y0, h, m, seg) { addGeo(new THREE.ConeGeometry(r, h, s
 function sphV(cx, y, cz, r, m) { addGeo(new THREE.SphereGeometry(r, 14, 10), m, S(cx), y, S(cz)); }
 function beam(a, b, r, m) { const A = new V3(S(a[0]), a[1], S(a[2])), B = new V3(S(b[0]), b[1], S(b[2])), d = B.clone().sub(A), g = new THREE.CylinderGeometry(r, r, d.length(), 6); const q = new THREE.Quaternion().setFromUnitVectors(new V3(0, 1, 0), d.clone().normalize()); g.applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(q)); addGeo(g, m, (A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2); }
 function plane(y, x0, x1, z0, z1, m) { const p = new THREE.Mesh(new THREE.PlaneGeometry(S(x1 - x0), S(z1 - z0)), m); p.rotation.x = -Math.PI / 2; p.position.set(S((x0 + x1) / 2), y, S((z0 + z1) / 2)); ARENA.add(p); return p; }
-function floorMesh(hx, hz, m) { plane(0, -hx - 2, hx + 2, -hz - 2, hz + 2, m || MAT.floor).receiveShadow = SET.q >= 2; }
+function floorMesh(hx, hz, m) { plane(0, -hx - 2, hx + 2, -hz - 2, hz + 2, m || MAT.floor).receiveShadow = SET.q >= 1; }
 function ground(x0, x1, z0, z1, y, m) { return bx(x0, x1, (y || 0) - 1.2, y || 0, z0, z1, m || MAT.floor, { curb:false, ao:false, bevel:.12 }); }
 function perim(hx, hz, h, m, cap) {
   bx(-hx - 1, hx + 1, 0, h, -hz - 1, -hz, m, { pen:0, cap }); bx(-hx - 1, hx + 1, 0, h, hz, hz + 1, m, { pen:0, cap });
@@ -6905,7 +6956,7 @@ function zipPad(x, z, y, tx, ty, tz) {
   for (const p of [[x, y, z], [tx, ty, tz]]) { vb(p[0] - .12, p[0] + .12, p[1], p[1] + 3.4, p[2] - .12, p[2] + .12, MAT.steel, .03); }
 }
 function sp(x, y, z) { SPAWNS.push([S(x), y, S(z)]); }
-function hill(x, y, z, r) { HILLS_.push({ x:S(x), y, z:S(z), r:r * Math.min(K, 1.4) }); }
+function hill(x, y, z, r) { HILLS_.push({ x:S(x), y, z:S(z), r:r * clamp(K, .85, 1.4) }); }
 const sym4 = f => { for (const [a, b] of M4(true, true)) f(a, b); };
 const sym2 = f => { for (const a of [1, -1]) f(a); };
 function tree(x, z, s, snow) { s = s || 1; cylS(x, z, .35 * s, 0, 2.2 * s, mt(0x6b4a2f, .9)); const L = mt(snow ? 0x2f5d4a : 0x3f7d43, .9); coneV(x, z, 1.9 * s, 1.8 * s, 2.6 * s, L); coneV(x, z, 1.5 * s, 3.4 * s, 2.2 * s, L); coneV(x, z, 1.0 * s, 4.8 * s, 1.8 * s, snow ? mt(0xf4f8fb, .9) : L); }
@@ -6955,42 +7006,50 @@ function tilesTick(dt) {
 
 /* ---------- themes ---------- */
 const THEMES = {
-  day:     { sky:[0x3f7fd0, 0xd8e9f8], fog:[0xc9dcef, 70, 220], hemi:[0xdce9fb, 0x6f6656, .62], sun:[0xfff1dc, .95, [-30, 60, 25]], floor:['#bdb7ac', '#a59f94', 2], wall:['#ebe6dc', '#d9d3c8', 1], slate:['#5d6e83', '#53637a', 1], trim:0x6f6a62 },
-  clean:   { sky:[0x8fb7e6, 0xf3f6fa], fog:[0xeef2f7, 60, 200], hemi:[0xffffff, 0x9aa0a8, .75], sun:[0xffffff, .8, [-20, 60, 30]], floor:['#e3e6ea', '#c9ced6', 4], wall:['#f6f7f9', '#e3e6ea', 1], slate:['#9aa3ae', '#8d96a2', 1], trim:0x8d96a2 },
-  backrooms:{ sky:[0x6e6640, 0x9c9260], fog:[0xb7a86a, 12, 70], hemi:[0xfff3c4, 0x7a6a3a, .85], sun:[0xfff6d0, .25, [0, 60, 0]], floor:['#a39466', '#93865a', 6], wall:['#d8c879', '#c8b867', 6], slate:['#c4b46a', '#b4a45c', 6], trim:0x8a7c48 },
-  snow:    { sky:[0x7ea9d8, 0xeef4fa], fog:[0xe8eff6, 80, 280], hemi:[0xf2f7ff, 0x9fb4c8, .8], sun:[0xffffff, .9, [-40, 50, 30]], floor:['#f3f7fb', '#e1e9f1', 2], wall:['#cfe4f4', '#b8d3ea', 1], slate:['#a9c7e0', '#95b8d6', 1], trim:0x8fb3cf },
-  pit:     { sky:[0x5d4a7a, 0xe0a87a], fog:[0xc9a07c, 50, 160], hemi:[0xffe0c4, 0x5a4a50, .65], sun:[0xffcf9a, .95, [30, 40, -20]], floor:['#a0785a', '#8f6a4f', 2], wall:['#4b4f58', '#43474f', 1], slate:['#3d4049', '#353840', 1], trim:0xe8772e },
-  bridge:  { sky:[0x5f86b8, 0xd7e3ee], fog:[0xc5d3e0, 60, 230], hemi:[0xdde8f5, 0x55606b, .65], sun:[0xfff3e0, .9, [40, 50, -30]], floor:['#55595f', '#4b4f55', 2], wall:['#c9ccd1', '#b8bcc2', 1], slate:['#6d7682', '#626b77', 1], trim:0x8b939d },
-  chess:   { sky:[0x6c7fa8, 0xe9e4da], fog:[0xddd7cc, 70, 230], hemi:[0xfff8ec, 0x6d6152, .7], sun:[0xfff1dc, .9, [-30, 60, 20]], floor:['#2d2a27', '#2d2a27', 1], wall:['#5a3d28', '#4e3523', 1], slate:['#5a3d28', '#4e3523', 1], trim:0x3a2818 },
-  build:   { sky:[0x4f8bd6, 0xe9eef3], fog:[0xd9e2ea, 70, 230], hemi:[0xe9f0fb, 0x7a6e5e, .65], sun:[0xfff1dc, 1, [-30, 60, 25]], floor:['#a79f92', '#958d80', 2], wall:['#d7d2c8', '#c5bfb3', 1], slate:['#79828e', '#6d7682', 1], trim:0x5b636e },
-  grass:   { sky:[0x4d8fd6, 0xdbeaf5], fog:[0xcfe0ee, 90, 300], hemi:[0xe8f3ff, 0x5d6e45, .7], sun:[0xfff1dc, 1, [-30, 60, 25]], floor:['#6f9a55', '#679050', 3], wall:['#a5a29a', '#97948c', 1], slate:['#7d7a73', '#706d66', 1], trim:0x5e5b55 },
-  scifi:   { sky:[0x1d2b48, 0x6b88b0], fog:[0x5c7392, 60, 220], hemi:[0xd8e6ff, 0x39414f, .7], sun:[0xdff0ff, .8, [-20, 60, 30]], floor:['#c9d2dc', '#b6c0cc', 4], wall:['#e8edf2', '#d4dbe3', 2], slate:['#7d8a99', '#717e8d', 1], trim:0x4f5c6c },
-  void:    { sky:[0x150a2e, 0x6b3fa0], fog:[0x3a2560, 60, 220], hemi:[0xd8c8ff, 0x2a1a40, .7], sun:[0xe6d8ff, .8, [-30, 60, 20]], floor:['#c8c2dc', '#b4aed0', 2], wall:['#e6e2f2', '#d2cde6', 1], slate:['#6b5f8a', '#5f547c', 1], trim:0x8a6bd6 },
-  docks:   { sky:[0x3c5fa8, 0xffb27a], fog:[0xe8b99a, 70, 240], hemi:[0xffd9b8, 0x5a5560, .62], sun:[0xffc48a, 1, [50, 25, -30]], floor:['#6f7277', '#5f6267', 2], wall:['#d9d2c6', '#c4bcae', 1], slate:['#46566b', '#3d4b5e', 1], trim:0x3d4b5e },
-  grave:   { sky:[0x1c1830, 0x5b4a7a], fog:[0x463c5e, 30, 150], hemi:[0xb9b0e6, 0x2a2a30, .75], sun:[0xc9c4ff, .6, [-30, 50, 20]], floor:['#4b5a3a', '#435234', 2], wall:['#8f8a86', '#827d79', 1], slate:['#2c2a33', '#25232b', 1], trim:0x5e5a64 },
-  ice:     { sky:[0x5e86b6, 0xd6e6f2], fog:[0xbfd4e6, 60, 220], hemi:[0xeef6ff, 0x5d7891, .75], sun:[0xffffff, .9, [-30, 50, 25]], floor:['#e9f3fb', '#d6e7f4', 2], wall:['#c8e4f6', '#b0d6ef', 1], slate:['#9cc6e6', '#88b8dd', 1], trim:0x6fa4cf },
-  museum:  { sky:[0x9db8d8, 0xf2efe8], fog:[0xece6da, 60, 200], hemi:[0xfffaf0, 0x8c8070, .8], sun:[0xfff6e6, .7, [-20, 60, 25]], floor:['#efebe4', '#ddd6cb', 2], wall:['#efe6d6', '#e0d5c2', 1], slate:['#c9b99c', '#b9a98c', 1], trim:0xb89a62 },
-  onyx:    { sky:[0x1a0d0a, 0x5c1d0c], fog:[0x3a1208, 30, 140], hemi:[0xffb48a, 0x3a1008, .55], sun:[0xff8a4a, .7, [0, 50, 0]], floor:['#24222a', '#1d1b22', 1], wall:['#2c2a33', '#25232b', 1], slate:['#1d1b22', '#17151b', 1], trim:0xff6a1a },
-  play:    { sky:[0x4d98e6, 0xe2f0fa], fog:[0xd6e8f5, 80, 260], hemi:[0xeef7ff, 0x6a7d4a, .75], sun:[0xfff6e0, 1, [-30, 60, 25]], floor:['#79b35c', '#71a856', 3], wall:['#c99a62', '#b88a55', 1], slate:['#a87c4c', '#9a7044', 1], trim:0x8a6238 },
-  sand:    { sky:[0x5fa8e8, 0xf6e8cc], fog:[0xf1e2c4, 80, 260], hemi:[0xfff5e0, 0xb59a6a, .75], sun:[0xfff3d8, 1.05, [35, 60, 10]], floor:['#e6cf9e', '#dcc390', 1], wall:['#c99a62', '#b88a55', 1], slate:['#b4864f', '#a67a46', 1], trim:0x8a6238 },
-  range:   { sky:[0x5a92d6, 0xe8eef0], fog:[0xd8e0e4, 100, 340], hemi:[0xeef4fb, 0x7a7356, .7], sun:[0xfff1dc, 1, [-30, 60, 25]], floor:['#9b9a7a', '#918f70', 3], wall:['#bdbab2', '#aeaba3', 1], slate:['#8a877f', '#7d7a73', 1], trim:0x6b6860 },
-  splash:  { sky:[0x46a6ff, 0xe6f6ff], fog:[0xd8eefa, 80, 260], hemi:[0xffffff, 0x7fb4c8, .8], sun:[0xfffaf0, 1, [-30, 60, 25]], floor:['#e9e4d8', '#d9d3c5', 3], wall:['#ffffff', '#eef2f5', 1], slate:['#7cc8e8', '#6ab9db', 1], trim:0x2b8fd6 },
-  west:    { sky:[0x4a5ea8, 0xffa865], fog:[0xe7b28a, 70, 260], hemi:[0xffd8b0, 0x6a5040, .65], sun:[0xffb878, 1.05, [50, 22, -30]], floor:['#c99a68', '#bb8d5d', 2], wall:['#a8743f', '#986836', 1], slate:['#7a5535', '#6c4a2d', 1], trim:0x5a3d24 },
-  editor:  { sky:[0x8ab4e8, 0xf4f8fc], fog:[0xe8eef5, 80, 280], hemi:[0xffffff, 0x8a9099, .8], sun:[0xffffff, .8, [-30, 60, 25]], floor:['#8f9399', '#80848a', 4], wall:['#b9bdc3', '#aaaeb4', 1], slate:['#9ea2a8', '#8f9399', 1], trim:0x6f7379 },
-  village: { sky:[0x7d9ec8, 0xe6edf4], fog:[0xdfe7ef, 60, 220], hemi:[0xf2f6ff, 0x8a8f99, .75], sun:[0xfff1e0, .85, [-30, 45, 25]], floor:['#f2f6fa', '#e2e9f0', 2], wall:['#8a5a36', '#7a4e2e', 1], slate:['#9aa1aa', '#8c939c', 1], trim:0x5e4030 },
-  factory: { sky:[0x6d7c8f, 0xc9cfd6], fog:[0xa9b2bc, 50, 200], hemi:[0xe6ecf2, 0x55595f, .7], sun:[0xfff6e6, .8, [-20, 60, 25]], floor:['#7d8186', '#71757a', 3], wall:['#c4c7cb', '#b4b8bd', 1], slate:['#5d6670', '#535b64', 1], trim:0xf2c230 },
-  colosseum:{ sky:[0x5a8fd0, 0xf3e6cf], fog:[0xeadcc2, 90, 300], hemi:[0xfff5e2, 0xb09a72, .75], sun:[0xfff1d8, 1.05, [30, 60, 15]], floor:['#e3c99a', '#d8bd8c', 1], wall:['#d8c7a8', '#c9b796', 1], slate:['#c4b08c', '#b5a17e', 1], trim:0x9a8460 },
-  obstacle:{ sky:[0x3a7fd6, 0xeaf4ff], fog:[0xcfe2f5, 90, 320], hemi:[0xf2f8ff, 0x7b8596, .75], sun:[0xffffff, .95, [-30, 60, 25]], floor:['#e4e9ef', '#d0d7df', 2], wall:['#f2f4f7', '#e2e6eb', 1], slate:['#8fa0b5', '#8091a6', 1], trim:0xff7a1a },
-  tiles:   { sky:[0x2a3a6a, 0x9ab6e6], fog:[0x7d92c0, 70, 240], hemi:[0xf0f4ff, 0x3a4060, .75], sun:[0xffffff, .85, [-30, 60, 25]], floor:['#8a93a6', '#7c8598', 2], wall:['#d8dde6', '#c8ced8', 1], slate:['#5a6478', '#4e586c', 1], trim:0x4e586c },
-  grid:    { sky:[0x4f95ea, 0xf0f6fc], fog:[0xe4edf6, 160, 560], hemi:[0xffffff, 0x8a8f96, .8], sun:[0xffffff, .9, [-30, 60, 25]], floor:['#9aa0a7', '#7f858c', 8], wall:['#b9bec4', '#aab0b6', 1], slate:['#9aa0a7', '#8c9299', 1], trim:0x6f757c },
+  day:     { tex:['concrete','plaster','metal'], sky:[0x3f7fd0, 0xd8e9f8], fog:[0xc9dcef, 70, 220], hemi:[0xdce9fb, 0x6f6656, .62], sun:[0xfff1dc, .95, [-30, 60, 25]], floor:['#bdb7ac', '#a59f94', 2], wall:['#ebe6dc', '#d9d3c8', 1], slate:['#5d6e83', '#53637a', 1], trim:0x6f6a62 },
+  clean:   { tex:['tiles','plaster','concrete'], sky:[0x8fb7e6, 0xf3f6fa], fog:[0xeef2f7, 60, 200], hemi:[0xffffff, 0x9aa0a8, .75], sun:[0xffffff, .8, [-20, 60, 30]], floor:['#c4cad3', '#c9ced6', 4], wall:['#dde2e8', '#e3e6ea', 1], slate:['#9aa3ae', '#8d96a2', 1], trim:0x8d96a2 },
+  backrooms:{ cloud:0, tex:['carpet','plaster','plaster'], sky:[0x6e6640, 0x9c9260], fog:[0xb7a86a, 12, 70], hemi:[0xfff3c4, 0x7a6a3a, .85], sun:[0xfff6d0, .25, [0, 60, 0]], floor:['#a39466', '#93865a', 6], wall:['#d8c879', '#c8b867', 6], slate:['#c4b46a', '#b4a45c', 6], trim:0x8a7c48 },
+  snow:    { tex:['snow','rock','stone'], sky:[0x7ea9d8, 0xeef4fa], fog:[0xe8eff6, 80, 280], hemi:[0xf2f7ff, 0x9fb4c8, .8], sun:[0xffffff, .9, [-40, 50, 30]], floor:['#f3f7fb', '#e1e9f1', 2], wall:['#cfe4f4', '#b8d3ea', 1], slate:['#a9c7e0', '#95b8d6', 1], trim:0x8fb3cf },
+  pit:     { cloud:0xffd9c0, tex:['dirt','stone','metal'], sky:[0x5d4a7a, 0xe0a87a], fog:[0xc9a07c, 50, 160], hemi:[0xffe0c4, 0x5a4a50, .65], sun:[0xffcf9a, .95, [30, 40, -20]], floor:['#a0785a', '#8f6a4f', 2], wall:['#4b4f58', '#43474f', 1], slate:['#3d4049', '#353840', 1], trim:0xe8772e },
+  bridge:  { tex:['asphalt','concrete','metal'], sky:[0x5f86b8, 0xd7e3ee], fog:[0xc5d3e0, 60, 230], hemi:[0xdde8f5, 0x55606b, .65], sun:[0xfff3e0, .9, [40, 50, -30]], floor:['#55595f', '#4b4f55', 2], wall:['#c9ccd1', '#b8bcc2', 1], slate:['#6d7682', '#626b77', 1], trim:0x8b939d },
+  chess:   { rampTrim:false, tex:['planks','planks','planks'], sky:[0x6c7fa8, 0xe9e4da], fog:[0xddd7cc, 70, 230], hemi:[0xfff8ec, 0x6d6152, .7], sun:[0xfff1dc, .9, [-30, 60, 20]], floor:['#2d2a27', '#2d2a27', 1], wall:['#5a3d28', '#4e3523', 1], slate:['#5a3d28', '#4e3523', 1], trim:0x3a2818 },
+  build:   { tex:['concrete','concrete','metal'], sky:[0x4f8bd6, 0xe9eef3], fog:[0xd9e2ea, 70, 230], hemi:[0xe9f0fb, 0x7a6e5e, .65], sun:[0xfff1dc, 1, [-30, 60, 25]], floor:['#a79f92', '#958d80', 2], wall:['#d7d2c8', '#c5bfb3', 1], slate:['#79828e', '#6d7682', 1], trim:0x5b636e },
+  grass:   { tex:['grass','stone','stone'], sky:[0x4d8fd6, 0xdbeaf5], fog:[0xcfe0ee, 90, 300], hemi:[0xe8f3ff, 0x5d6e45, .7], sun:[0xfff1dc, 1, [-30, 60, 25]], floor:['#6f9a55', '#679050', 3], wall:['#a5a29a', '#97948c', 1], slate:['#7d7a73', '#706d66', 1], trim:0x5e5b55 },
+  scifi:   { cloud:0x8aa0c0, tex:['tiles','plaster','metal'], sky:[0x1d2b48, 0x6b88b0], fog:[0x5c7392, 60, 220], hemi:[0xd8e6ff, 0x39414f, .7], sun:[0xdff0ff, .8, [-20, 60, 30]], floor:['#c9d2dc', '#b6c0cc', 4], wall:['#e8edf2', '#d4dbe3', 2], slate:['#7d8a99', '#717e8d', 1], trim:0x4f5c6c },
+  void:    { cloud:0x7a55b8, tex:['tiles','plaster','metal'], sky:[0x150a2e, 0x6b3fa0], fog:[0x3a2560, 60, 220], hemi:[0xd8c8ff, 0x2a1a40, .7], sun:[0xe6d8ff, .8, [-30, 60, 20]], floor:['#c8c2dc', '#b4aed0', 2], wall:['#e6e2f2', '#d2cde6', 1], slate:['#6b5f8a', '#5f547c', 1], trim:0x8a6bd6 },
+  docks:   { cloud:0xffd9c0, tex:['asphalt','plaster','metal'], sky:[0x3c5fa8, 0xffb27a], fog:[0xe8b99a, 70, 240], hemi:[0xffd9b8, 0x5a5560, .62], sun:[0xffc48a, 1, [50, 25, -30]], floor:['#6f7277', '#5f6267', 2], wall:['#d9d2c6', '#c4bcae', 1], slate:['#46566b', '#3d4b5e', 1], trim:0x3d4b5e },
+  grave:   { rampTrim:false, cloud:0x6a5c8a, tex:['grass','stone','stone'], sky:[0x1c1830, 0x5b4a7a], fog:[0x463c5e, 30, 150], hemi:[0xb9b0e6, 0x2a2a30, .75], sun:[0xc9c4ff, .6, [-30, 50, 20]], floor:['#4b5a3a', '#435234', 2], wall:['#8f8a86', '#827d79', 1], slate:['#2c2a33', '#25232b', 1], trim:0x5e5a64 },
+  ice:     { tex:['snow','rock','rock'], sky:[0x5e86b6, 0xd6e6f2], fog:[0xbfd4e6, 60, 220], hemi:[0xeef6ff, 0x5d7891, .75], sun:[0xffffff, .9, [-30, 50, 25]], floor:['#e9f3fb', '#d6e7f4', 2], wall:['#c8e4f6', '#b0d6ef', 1], slate:['#9cc6e6', '#88b8dd', 1], trim:0x6fa4cf },
+  museum:  { rampTrim:false, tex:['marble','plaster','marble'], sky:[0x9db8d8, 0xf2efe8], fog:[0xece6da, 60, 200], hemi:[0xfffaf0, 0x8c8070, .8], sun:[0xfff6e6, .7, [-20, 60, 25]], floor:['#efebe4', '#ddd6cb', 2], wall:['#efe6d6', '#e0d5c2', 1], slate:['#c9b99c', '#b9a98c', 1], trim:0xb89a62 },
+  onyx:    { cloud:0x5c2a1c, tex:['rock','rock','rock'], sky:[0x1a0d0a, 0x5c1d0c], fog:[0x3a1208, 30, 140], hemi:[0xffb48a, 0x3a1008, .55], sun:[0xff8a4a, .7, [0, 50, 0]], floor:['#24222a', '#1d1b22', 1], wall:['#2c2a33', '#25232b', 1], slate:['#1d1b22', '#17151b', 1], trim:0xff6a1a },
+  play:    { tex:['grass','planks','planks'], sky:[0x4d98e6, 0xe2f0fa], fog:[0xd6e8f5, 80, 260], hemi:[0xeef7ff, 0x6a7d4a, .75], sun:[0xfff6e0, 1, [-30, 60, 25]], floor:['#79b35c', '#71a856', 3], wall:['#c99a62', '#b88a55', 1], slate:['#a87c4c', '#9a7044', 1], trim:0x8a6238 },
+  sand:    { tex:['sand','planks','planks'], sky:[0x5fa8e8, 0xf6e8cc], fog:[0xf1e2c4, 80, 260], hemi:[0xfff5e0, 0xb59a6a, .75], sun:[0xfff3d8, 1.05, [35, 60, 10]], floor:['#e6cf9e', '#dcc390', 1], wall:['#c99a62', '#b88a55', 1], slate:['#b4864f', '#a67a46', 1], trim:0x8a6238 },
+  range:   { tex:['dirt','concrete','concrete'], sky:[0x5a92d6, 0xe8eef0], fog:[0xd8e0e4, 100, 340], hemi:[0xeef4fb, 0x7a7356, .7], sun:[0xfff1dc, 1, [-30, 60, 25]], floor:['#9b9a7a', '#918f70', 3], wall:['#bdbab2', '#aeaba3', 1], slate:['#8a877f', '#7d7a73', 1], trim:0x6b6860 },
+  splash:  { tex:['tiles','plaster','tiles'], sky:[0x46a6ff, 0xe6f6ff], fog:[0xd8eefa, 80, 260], hemi:[0xffffff, 0x7fb4c8, .8], sun:[0xfffaf0, 1, [-30, 60, 25]], floor:['#e9e4d8', '#d9d3c5', 3], wall:['#ffffff', '#eef2f5', 1], slate:['#7cc8e8', '#6ab9db', 1], trim:0x2b8fd6 },
+  west:    { rampTrim:false, cloud:0xffd2b0, tex:['dirt','planks','planks'], sky:[0x4a5ea8, 0xffa865], fog:[0xe7b28a, 70, 260], hemi:[0xffd8b0, 0x6a5040, .65], sun:[0xffb878, 1.05, [50, 22, -30]], floor:['#c99a68', '#bb8d5d', 2], wall:['#a8743f', '#986836', 1], slate:['#7a5535', '#6c4a2d', 1], trim:0x5a3d24 },
+  editor:  { tex:['panel','plaster','plaster'], sky:[0x8ab4e8, 0xf4f8fc], fog:[0xe8eef5, 80, 280], hemi:[0xffffff, 0x8a9099, .8], sun:[0xffffff, .8, [-30, 60, 25]], floor:['#8f9399', '#80848a', 4], wall:['#b9bdc3', '#aaaeb4', 1], slate:['#9ea2a8', '#8f9399', 1], trim:0x6f7379 },
+  village: { rampTrim:false, tex:['snow','planks','stone'], sky:[0x7d9ec8, 0xe6edf4], fog:[0xdfe7ef, 60, 220], hemi:[0xf2f6ff, 0x8a8f99, .75], sun:[0xfff1e0, .85, [-30, 45, 25]], floor:['#f2f6fa', '#e2e9f0', 2], wall:['#8a5a36', '#7a4e2e', 1], slate:['#9aa1aa', '#8c939c', 1], trim:0x5e4030 },
+  factory: { tex:['concrete','metal','metal'], sky:[0x6d7c8f, 0xc9cfd6], fog:[0xa9b2bc, 50, 200], hemi:[0xe6ecf2, 0x55595f, .7], sun:[0xfff6e6, .8, [-20, 60, 25]], floor:['#7d8186', '#71757a', 3], wall:['#c4c7cb', '#b4b8bd', 1], slate:['#5d6670', '#535b64', 1], trim:0xf2c230 },
+  colosseum:{ rampTrim:false, tex:['sand','stone','granite'], sky:[0x5a8fd0, 0xf3e6cf], fog:[0xeadcc2, 90, 300], hemi:[0xfff5e2, 0xb09a72, .75], sun:[0xfff1d8, 1.05, [30, 60, 15]], floor:['#e3c99a', '#d8bd8c', 1], wall:['#d8c7a8', '#c9b796', 1], slate:['#c4b08c', '#b5a17e', 1], trim:0x9a8460 },
+  obstacle:{ tex:['tiles','plaster','rubber'], sky:[0x3a7fd6, 0xeaf4ff], fog:[0xcfe2f5, 90, 320], hemi:[0xf2f8ff, 0x7b8596, .75], sun:[0xffffff, .95, [-30, 60, 25]], floor:['#e4e9ef', '#d0d7df', 2], wall:['#f2f4f7', '#e2e6eb', 1], slate:['#8fa0b5', '#8091a6', 1], trim:0xff7a1a },
+  tiles:   { cloud:0xb8c8f0, tex:['granite','plaster','metal'], sky:[0x2a3a6a, 0x9ab6e6], fog:[0x7d92c0, 70, 240], hemi:[0xf0f4ff, 0x3a4060, .75], sun:[0xffffff, .85, [-30, 60, 25]], floor:['#8a93a6', '#7c8598', 2], wall:['#d8dde6', '#c8ced8', 1], slate:['#5a6478', '#4e586c', 1], trim:0x4e586c },
+  grid:    { tex:['panel','plaster','plaster'], sky:[0x4f95ea, 0xf0f6fc], fog:[0xe4edf6, 160, 560], hemi:[0xffffff, 0x8a8f96, .8], sun:[0xffffff, .9, [-30, 60, 25]], floor:['#9aa0a7', '#7f858c', 8], wall:['#b9bec4', '#aab0b6', 1], slate:['#9aa0a7', '#8c9299', 1], trim:0x6f757c },
 };
 function applyTheme(T) {
   skyColors(T.sky[0], T.sky[1]);
   scene.fog.color.setHex(T.fog[0]); scene.fog.near = T.fog[1]; scene.fog.far = T.fog[2];
-  HEMI.color.setHex(T.hemi[0]); HEMI.groundColor.setHex(T.hemi[1]); HEMI.intensity = T.hemi[2];
-  MOON.color.setHex(T.sun[0]); MOON.intensity = T.sun[1]; MOON.userData.dir = T.sun[2];
-  const set = (m, a, size) => { if (m.map) m.map.dispose(); m.map = panelTex(a[0], a[1], a[2]); m.needsUpdate = true; };
-  set(MAT.floor, T.floor); set(MAT.wall, T.wall); set(MAT.dark, T.slate);
+  HEMI.color.setHex(T.hemi[0]); HEMI.groundColor.setHex(T.hemi[1]); HEMI.intensity = T.hemi[2] * .72;
+  MOON.color.setHex(T.sun[0]); MOON.intensity = T.sun[1] * 1.12; MOON.userData.dir = T.sun[2];
+  const tx = T.tex || ['concrete', 'plaster', 'metal'];
+  const set = (m, a, lib) => {
+    const U = m.userData.tri;
+    if (lib === 'panel') { if (m.map && m.map.isCanvasTexture) m.map.dispose(); m.map = panelTex(a[0], a[1], a[2]); U.detK.value = 1; U.nrmK.value = 0; U.triS.value = 4; m.color.set(0xffffff); }
+    else { if (m.map && m.map.isCanvasTexture) m.map.dispose(); m.map = texLib(lib); U.detK.value = 1.28; U.nrmK.value = m.userData.nk0 == null ? (m.userData.nk0 = U.nrmK.value || 1) : m.userData.nk0; U.triS.value = TEXLIB.size[lib] || 3; if (U.nrmMap.value) U.nrmMap.value = texLib(lib, true); m.color.set(a[0]).convertSRGBToLinear(); }
+    m.needsUpdate = true;
+  };
+  set(MAT.floor, T.floor, tx[0]); set(MAT.wall, T.wall, tx[1]); set(MAT.dark, T.slate, tx[2]);
+  buildEnv(T.sky[0], T.sky[1], T.hemi[1]);
+  SKYD.set(T.sun[2], T.sun[0], T.cloud);
   MAT.trim.color.setHex(T.trim);
   window.RAMP_TRIM = T.rampTrim !== false;
 }
@@ -7297,7 +7356,7 @@ defMap('docks', 'Docks', 'Shipping yard: cargo ship, container stacks, warehouse
     padTo(-4, b * 16, 0, -1, b * 20, 15, 2);
   });
   sym2(b => { for (const x of [-38, -26, -14, -2, 10, 22]) sp(x, 0, b * 48); sp(-36, 6, b * 25); sp(30, 0, b * 44); });
-  [[49, 5, 0, 4], [12, 15, 20, 2.2], [12, 15, -20, 2.2], [-8, 5.2, 8, 2], [0, 0, 0, 4]].forEach(h => hill(...h));
+  [[49, 5, 0, 4], [12, 15, 20, 2.2], [12, 15, -20, 2.2], [-4, 5.2, 8, 2], [0, 0, 0, 4]].forEach(h => hill(...h));
 });
 
 // 12. Graveyard
@@ -7374,7 +7433,7 @@ defMap('museum', 'Museum', 'Grand exhibition hall: lobby staircase, balconies, p
 
 // 15. Onyx
 function buildOnyx(hx) {
-  const O = mt(0x1d1b22, .35, .3), O2 = mt(0x2c2a33, .5, .2);
+  const O = mt(0x2a2730, .55, .1, 'rock'), O2 = mt(0x3a3640, .6, .1, 'rock');
   const lava = plane(-3, -140, 140, -140, 140, glow(0xff5a14)); MAPFX.push(t => { lava.material.color.setHSL(.04 + Math.sin(t * 1.3) * .01, 1, .5 + Math.sin(t * 2) * .03); });
   // Geometry: jagged obsidian platforms, narrow bridges and a tight hallway ring
   slab(-7, 7, -7, 7, 0, O, 1.5); bc(-2, 2, 1, 1, 0, 0.5, O2, { curb:false });
@@ -7706,9 +7765,9 @@ function freeRect(x0, x1, z0, z1, y) {
 }
 // scatter mirrored waist-high cover over open ground (keeps big, open maps fun)
 function fillCover(hx, hz, step, m, cap, keep) {
-  let n = 0;
+  let n = 0; const k = K; hx *= k; hz *= k; step *= Math.sqrt(k);   // called in map units; works in world metres
   for (let x = step / 2; x < hx - 4; x += step) for (let z = step / 2; z < hz - 4; z += step) {
-    if (keep && keep(x, z)) continue;
+    if (keep && keep(x / k, z / k)) continue;
     const ax = ((x / step | 0) + (z / step | 0)) % 2 ? 'x' : 'z', w = ax === 'x' ? 2.2 : .45, d = ax === 'x' ? .45 : 2.2;
     const pts = [[x, z], [-x, z], [x, -z], [-x, -z]];
     if (!pts.every(([px, pz]) => freeRect(px - w - 1.2, px + w + 1.2, pz - d - 1.2, pz + d + 1.2, 0))) continue;
@@ -7731,9 +7790,11 @@ function extraTier(hx, hz) {
 const BIG = [['arena', buildArena, [27, 32]], ['backrooms', buildBackrooms, [34, 34]], ['crossroads', buildCrossroads, [60]], ['graveyard', buildGraveyard, [42]], ['onyx', buildOnyx, [30]], ['splash', buildSplash, [37, 40]], ['station', buildStation, [50, 55]]];
 for (const [id, fn, args] of BIG) {
   const base = MAPS[id];
-  defMap('big-' + id, 'Big ' + base.n, base.desc + ' · 1.75x bigger with an extra flanking tier', base.theme, Object.assign({}, base.w, { hx:Math.round(base.w.hx * 1.75), hz:Math.round(base.w.hz * 1.75), navStep:Math.max(4, Math.round(base.w.hx * 1.75 / 12)), big:true }), () => {
-    K = 1.75; try { fn(...args); } finally { K = 1; }
-    if (id !== 'onyx' && id !== 'backrooms') extraTier(base.w.hx * 1.75, base.w.hz * 1.75);
+  const kk0 = BIGK * (TIGHT[id] || 1);
+  defMap('big-' + id, 'Big ' + base.n, base.desc + ' · bigger, with an extra flanking tier', base.theme, Object.assign({}, base.w, { hx:Math.round(base.w.hx * kk0), hz:Math.round(base.w.hz * kk0), navStep:Math.max(3, Math.round(base.w.hx * kk0 / 12)), big:true }), () => {
+    const kk = BIGK * (TIGHT[id] || 1);
+    K = kk; try { fn(...args); } finally { K = 1; }
+    if (id !== 'onyx' && id !== 'backrooms') extraTier(base.w.hx * kk, base.w.hz * kk);
   });
 }
 const MAP_ORDER = ['foundry', 'arena', 'backrooms', 'battleground', 'brawl', 'bridge', 'chess', 'construction', 'crossroads', 'delta', 'dimension', 'docks', 'graveyard', 'iceberg', 'museum', 'onyx', 'playground', 'sandbox', 'range', 'splash', 'station', 'editor', 'village', 'westown', 'gate', 'factory', 'colosseum', 'obstacle', 'tiles', 'grid', 'big-arena', 'big-backrooms', 'big-crossroads', 'big-graveyard', 'big-onyx', 'big-splash', 'big-station'];
@@ -7743,13 +7804,14 @@ function loadMap(id) {
   const Mp = MAPS[id] || MAPS.foundry;
   ARENA.traverse(o => { if (o.geometry && o.geometry !== TILES.mesh?.geometry) o.geometry.dispose(); });
   ARENA.clear(); SOLIDS.length = 0; PADS.length = 0; SPAWNS.length = 0; HILLS_.length = 0; STATIC.clear(); AO.pos = []; AO.uv = []; MAPFX.length = 0; TILES.list = []; TILES.mesh = null;
-  Object.assign(WORLD, { floor:true, killY:-20, teamAxis:'x', navStep:3, big:false }, Mp.w, { id:Mp.id });
+  const k = Mp.w.big ? 1 : TIGHT[Mp.id] || 1;
+  Object.assign(WORLD, { floor:true, killY:-20, teamAxis:'x', navStep:3, big:false }, Mp.w, { id:Mp.id, hx:Math.round(Mp.w.hx * k), hz:Math.round(Mp.w.hz * k), navStep:Math.max(2.5, (Mp.w.navStep || 3) * Math.min(1, k + .1)) });
   applyTheme(THEMES[Mp.theme] || THEMES.day);
-  K = 1; Mp.build(); K = 1;
+  K = k; try { Mp.build(); } finally { K = 1; }
   flushStatic(); flushAO(); tilesFlush();
   HILLS.length = 0; HILLS.push(...HILLS_);
   NAV.nodes.length = 0; try { buildNav(); } catch (e) { console.warn('nav', e); }
-  const far = Math.max(WORLD.hx, WORLD.hz); MOON.shadow.camera.left = MOON.shadow.camera.bottom = -far; MOON.shadow.camera.right = MOON.shadow.camera.top = far; MOON.shadow.camera.far = 400; MOON.shadow.camera.updateProjectionMatrix();
+  const far = Math.min(34, Math.max(WORLD.hx, WORLD.hz)); MOON.shadow.camera.left = MOON.shadow.camera.bottom = -far; MOON.shadow.camera.right = MOON.shadow.camera.top = far; MOON.shadow.camera.far = 220; MOON.shadow.camera.updateProjectionMatrix();
   return Mp;
 }
 function pickMap(pref) { if (pref && MAPS[pref]) return pref; const ids = MAP_ORDER.filter(i => i !== WORLD.id && i !== 'grid'); return ids[(Math.random() * ids.length) | 0]; }
@@ -8194,6 +8256,9 @@ const HUD = {
       const cls = M.holder === ME.team ? 'us' : M.holder === 1 - ME.team ? 'them' : '';
       $('score').innerHTML = `<b class="t0">${Math.floor(M.ts[0])}</b><i class="${cls}">${M.holder === -2 ? 'CONTESTED' : M.holder >= 0 ? (M.holder === ME.team ? 'YOU HOLD THE HILL' : 'ENEMY ON HILL') : 'HILL OPEN'}</i><b class="t1">${Math.floor(M.ts[1])}</b>`;
       if (M.hill) { const d = Math.hypot(M.hill.x - ME.pos.x, M.hill.z - ME.pos.z); $('hillD').textContent = inHill(ME) ? 'ON HILL' : Math.round(d) + 'm'; const a = Math.atan2(M.hill.x - ME.pos.x, M.hill.z - ME.pos.z) - ME.yaw + Math.PI; $('hillA').style.transform = `rotate(${-a}rad)`; }
+    } else if (G.rules.duel) {
+      let them = 0; for (const [id, s] of M.sc) if (id !== 'me' && M.ents.has(id)) them = Math.max(them, s.s || 0);
+      $('score').innerHTML = `<b>${me.s || 0}</b><i>Round ${Math.max(1, DUEL.n)} · first to ${G.rules.rounds || 5}</i><b class="ld">${them}</b>`;
     } else {
       const rows = [...M.sc.entries()].filter(([id]) => M.ents.has(id)).sort((a, b) => b[1].k - a[1].k);
       const lead = rows[0], rank = rows.findIndex(r => r[0] === 'me') + 1;
@@ -8382,7 +8447,7 @@ function hostConn(c) {
     c._seen = performance.now();
     if (m.t === 'hello') {
       const humans = [...M.ents.values()].filter(e => !e.bot).length;
-      if (humans >= 12 || G.state === 'over') { c.send({ t:'full' }); setTimeout(() => c.close(), 300); return; }
+      if (humans >= (G.rules.duel ? 2 : 12) || G.state === 'over') { c.send({ t:'full' }); setTimeout(() => c.close(), 300); return; }
       NET.conns.set(c.peer, c);
       const tc = teamCounts(); const hum = [0, 0]; for (const e of M.ents.values()) if (!e.bot) hum[e.team]++;
       const team = G.rules.teams ? (hum[0] <= hum[1] ? 0 : 1) : 0;
@@ -8839,7 +8904,7 @@ function voteRender() {
     if (G.state === 'over') return;
     _end(win);
     if (M.authority) {
-      const pool = MAP_ORDER.filter(i => i !== 'grid' && i !== WORLD.id && (!G.rules.oitc || !/^big-/.test(i)));
+      const pool = (G.rules.duel ? DUEL_MAPS : MAP_ORDER).filter(i => i !== 'grid' && i !== WORLD.id && (!(G.rules.oitc || G.rules.duel) || !/^big-/.test(i)));
       const opts = []; while (opts.length < 3 && pool.length) opts.push(pool.splice((Math.random() * pool.length) | 0, 1)[0]);
       if (Math.random() < .5) opts[2] = WORLD.id;   // sometimes the same map is on the ballot
       voteStart(opts); NET.send({ t:'vote', o:opts, tl:15 });
@@ -8898,6 +8963,104 @@ function fxTick(dt) {
   const pe = $('buffs'); if (pe) { const s = [ME.boostT > 0 ? '⚔ ' + Math.ceil(ME.boostT) : '', ME.speedT > 0 || ME.hasteT > 0 ? '➤ ' + Math.ceil(Math.max(ME.speedT || 0, ME.hasteT || 0)) : '', ME.shield > 0 ? '⛨ ' + Math.ceil(ME.shield) : '', MEDAL.uavT > 0 ? '📡 ' + Math.ceil(MEDAL.uavT) : '', ME.slowT > 0 ? '❄ slowed' : ''].filter(Boolean).join(' · '); if (pe._s !== s) { pe._s = s; pe.textContent = s; } }
 }
 
+/* ================= 1v1 Duels: rounds, first to 5. Each round both players get the same random loadout, one life each ================= */
+const DUEL_MAPS = ['arena', 'brawl', 'onyx', 'editor', 'sandbox', 'playground', 'backrooms', 'chess', 'graveyard', 'museum', 'delta', 'iceberg'];
+const DUEL_PRI = ['scout', 'viper', 'ar', 'burst', 'shotgun', 'minigun', 'rpg', 'glauncher', 'flamer', 'energy', 'paint', 'longbow', 'permafrost', 'phantom', 'bow', 'apex'];
+const DUEL_SEC = ['revolver', 'handgun', 'burstp', 'uzi', 'shorty', 'daggers', 'flare', 'exogun', 'epist', 'sling'];
+const DUEL_MEL = ['karambit', 'fists', 'katana', 'scythe', 'axe', 'spear', 'maul', 'trowel'];
+const DUEL_UTIL = ['frag', 'molotov', 'smoke', 'flash', 'jpad', 'medkit', 'warp', 'grapple'];
+MODES.duel = { n:'1v1 Duel', s:'Rounds, first to 5. Same random loadout for both', rules:{ duel:true, size:2, score:999, time:75, rounds:5 } };
+const DUEL = { n:0, wins:{}, phase:'off', t:0, lo:null, ids:'' };
+const duelSide = id => { const g = [...M.ents.keys()].map(i => M.gid(i)).sort(); return g.indexOf(M.gid(id)) % 2 ? 1 : -1; };
+{
+  // each duelist starts at the far end of their side, facing the other
+  const _sp = spawnPoint;
+  spawnPoint = function (e) {
+    if (!G.rules.duel || !SPAWNS.length) return _sp(e);
+    const ax = WORLD.teamAxis === 'z' ? 2 : 0, side = duelSide(e.id);
+    const tgt = (ax ? WORLD.hz : WORLD.hx) * .42, list = SPAWNS.filter(s => s[ax] * side > 2).sort((a, b) => Math.abs(a[ax] * side - tgt) - Math.abs(b[ax] * side - tgt));
+    const s = (list.length ? list : SPAWNS)[(Math.random() * Math.min(3, list.length || SPAWNS.length)) | 0];
+    return new V3(s[0], s[1], s[2]);
+  };
+  const _rw = resetWeapons;
+  resetWeapons = function (oitc) {
+    _rw(oitc);
+    if (G.rules.duel && DUEL.lo) { WEAP.slots = DUEL.lo.slice(0, 3); WEAP.ammo = {}; for (const id of WEAP.slots) WEAP.ammo[id] = WBY[id].mag; WEAP.slot = 0; WEAP.util = DUEL.lo[3]; WEAP.utilN = WBY[WEAP.util].util.n; WEAP.utilT = 0; equipVM(); HUD.util(); }
+  };
+  const _ko = onKO;
+  onKO = function (ev) {
+    _ko(ev);
+    if (!G.rules.duel) return;
+    const v = M.lid(ev.v), a = M.lid(ev.a), V = M.ents.get(v);
+    if (V) V.out = true;                                   // no respawns inside a round
+    if (v === 'me') $('koBan').innerHTML = `<b>Round lost</b><small>Next round in a moment…</small>`;
+    if (!M.authority || DUEL.phase !== 'fight') return;
+    let win = a && a !== v ? a : [...M.ents.keys()].find(id => id !== v);   // a fall or a self-KO gives the round away
+    duelRoundOver(win);
+  };
+  const _mt = matchTick;
+  matchTick = function (dt) {
+    if (!G.rules.duel) return _mt(dt);
+    if (M.authority) {
+      // a new opponent joined (or left): start the duel over
+      const ids = [...M.ents.keys()].sort().join();
+      if (ids !== DUEL.ids && M.ents.size >= 2) { DUEL.ids = ids; duelReset(); }
+      if (DUEL.phase === 'fight' && G.timeLeft - dt <= 0) { G.timeLeft = 0; duelRoundOver(null); }
+      if (DUEL.phase === 'break') { DUEL.t -= dt; if (DUEL.t <= 0) duelNextRound(); }
+      if (DUEL.phase === 'final') { DUEL.t -= dt; if (DUEL.t <= 0) { DUEL.phase = 'off'; return endMatch(M.ents.has(DUEL.winner) ? DUEL.winner : 'me'); } }
+      G.timeLeft = Math.max(0.01, G.timeLeft);
+    }
+    const tl = G.timeLeft; G.timeLeft = Math.max(G.timeLeft, 1);   // the base timer never ends a duel
+    _mt(dt);
+    if (G.state === 'play') G.timeLeft = Math.max(0, tl - (M.authority ? dt : 0));
+  };
+}
+function duelReset() { DUEL.n = 0; DUEL.wins = {}; for (const s of M.sc.values()) { s.s = 0; } duelNextRound(); }
+function duelRoundOver(win) {
+  DUEL.phase = 'break'; DUEL.t = 3.2;
+  if (win) DUEL.wins[M.gid(win)] = (DUEL.wins[M.gid(win)] || 0) + 1;
+  const msg = { t:'rend', w:win ? M.gid(win) : null, wins:DUEL.wins };
+  NET.send(msg); duelShowEnd(msg);
+  if (win && DUEL.wins[M.gid(win)] >= (G.rules.rounds || 5)) { DUEL.phase = 'final'; DUEL.t = 1.6; DUEL.winner = win; }
+}
+function duelShowEnd(m) {
+  for (const [g, n] of Object.entries(m.wins || {})) { const id = M.lid(g); if (M.ents.has(id)) M.score(id).s = n; }
+  HUD.board();
+  const w = m.w ? M.lid(m.w) : null;
+  if (!w) HUD.big('DRAW', 'Time ran out'); else if (w === 'me') { HUD.big('ROUND WON', duelScore()); sfx('medal', .7); } else HUD.big('ROUND LOST', duelScore());
+}
+const duelScore = () => { const me = M.score('me').s || 0; let them = 0; for (const [id, s] of M.sc) if (id !== 'me' && M.ents.has(id)) them = Math.max(them, s.s || 0); return `${me} – ${them} · first to ${G.rules.rounds || 5}`; };
+function duelNextRound() {
+  DUEL.n++;
+  const lo = [pick(DUEL_PRI), pick(DUEL_SEC), pick(DUEL_MEL), pick(DUEL_UTIL)];
+  const msg = { t:'rnd', n:DUEL.n, lo, wins:DUEL.wins };
+  NET.send(msg); duelRound(msg);
+}
+function duelRound(m) {
+  DUEL.n = m.n; DUEL.lo = m.lo; DUEL.wins = m.wins || {}; DUEL.phase = 'fight';
+  G.timeLeft = G.rules.time || 75;
+  for (const p of PROJ) if (p.mesh) p.mesh.removeFromParent(); PROJ.length = 0; clearFx();
+  for (const e of M.ents.values()) { e.out = false; if (e.bot) e.w = m.lo[0]; if (M.owns(e.id)) spawnEnt(e); }
+  for (const [g, n] of Object.entries(DUEL.wins)) { const id = M.lid(g); if (M.ents.has(id)) M.score(id).s = n; }
+  HUD.board();
+  HUD.big('ROUND ' + m.n, m.lo.slice(0, 3).map(id => WBY[id].n).join(' · '));
+}
+NETX.rnd = m => { DUEL.phase = 'fight'; duelRound(m); };
+NETX.rend = m => { DUEL.phase = 'break'; duelShowEnd(m); };
+{
+  // duels pick small maps, start their first round, and skip power-ups
+  const _sm = startMatch;
+  startMatch = function (mode, rules, online) {
+    if (mode === 'duel') { rules = Object.assign({}, rules || {}); if (!rules.map) rules.map = pick(DUEL_MAPS.filter(m => m !== WORLD.id)); }
+    DUEL.phase = 'off'; DUEL.ids = ''; DUEL.lo = null; DUEL.wins = {};
+    const r = _sm(mode, rules, online);
+    if (G.rules.duel) { PU.clear(); if (M.authority) { DUEL.ids = [...M.ents.keys()].sort().join(); duelReset(); } }
+    return r;
+  };
+  const _rm = rematch;
+  rematch = function (map) { _rm(map); if (G.rules.duel) { PU.clear(); DUEL.phase = 'off'; if (M.authority) { DUEL.ids = [...M.ents.keys()].sort().join(); duelReset(); } } };
+}
+
 /* ================= menus: home, modes, custom lobbies, Armory, leaderboards, settings, pause, results ================= */
 const UI = {
   cur:null, lb:{ metric:'kd', period:'all', scope:'global' }, arm:{ tab:'weapons', sel:'scout' }, custom:{ map:'random', mode:'ffa', gravity:1, infinite:false, only:'', score:25, time:300, bots:true, skill:1 },
@@ -8922,6 +9085,7 @@ const UI = {
       <div class="who">Playing as <b>${esc(PROG.name())}</b> · <span class="cr">◆ ${PROG.credits().toLocaleString()} credits</span></div>
       ${room ? `<button class="big pink" data-a="join" data-v="${esc(room.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8))}">Join your friend's lobby ${esc(room.toUpperCase())}</button>` : ''}
       <button class="big pri" data-a="quick" data-v="ffa">▶ QUICK PLAY<small>Free-for-All online · bots fill empty spots</small></button>
+      <div class="duelrow"><b>⚔ 1v1 DUEL</b><button data-a="quick" data-v="duel">Online</button><button data-a="duelBot">Vs a bot</button><button data-a="duelFriend">Vs a friend</button></div>
       <div class="grid2">
         <button class="card" data-a="go" data-v="modes"><b>Game modes</b><small>FFA · Gun Game · One in the Chamber · King of the Hill</small></button>
         <button class="card" data-a="go" data-v="custom"><b>Custom lobby</b><small>Your rules, share a link with friends</small></button>
@@ -8932,7 +9096,7 @@ const UI = {
     </div>`;
   },
   s_modes() {
-    return this.top('Game modes') + `<div class="modes">${Object.entries(MODES).map(([k, m]) => `<div class="mode m-${k}"><h3>${m.n}</h3><p>${m.s}.</p><p class="d">${k === 'ffa' ? '8 to 12 players. Instant respawns. First to 25 KOs or most KOs when time runs out.' : k === 'gg' ? 'Everyone starts with an assault rifle. Each KO swaps you to the next weapon: rockets, minigun, flamethrower, snipers, bows… and finally the katana.' : k === 'oitc' ? 'Everyone gets a revolver with 1 bullet and a knife. Any hit is a KO. Last one standing wins.' : 'Two teams of 4. Stand on the glowing hill to score. The hill moves every minute.'}</p>
+    return this.top('Game modes') + `<div class="modes">${Object.entries(MODES).map(([k, m]) => `<div class="mode m-${k}"><h3>${m.n}</h3><p>${m.s}.</p><p class="d">${k === 'ffa' ? '8 to 12 players. Instant respawns. First to 25 KOs or most KOs when time runs out.' : k === 'duel' ? 'Just you and one opponent on a small map. Every round you both get the same random loadout and one life. Win 5 rounds to win the duel.' : k === 'gg' ? 'Everyone starts with an assault rifle. Each KO swaps you to the next weapon: rockets, minigun, flamethrower, snipers, bows… and finally the katana.' : k === 'oitc' ? 'Everyone gets a revolver with 1 bullet and a knife. Any hit is a KO. Last one standing wins.' : 'Two teams of 4. Stand on the glowing hill to score. The hill moves every minute.'}</p>
       <div class="row"><button class="pri" data-a="quick" data-v="${k}">Play online</button><button data-a="bots" data-v="${k}">Practice vs bots</button></div></div>`).join('')}</div>
       <div class="row center"><label>Bot skill <select data-k="skill">${BOT_SKILL.map((b, i) => `<option value="${i}" ${G.botSkill === i ? 'selected' : ''}>${b.n}</option>`).join('')}</select></label></div>`;
   },
@@ -8954,7 +9118,7 @@ const UI = {
     <div class="panel"><h3>Join a lobby</h3><p>Type the code your friend sees on their screen.</p>
       <div class="row"><input id="joinCode" maxlength="8" placeholder="CODE" autocomplete="off" style="text-transform:uppercase;max-width:200px"><button class="pri" data-a="joinTyped">Join</button></div></div>`;
   },
-  customRules() { const C = this.custom; return { gravity:+C.gravity, infinite:!!C.infinite, only:C.only || null, score:C.mode === 'koth' ? +C.score * 4 : +C.score, time:+C.time, bots:!!C.bots, custom:true, map:C.map === 'random' ? null : C.map }; },
+  customRules() { const C = this.custom; return { gravity:+C.gravity, infinite:!!C.infinite, only:C.only || null, score:C.mode === 'koth' ? +C.score * 4 : +C.score, time:+C.time, bots:!!C.bots, custom:true, map:C.map === 'random' ? null : C.map, ...(C.mode === 'duel' ? { score:999, time:75, rounds:5, size:2 } : {}) }; },
   s_maps() {
     const sw = id => { const T = THEMES[MAPS[id].theme] || THEMES.day, h = c => '#' + c.toString(16).padStart(6, '0'); return `background:linear-gradient(180deg,${h(T.sky[0])} 0%,${h(T.sky[1])} 55%,${T.floor[0]} 56%,${T.floor[1]} 100%)`; };
     const card = id => `<button class="mapc${SET.map === id ? ' on' : ''}" data-a="pickMap" data-v="${id}"><i style="${id === 'random' ? 'background:conic-gradient(#ff5d73,#ffc83d,#4ade80,#4ea1ff,#b388ff,#ff5d73)' : sw(id)}"></i><b>${id === 'random' ? '🎲 Random' : esc(MAPS[id].n)}</b><small>${id === 'random' ? 'A different map every match' : esc(MAPS[id].desc)}</small></button>`;
@@ -9035,6 +9199,7 @@ const UI = {
     return this.top('Credits') + `<div class="panel help">
       <h3>Deadeye Protocol</h3><p>Game design and ideas: the creator of this site. Built with Claude (Anthropic).</p>
       <h3>Guns</h3><p>“Ultimate Gun Pack” by <b>Quaternius</b> · CC0 public domain · ${L('OpenGameArt', 'https://opengameart.org/content/low-poly-guns-pack')}. Repainted in a clean colour-blocked style. The crossbow is built from its scope plus coded parts.</p>
+      <h3>Surface textures</h3><p>Concrete, plaster, tiles, planks, grass, sand, snow, metal, brick, cobblestone, stone, marble, carpet, asphalt, rock, dirt, granite and rubber from <b>Poly Haven</b> · CC0 public domain · ${L('polyhaven.com', 'https://polyhaven.com/textures')}. Turned into grey detail + normal maps and tinted per map.</p>
       <h3>Look</h3><p>Players, map and arms are built in code from bevelled blocks: block-avatar style characters, colour-blocked concrete, containers, catwalks and trims. Map style inspired by the low-poly FPS maps collection by Johannes Nienaber on ${L('Sketchfab', 'https://sketchfab.com/Johannesnienaber/collections/fps-maps-df253ccba70b44d0b6eff0978239320b')} (inspiration only, no files used).</p>
       <h3>Tech</h3><p>${L('three.js', 'https://threejs.org')} (MIT) for 3D · ${L('PeerJS', 'https://peerjs.com')} (MIT) for online matches · ${L('Supabase', 'https://supabase.com')} for accounts, friends and leaderboards.</p>
       <h3>Sound</h3><p>All sound effects are made in code with the Web Audio API.</p>
@@ -9048,14 +9213,14 @@ const UI = {
       <div class="row"><button data-a="go" data-v="settings">⚙ Settings</button><button data-a="go" data-v="help">? Controls</button><button class="no" data-a="leave">Leave match</button></div></div>`;
   },
   s_results(a) {
-    const S = M.myStats, rows = [...M.ents.values()].map(e => [e, M.score(e.id)]).sort((x, y) => G.rules.koth ? y[1].s - x[1].s : y[1].k - x[1].k);
+    const S = M.myStats, rows = [...M.ents.values()].map(e => [e, M.score(e.id)]).sort((x, y) => G.rules.koth || G.rules.duel ? y[1].s - x[1].s : y[1].k - x[1].k);
     const title = a.iWon ? 'VICTORY' : G.rules.teams ? (a.win === ME.team ? 'VICTORY' : 'DEFEAT') : (a.winId ? esc(M.name(a.winId)) + ' WINS' : 'MATCH OVER');
     return `<div class="results"><h1 class="${a.iWon ? 'win' : ''}">${title}</h1>
       ${G.rules.koth ? `<p class="d">Blue ${Math.floor(M.ts[0])} · Red ${Math.floor(M.ts[1])}</p>` : ''}
       <div class="stats"><div><b>${S.kills}</b>KOs</div><div><b>${S.deaths}</b>Outs</div><div><b>${S.hs}</b>Headshots</div><div><b>${Math.round(S.longest)}m</b>Longest headshot</div><div><b>${S.best}</b>Best streak</div></div>
       <div class="earn">◆ +${S.credits.toLocaleString()} credits</div>
       <div id="vote" class="vote"></div>
-      <table class="lbt">${rows.slice(0, 8).map(([e, s], i) => `<tr class="${e === ME ? 'me' : ''}"><td>${i + 1}</td><td>${esc(e.name)}</td><td>${s.k} KOs</td><td>${G.rules.koth ? Math.floor(s.s) + 's on hill' : s.hs + ' HS'}</td></tr>`).join('')}</table>
+      <table class="lbt">${rows.slice(0, 8).map(([e, s], i) => `<tr class="${e === ME ? 'me' : ''}"><td>${i + 1}</td><td>${esc(e.name)}</td><td>${s.k} KOs</td><td>${G.rules.koth ? Math.floor(s.s) + 's on hill' : G.rules.duel ? (s.s || 0) + ' rounds' : s.hs + ' HS'}</td></tr>`).join('')}</table>
       <div class="row center">${G.online ? '' : '<button data-a="voteNow">Start now</button>'}<button data-a="toMenu">Main menu</button></div></div>`;
   },
   results(win, winId, iWon) { $('hud').hidden = true; this.show('results', { win, winId, iWon }); sfx(iWon ? 'ko' : 'click', .8); },
@@ -9086,6 +9251,8 @@ const UI = {
       netJoin(code).then(r => { if (r !== 'ok') { this.show('menu'); this.toast(r === 'full' ? 'That lobby is full.' : 'Could not find lobby ' + code + '. Check the code.'); } else history.replaceState(null, '', location.pathname); });
     }
     else if (a === 'mkLobby') { const code = newCode(); this.show(null); netHost(code, this.custom.mode, this.customRules(), false).then(r => { if (r === 'ok') { this.toast('Lobby ' + code + ' is open. Press pause to copy the invite link.'); HUD.big('LOBBY ' + code, 'Friends join with this code'); } else { this.show('custom'); this.toast('Could not open the lobby. Try again.'); } }); }
+    else if (a === 'duelBot') startMatch('duel', {}, false);
+    else if (a === 'duelFriend') { this.custom.mode = 'duel'; this.show('custom'); }
     else if (a === 'mkBots') startMatch(this.custom.mode, this.customRules(), false);
     else if (a === 'armTab') { this.arm.tab = v; this.show('armory'); }
     else if (a === 'buy') { if (PROG.buy(v)) { PROG.equip(v); this.toast(WBY[v].n + ' unlocked and equipped!'); sfx('ko', .6); } this.show('armory'); }

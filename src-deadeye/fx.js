@@ -353,7 +353,7 @@ function voteRender() {
     if (G.state === 'over') return;
     _end(win);
     if (M.authority) {
-      const pool = MAP_ORDER.filter(i => i !== 'grid' && i !== WORLD.id && (!G.rules.oitc || !/^big-/.test(i)));
+      const pool = (G.rules.duel ? DUEL_MAPS : MAP_ORDER).filter(i => i !== 'grid' && i !== WORLD.id && (!(G.rules.oitc || G.rules.duel) || !/^big-/.test(i)));
       const opts = []; while (opts.length < 3 && pool.length) opts.push(pool.splice((Math.random() * pool.length) | 0, 1)[0]);
       if (Math.random() < .5) opts[2] = WORLD.id;   // sometimes the same map is on the ballot
       voteStart(opts); NET.send({ t:'vote', o:opts, tl:15 });

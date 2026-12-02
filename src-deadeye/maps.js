@@ -2,10 +2,13 @@
    Every map is organised as Geometry, Cover, Decor, Hazards and Spawns. Units from the design brief are
    halved into metres (a "110x130" arena is 55 x 65 m). Big variants scale the footprint 1.75x and add a
    flanking tier. Spawns: team 0 on the negative side of WORLD.teamAxis, team 1 on the positive side. */
-let K = 1;                                   // footprint scale (1.75 for Big variants)
+let K = 1;                                   // footprint scale: TIGHT squeezes roomy maps, Big variants grow
+// every map was laid out roomy; these squeeze the empty space out so fights happen sooner
+const TIGHT = { arena:.9, backrooms:.85, battleground:.6, bridge:.75, chess:.8, construction:.8, crossroads:.6, delta:.8, dimension:.85, docks:.7, graveyard:.75, iceberg:.85, museum:.8, onyx:.9, playground:.85, sandbox:.85, range:.6, splash:.85, station:.7, editor:.85, village:.75, westown:.75, gate:.8, factory:.75, colosseum:.6, obstacle:.85 };
+const BIGK = 1.3;
 const S = v => v * K;
 const MC = {};
-const mt = (hex, r, m) => MC['m' + hex + r + m] || (MC['m' + hex + r + m] = worldMat(null, 1, hex, r == null ? .85 : r, m || 0));
+const mt = (hex, r, m, lib) => MC['m' + hex + r + m + lib] || (MC['m' + hex + r + m + lib] = worldMat(lib || ((m || 0) >= .3 ? 'metal' : 'plaster'), 0, hex, r == null ? .85 : r, m || 0, lib ? 1 : .45));
 const glow = hex => MC['g' + hex] || (MC['g' + hex] = new THREE.MeshBasicMaterial({ color:hex }));
 const tmat = (key, base, line, n, size, r) => MC['t' + key] || (MC['t' + key] = worldMat(panelTex(base, line, n), size || 3, 0xffffff, r == null ? .85 : r));
 const HILLS_ = [];
@@ -24,7 +27,7 @@ function coneV(cx, cz, r, y0, h, m, seg) { addGeo(new THREE.ConeGeometry(r, h, s
 function sphV(cx, y, cz, r, m) { addGeo(new THREE.SphereGeometry(r, 14, 10), m, S(cx), y, S(cz)); }
 function beam(a, b, r, m) { const A = new V3(S(a[0]), a[1], S(a[2])), B = new V3(S(b[0]), b[1], S(b[2])), d = B.clone().sub(A), g = new THREE.CylinderGeometry(r, r, d.length(), 6); const q = new THREE.Quaternion().setFromUnitVectors(new V3(0, 1, 0), d.clone().normalize()); g.applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(q)); addGeo(g, m, (A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2); }
 function plane(y, x0, x1, z0, z1, m) { const p = new THREE.Mesh(new THREE.PlaneGeometry(S(x1 - x0), S(z1 - z0)), m); p.rotation.x = -Math.PI / 2; p.position.set(S((x0 + x1) / 2), y, S((z0 + z1) / 2)); ARENA.add(p); return p; }
-function floorMesh(hx, hz, m) { plane(0, -hx - 2, hx + 2, -hz - 2, hz + 2, m || MAT.floor).receiveShadow = SET.q >= 2; }
+function floorMesh(hx, hz, m) { plane(0, -hx - 2, hx + 2, -hz - 2, hz + 2, m || MAT.floor).receiveShadow = SET.q >= 1; }
 function ground(x0, x1, z0, z1, y, m) { return bx(x0, x1, (y || 0) - 1.2, y || 0, z0, z1, m || MAT.floor, { curb:false, ao:false, bevel:.12 }); }
 function perim(hx, hz, h, m, cap) {
   bx(-hx - 1, hx + 1, 0, h, -hz - 1, -hz, m, { pen:0, cap }); bx(-hx - 1, hx + 1, 0, h, hz, hz + 1, m, { pen:0, cap });
@@ -50,7 +53,7 @@ function zipPad(x, z, y, tx, ty, tz) {
   for (const p of [[x, y, z], [tx, ty, tz]]) { vb(p[0] - .12, p[0] + .12, p[1], p[1] + 3.4, p[2] - .12, p[2] + .12, MAT.steel, .03); }
 }
 function sp(x, y, z) { SPAWNS.push([S(x), y, S(z)]); }
-function hill(x, y, z, r) { HILLS_.push({ x:S(x), y, z:S(z), r:r * Math.min(K, 1.4) }); }
+function hill(x, y, z, r) { HILLS_.push({ x:S(x), y, z:S(z), r:r * clamp(K, .85, 1.4) }); }
 const sym4 = f => { for (const [a, b] of M4(true, true)) f(a, b); };
 const sym2 = f => { for (const a of [1, -1]) f(a); };
 function tree(x, z, s, snow) { s = s || 1; cylS(x, z, .35 * s, 0, 2.2 * s, mt(0x6b4a2f, .9)); const L = mt(snow ? 0x2f5d4a : 0x3f7d43, .9); coneV(x, z, 1.9 * s, 1.8 * s, 2.6 * s, L); coneV(x, z, 1.5 * s, 3.4 * s, 2.2 * s, L); coneV(x, z, 1.0 * s, 4.8 * s, 1.8 * s, snow ? mt(0xf4f8fb, .9) : L); }
@@ -100,42 +103,50 @@ function tilesTick(dt) {
 
 /* ---------- themes ---------- */
 const THEMES = {
-  day:     { sky:[0x3f7fd0, 0xd8e9f8], fog:[0xc9dcef, 70, 220], hemi:[0xdce9fb, 0x6f6656, .62], sun:[0xfff1dc, .95, [-30, 60, 25]], floor:['#bdb7ac', '#a59f94', 2], wall:['#ebe6dc', '#d9d3c8', 1], slate:['#5d6e83', '#53637a', 1], trim:0x6f6a62 },
-  clean:   { sky:[0x8fb7e6, 0xf3f6fa], fog:[0xeef2f7, 60, 200], hemi:[0xffffff, 0x9aa0a8, .75], sun:[0xffffff, .8, [-20, 60, 30]], floor:['#e3e6ea', '#c9ced6', 4], wall:['#f6f7f9', '#e3e6ea', 1], slate:['#9aa3ae', '#8d96a2', 1], trim:0x8d96a2 },
-  backrooms:{ sky:[0x6e6640, 0x9c9260], fog:[0xb7a86a, 12, 70], hemi:[0xfff3c4, 0x7a6a3a, .85], sun:[0xfff6d0, .25, [0, 60, 0]], floor:['#a39466', '#93865a', 6], wall:['#d8c879', '#c8b867', 6], slate:['#c4b46a', '#b4a45c', 6], trim:0x8a7c48 },
-  snow:    { sky:[0x7ea9d8, 0xeef4fa], fog:[0xe8eff6, 80, 280], hemi:[0xf2f7ff, 0x9fb4c8, .8], sun:[0xffffff, .9, [-40, 50, 30]], floor:['#f3f7fb', '#e1e9f1', 2], wall:['#cfe4f4', '#b8d3ea', 1], slate:['#a9c7e0', '#95b8d6', 1], trim:0x8fb3cf },
-  pit:     { sky:[0x5d4a7a, 0xe0a87a], fog:[0xc9a07c, 50, 160], hemi:[0xffe0c4, 0x5a4a50, .65], sun:[0xffcf9a, .95, [30, 40, -20]], floor:['#a0785a', '#8f6a4f', 2], wall:['#4b4f58', '#43474f', 1], slate:['#3d4049', '#353840', 1], trim:0xe8772e },
-  bridge:  { sky:[0x5f86b8, 0xd7e3ee], fog:[0xc5d3e0, 60, 230], hemi:[0xdde8f5, 0x55606b, .65], sun:[0xfff3e0, .9, [40, 50, -30]], floor:['#55595f', '#4b4f55', 2], wall:['#c9ccd1', '#b8bcc2', 1], slate:['#6d7682', '#626b77', 1], trim:0x8b939d },
-  chess:   { sky:[0x6c7fa8, 0xe9e4da], fog:[0xddd7cc, 70, 230], hemi:[0xfff8ec, 0x6d6152, .7], sun:[0xfff1dc, .9, [-30, 60, 20]], floor:['#2d2a27', '#2d2a27', 1], wall:['#5a3d28', '#4e3523', 1], slate:['#5a3d28', '#4e3523', 1], trim:0x3a2818 },
-  build:   { sky:[0x4f8bd6, 0xe9eef3], fog:[0xd9e2ea, 70, 230], hemi:[0xe9f0fb, 0x7a6e5e, .65], sun:[0xfff1dc, 1, [-30, 60, 25]], floor:['#a79f92', '#958d80', 2], wall:['#d7d2c8', '#c5bfb3', 1], slate:['#79828e', '#6d7682', 1], trim:0x5b636e },
-  grass:   { sky:[0x4d8fd6, 0xdbeaf5], fog:[0xcfe0ee, 90, 300], hemi:[0xe8f3ff, 0x5d6e45, .7], sun:[0xfff1dc, 1, [-30, 60, 25]], floor:['#6f9a55', '#679050', 3], wall:['#a5a29a', '#97948c', 1], slate:['#7d7a73', '#706d66', 1], trim:0x5e5b55 },
-  scifi:   { sky:[0x1d2b48, 0x6b88b0], fog:[0x5c7392, 60, 220], hemi:[0xd8e6ff, 0x39414f, .7], sun:[0xdff0ff, .8, [-20, 60, 30]], floor:['#c9d2dc', '#b6c0cc', 4], wall:['#e8edf2', '#d4dbe3', 2], slate:['#7d8a99', '#717e8d', 1], trim:0x4f5c6c },
-  void:    { sky:[0x150a2e, 0x6b3fa0], fog:[0x3a2560, 60, 220], hemi:[0xd8c8ff, 0x2a1a40, .7], sun:[0xe6d8ff, .8, [-30, 60, 20]], floor:['#c8c2dc', '#b4aed0', 2], wall:['#e6e2f2', '#d2cde6', 1], slate:['#6b5f8a', '#5f547c', 1], trim:0x8a6bd6 },
-  docks:   { sky:[0x3c5fa8, 0xffb27a], fog:[0xe8b99a, 70, 240], hemi:[0xffd9b8, 0x5a5560, .62], sun:[0xffc48a, 1, [50, 25, -30]], floor:['#6f7277', '#5f6267', 2], wall:['#d9d2c6', '#c4bcae', 1], slate:['#46566b', '#3d4b5e', 1], trim:0x3d4b5e },
-  grave:   { sky:[0x1c1830, 0x5b4a7a], fog:[0x463c5e, 30, 150], hemi:[0xb9b0e6, 0x2a2a30, .75], sun:[0xc9c4ff, .6, [-30, 50, 20]], floor:['#4b5a3a', '#435234', 2], wall:['#8f8a86', '#827d79', 1], slate:['#2c2a33', '#25232b', 1], trim:0x5e5a64 },
-  ice:     { sky:[0x5e86b6, 0xd6e6f2], fog:[0xbfd4e6, 60, 220], hemi:[0xeef6ff, 0x5d7891, .75], sun:[0xffffff, .9, [-30, 50, 25]], floor:['#e9f3fb', '#d6e7f4', 2], wall:['#c8e4f6', '#b0d6ef', 1], slate:['#9cc6e6', '#88b8dd', 1], trim:0x6fa4cf },
-  museum:  { sky:[0x9db8d8, 0xf2efe8], fog:[0xece6da, 60, 200], hemi:[0xfffaf0, 0x8c8070, .8], sun:[0xfff6e6, .7, [-20, 60, 25]], floor:['#efebe4', '#ddd6cb', 2], wall:['#efe6d6', '#e0d5c2', 1], slate:['#c9b99c', '#b9a98c', 1], trim:0xb89a62 },
-  onyx:    { sky:[0x1a0d0a, 0x5c1d0c], fog:[0x3a1208, 30, 140], hemi:[0xffb48a, 0x3a1008, .55], sun:[0xff8a4a, .7, [0, 50, 0]], floor:['#24222a', '#1d1b22', 1], wall:['#2c2a33', '#25232b', 1], slate:['#1d1b22', '#17151b', 1], trim:0xff6a1a },
-  play:    { sky:[0x4d98e6, 0xe2f0fa], fog:[0xd6e8f5, 80, 260], hemi:[0xeef7ff, 0x6a7d4a, .75], sun:[0xfff6e0, 1, [-30, 60, 25]], floor:['#79b35c', '#71a856', 3], wall:['#c99a62', '#b88a55', 1], slate:['#a87c4c', '#9a7044', 1], trim:0x8a6238 },
-  sand:    { sky:[0x5fa8e8, 0xf6e8cc], fog:[0xf1e2c4, 80, 260], hemi:[0xfff5e0, 0xb59a6a, .75], sun:[0xfff3d8, 1.05, [35, 60, 10]], floor:['#e6cf9e', '#dcc390', 1], wall:['#c99a62', '#b88a55', 1], slate:['#b4864f', '#a67a46', 1], trim:0x8a6238 },
-  range:   { sky:[0x5a92d6, 0xe8eef0], fog:[0xd8e0e4, 100, 340], hemi:[0xeef4fb, 0x7a7356, .7], sun:[0xfff1dc, 1, [-30, 60, 25]], floor:['#9b9a7a', '#918f70', 3], wall:['#bdbab2', '#aeaba3', 1], slate:['#8a877f', '#7d7a73', 1], trim:0x6b6860 },
-  splash:  { sky:[0x46a6ff, 0xe6f6ff], fog:[0xd8eefa, 80, 260], hemi:[0xffffff, 0x7fb4c8, .8], sun:[0xfffaf0, 1, [-30, 60, 25]], floor:['#e9e4d8', '#d9d3c5', 3], wall:['#ffffff', '#eef2f5', 1], slate:['#7cc8e8', '#6ab9db', 1], trim:0x2b8fd6 },
-  west:    { sky:[0x4a5ea8, 0xffa865], fog:[0xe7b28a, 70, 260], hemi:[0xffd8b0, 0x6a5040, .65], sun:[0xffb878, 1.05, [50, 22, -30]], floor:['#c99a68', '#bb8d5d', 2], wall:['#a8743f', '#986836', 1], slate:['#7a5535', '#6c4a2d', 1], trim:0x5a3d24 },
-  editor:  { sky:[0x8ab4e8, 0xf4f8fc], fog:[0xe8eef5, 80, 280], hemi:[0xffffff, 0x8a9099, .8], sun:[0xffffff, .8, [-30, 60, 25]], floor:['#8f9399', '#80848a', 4], wall:['#b9bdc3', '#aaaeb4', 1], slate:['#9ea2a8', '#8f9399', 1], trim:0x6f7379 },
-  village: { sky:[0x7d9ec8, 0xe6edf4], fog:[0xdfe7ef, 60, 220], hemi:[0xf2f6ff, 0x8a8f99, .75], sun:[0xfff1e0, .85, [-30, 45, 25]], floor:['#f2f6fa', '#e2e9f0', 2], wall:['#8a5a36', '#7a4e2e', 1], slate:['#9aa1aa', '#8c939c', 1], trim:0x5e4030 },
-  factory: { sky:[0x6d7c8f, 0xc9cfd6], fog:[0xa9b2bc, 50, 200], hemi:[0xe6ecf2, 0x55595f, .7], sun:[0xfff6e6, .8, [-20, 60, 25]], floor:['#7d8186', '#71757a', 3], wall:['#c4c7cb', '#b4b8bd', 1], slate:['#5d6670', '#535b64', 1], trim:0xf2c230 },
-  colosseum:{ sky:[0x5a8fd0, 0xf3e6cf], fog:[0xeadcc2, 90, 300], hemi:[0xfff5e2, 0xb09a72, .75], sun:[0xfff1d8, 1.05, [30, 60, 15]], floor:['#e3c99a', '#d8bd8c', 1], wall:['#d8c7a8', '#c9b796', 1], slate:['#c4b08c', '#b5a17e', 1], trim:0x9a8460 },
-  obstacle:{ sky:[0x3a7fd6, 0xeaf4ff], fog:[0xcfe2f5, 90, 320], hemi:[0xf2f8ff, 0x7b8596, .75], sun:[0xffffff, .95, [-30, 60, 25]], floor:['#e4e9ef', '#d0d7df', 2], wall:['#f2f4f7', '#e2e6eb', 1], slate:['#8fa0b5', '#8091a6', 1], trim:0xff7a1a },
-  tiles:   { sky:[0x2a3a6a, 0x9ab6e6], fog:[0x7d92c0, 70, 240], hemi:[0xf0f4ff, 0x3a4060, .75], sun:[0xffffff, .85, [-30, 60, 25]], floor:['#8a93a6', '#7c8598', 2], wall:['#d8dde6', '#c8ced8', 1], slate:['#5a6478', '#4e586c', 1], trim:0x4e586c },
-  grid:    { sky:[0x4f95ea, 0xf0f6fc], fog:[0xe4edf6, 160, 560], hemi:[0xffffff, 0x8a8f96, .8], sun:[0xffffff, .9, [-30, 60, 25]], floor:['#9aa0a7', '#7f858c', 8], wall:['#b9bec4', '#aab0b6', 1], slate:['#9aa0a7', '#8c9299', 1], trim:0x6f757c },
+  day:     { tex:['concrete','plaster','metal'], sky:[0x3f7fd0, 0xd8e9f8], fog:[0xc9dcef, 70, 220], hemi:[0xdce9fb, 0x6f6656, .62], sun:[0xfff1dc, .95, [-30, 60, 25]], floor:['#bdb7ac', '#a59f94', 2], wall:['#ebe6dc', '#d9d3c8', 1], slate:['#5d6e83', '#53637a', 1], trim:0x6f6a62 },
+  clean:   { tex:['tiles','plaster','concrete'], sky:[0x8fb7e6, 0xf3f6fa], fog:[0xeef2f7, 60, 200], hemi:[0xffffff, 0x9aa0a8, .75], sun:[0xffffff, .8, [-20, 60, 30]], floor:['#c4cad3', '#c9ced6', 4], wall:['#dde2e8', '#e3e6ea', 1], slate:['#9aa3ae', '#8d96a2', 1], trim:0x8d96a2 },
+  backrooms:{ cloud:0, tex:['carpet','plaster','plaster'], sky:[0x6e6640, 0x9c9260], fog:[0xb7a86a, 12, 70], hemi:[0xfff3c4, 0x7a6a3a, .85], sun:[0xfff6d0, .25, [0, 60, 0]], floor:['#a39466', '#93865a', 6], wall:['#d8c879', '#c8b867', 6], slate:['#c4b46a', '#b4a45c', 6], trim:0x8a7c48 },
+  snow:    { tex:['snow','rock','stone'], sky:[0x7ea9d8, 0xeef4fa], fog:[0xe8eff6, 80, 280], hemi:[0xf2f7ff, 0x9fb4c8, .8], sun:[0xffffff, .9, [-40, 50, 30]], floor:['#f3f7fb', '#e1e9f1', 2], wall:['#cfe4f4', '#b8d3ea', 1], slate:['#a9c7e0', '#95b8d6', 1], trim:0x8fb3cf },
+  pit:     { cloud:0xffd9c0, tex:['dirt','stone','metal'], sky:[0x5d4a7a, 0xe0a87a], fog:[0xc9a07c, 50, 160], hemi:[0xffe0c4, 0x5a4a50, .65], sun:[0xffcf9a, .95, [30, 40, -20]], floor:['#a0785a', '#8f6a4f', 2], wall:['#4b4f58', '#43474f', 1], slate:['#3d4049', '#353840', 1], trim:0xe8772e },
+  bridge:  { tex:['asphalt','concrete','metal'], sky:[0x5f86b8, 0xd7e3ee], fog:[0xc5d3e0, 60, 230], hemi:[0xdde8f5, 0x55606b, .65], sun:[0xfff3e0, .9, [40, 50, -30]], floor:['#55595f', '#4b4f55', 2], wall:['#c9ccd1', '#b8bcc2', 1], slate:['#6d7682', '#626b77', 1], trim:0x8b939d },
+  chess:   { rampTrim:false, tex:['planks','planks','planks'], sky:[0x6c7fa8, 0xe9e4da], fog:[0xddd7cc, 70, 230], hemi:[0xfff8ec, 0x6d6152, .7], sun:[0xfff1dc, .9, [-30, 60, 20]], floor:['#2d2a27', '#2d2a27', 1], wall:['#5a3d28', '#4e3523', 1], slate:['#5a3d28', '#4e3523', 1], trim:0x3a2818 },
+  build:   { tex:['concrete','concrete','metal'], sky:[0x4f8bd6, 0xe9eef3], fog:[0xd9e2ea, 70, 230], hemi:[0xe9f0fb, 0x7a6e5e, .65], sun:[0xfff1dc, 1, [-30, 60, 25]], floor:['#a79f92', '#958d80', 2], wall:['#d7d2c8', '#c5bfb3', 1], slate:['#79828e', '#6d7682', 1], trim:0x5b636e },
+  grass:   { tex:['grass','stone','stone'], sky:[0x4d8fd6, 0xdbeaf5], fog:[0xcfe0ee, 90, 300], hemi:[0xe8f3ff, 0x5d6e45, .7], sun:[0xfff1dc, 1, [-30, 60, 25]], floor:['#6f9a55', '#679050', 3], wall:['#a5a29a', '#97948c', 1], slate:['#7d7a73', '#706d66', 1], trim:0x5e5b55 },
+  scifi:   { cloud:0x8aa0c0, tex:['tiles','plaster','metal'], sky:[0x1d2b48, 0x6b88b0], fog:[0x5c7392, 60, 220], hemi:[0xd8e6ff, 0x39414f, .7], sun:[0xdff0ff, .8, [-20, 60, 30]], floor:['#c9d2dc', '#b6c0cc', 4], wall:['#e8edf2', '#d4dbe3', 2], slate:['#7d8a99', '#717e8d', 1], trim:0x4f5c6c },
+  void:    { cloud:0x7a55b8, tex:['tiles','plaster','metal'], sky:[0x150a2e, 0x6b3fa0], fog:[0x3a2560, 60, 220], hemi:[0xd8c8ff, 0x2a1a40, .7], sun:[0xe6d8ff, .8, [-30, 60, 20]], floor:['#c8c2dc', '#b4aed0', 2], wall:['#e6e2f2', '#d2cde6', 1], slate:['#6b5f8a', '#5f547c', 1], trim:0x8a6bd6 },
+  docks:   { cloud:0xffd9c0, tex:['asphalt','plaster','metal'], sky:[0x3c5fa8, 0xffb27a], fog:[0xe8b99a, 70, 240], hemi:[0xffd9b8, 0x5a5560, .62], sun:[0xffc48a, 1, [50, 25, -30]], floor:['#6f7277', '#5f6267', 2], wall:['#d9d2c6', '#c4bcae', 1], slate:['#46566b', '#3d4b5e', 1], trim:0x3d4b5e },
+  grave:   { rampTrim:false, cloud:0x6a5c8a, tex:['grass','stone','stone'], sky:[0x1c1830, 0x5b4a7a], fog:[0x463c5e, 30, 150], hemi:[0xb9b0e6, 0x2a2a30, .75], sun:[0xc9c4ff, .6, [-30, 50, 20]], floor:['#4b5a3a', '#435234', 2], wall:['#8f8a86', '#827d79', 1], slate:['#2c2a33', '#25232b', 1], trim:0x5e5a64 },
+  ice:     { tex:['snow','rock','rock'], sky:[0x5e86b6, 0xd6e6f2], fog:[0xbfd4e6, 60, 220], hemi:[0xeef6ff, 0x5d7891, .75], sun:[0xffffff, .9, [-30, 50, 25]], floor:['#e9f3fb', '#d6e7f4', 2], wall:['#c8e4f6', '#b0d6ef', 1], slate:['#9cc6e6', '#88b8dd', 1], trim:0x6fa4cf },
+  museum:  { rampTrim:false, tex:['marble','plaster','marble'], sky:[0x9db8d8, 0xf2efe8], fog:[0xece6da, 60, 200], hemi:[0xfffaf0, 0x8c8070, .8], sun:[0xfff6e6, .7, [-20, 60, 25]], floor:['#efebe4', '#ddd6cb', 2], wall:['#efe6d6', '#e0d5c2', 1], slate:['#c9b99c', '#b9a98c', 1], trim:0xb89a62 },
+  onyx:    { cloud:0x5c2a1c, tex:['rock','rock','rock'], sky:[0x1a0d0a, 0x5c1d0c], fog:[0x3a1208, 30, 140], hemi:[0xffb48a, 0x3a1008, .55], sun:[0xff8a4a, .7, [0, 50, 0]], floor:['#24222a', '#1d1b22', 1], wall:['#2c2a33', '#25232b', 1], slate:['#1d1b22', '#17151b', 1], trim:0xff6a1a },
+  play:    { tex:['grass','planks','planks'], sky:[0x4d98e6, 0xe2f0fa], fog:[0xd6e8f5, 80, 260], hemi:[0xeef7ff, 0x6a7d4a, .75], sun:[0xfff6e0, 1, [-30, 60, 25]], floor:['#79b35c', '#71a856', 3], wall:['#c99a62', '#b88a55', 1], slate:['#a87c4c', '#9a7044', 1], trim:0x8a6238 },
+  sand:    { tex:['sand','planks','planks'], sky:[0x5fa8e8, 0xf6e8cc], fog:[0xf1e2c4, 80, 260], hemi:[0xfff5e0, 0xb59a6a, .75], sun:[0xfff3d8, 1.05, [35, 60, 10]], floor:['#e6cf9e', '#dcc390', 1], wall:['#c99a62', '#b88a55', 1], slate:['#b4864f', '#a67a46', 1], trim:0x8a6238 },
+  range:   { tex:['dirt','concrete','concrete'], sky:[0x5a92d6, 0xe8eef0], fog:[0xd8e0e4, 100, 340], hemi:[0xeef4fb, 0x7a7356, .7], sun:[0xfff1dc, 1, [-30, 60, 25]], floor:['#9b9a7a', '#918f70', 3], wall:['#bdbab2', '#aeaba3', 1], slate:['#8a877f', '#7d7a73', 1], trim:0x6b6860 },
+  splash:  { tex:['tiles','plaster','tiles'], sky:[0x46a6ff, 0xe6f6ff], fog:[0xd8eefa, 80, 260], hemi:[0xffffff, 0x7fb4c8, .8], sun:[0xfffaf0, 1, [-30, 60, 25]], floor:['#e9e4d8', '#d9d3c5', 3], wall:['#ffffff', '#eef2f5', 1], slate:['#7cc8e8', '#6ab9db', 1], trim:0x2b8fd6 },
+  west:    { rampTrim:false, cloud:0xffd2b0, tex:['dirt','planks','planks'], sky:[0x4a5ea8, 0xffa865], fog:[0xe7b28a, 70, 260], hemi:[0xffd8b0, 0x6a5040, .65], sun:[0xffb878, 1.05, [50, 22, -30]], floor:['#c99a68', '#bb8d5d', 2], wall:['#a8743f', '#986836', 1], slate:['#7a5535', '#6c4a2d', 1], trim:0x5a3d24 },
+  editor:  { tex:['panel','plaster','plaster'], sky:[0x8ab4e8, 0xf4f8fc], fog:[0xe8eef5, 80, 280], hemi:[0xffffff, 0x8a9099, .8], sun:[0xffffff, .8, [-30, 60, 25]], floor:['#8f9399', '#80848a', 4], wall:['#b9bdc3', '#aaaeb4', 1], slate:['#9ea2a8', '#8f9399', 1], trim:0x6f7379 },
+  village: { rampTrim:false, tex:['snow','planks','stone'], sky:[0x7d9ec8, 0xe6edf4], fog:[0xdfe7ef, 60, 220], hemi:[0xf2f6ff, 0x8a8f99, .75], sun:[0xfff1e0, .85, [-30, 45, 25]], floor:['#f2f6fa', '#e2e9f0', 2], wall:['#8a5a36', '#7a4e2e', 1], slate:['#9aa1aa', '#8c939c', 1], trim:0x5e4030 },
+  factory: { tex:['concrete','metal','metal'], sky:[0x6d7c8f, 0xc9cfd6], fog:[0xa9b2bc, 50, 200], hemi:[0xe6ecf2, 0x55595f, .7], sun:[0xfff6e6, .8, [-20, 60, 25]], floor:['#7d8186', '#71757a', 3], wall:['#c4c7cb', '#b4b8bd', 1], slate:['#5d6670', '#535b64', 1], trim:0xf2c230 },
+  colosseum:{ rampTrim:false, tex:['sand','stone','granite'], sky:[0x5a8fd0, 0xf3e6cf], fog:[0xeadcc2, 90, 300], hemi:[0xfff5e2, 0xb09a72, .75], sun:[0xfff1d8, 1.05, [30, 60, 15]], floor:['#e3c99a', '#d8bd8c', 1], wall:['#d8c7a8', '#c9b796', 1], slate:['#c4b08c', '#b5a17e', 1], trim:0x9a8460 },
+  obstacle:{ tex:['tiles','plaster','rubber'], sky:[0x3a7fd6, 0xeaf4ff], fog:[0xcfe2f5, 90, 320], hemi:[0xf2f8ff, 0x7b8596, .75], sun:[0xffffff, .95, [-30, 60, 25]], floor:['#e4e9ef', '#d0d7df', 2], wall:['#f2f4f7', '#e2e6eb', 1], slate:['#8fa0b5', '#8091a6', 1], trim:0xff7a1a },
+  tiles:   { cloud:0xb8c8f0, tex:['granite','plaster','metal'], sky:[0x2a3a6a, 0x9ab6e6], fog:[0x7d92c0, 70, 240], hemi:[0xf0f4ff, 0x3a4060, .75], sun:[0xffffff, .85, [-30, 60, 25]], floor:['#8a93a6', '#7c8598', 2], wall:['#d8dde6', '#c8ced8', 1], slate:['#5a6478', '#4e586c', 1], trim:0x4e586c },
+  grid:    { tex:['panel','plaster','plaster'], sky:[0x4f95ea, 0xf0f6fc], fog:[0xe4edf6, 160, 560], hemi:[0xffffff, 0x8a8f96, .8], sun:[0xffffff, .9, [-30, 60, 25]], floor:['#9aa0a7', '#7f858c', 8], wall:['#b9bec4', '#aab0b6', 1], slate:['#9aa0a7', '#8c9299', 1], trim:0x6f757c },
 };
 function applyTheme(T) {
   skyColors(T.sky[0], T.sky[1]);
   scene.fog.color.setHex(T.fog[0]); scene.fog.near = T.fog[1]; scene.fog.far = T.fog[2];
-  HEMI.color.setHex(T.hemi[0]); HEMI.groundColor.setHex(T.hemi[1]); HEMI.intensity = T.hemi[2];
-  MOON.color.setHex(T.sun[0]); MOON.intensity = T.sun[1]; MOON.userData.dir = T.sun[2];
-  const set = (m, a, size) => { if (m.map) m.map.dispose(); m.map = panelTex(a[0], a[1], a[2]); m.needsUpdate = true; };
-  set(MAT.floor, T.floor); set(MAT.wall, T.wall); set(MAT.dark, T.slate);
+  HEMI.color.setHex(T.hemi[0]); HEMI.groundColor.setHex(T.hemi[1]); HEMI.intensity = T.hemi[2] * .72;
+  MOON.color.setHex(T.sun[0]); MOON.intensity = T.sun[1] * 1.12; MOON.userData.dir = T.sun[2];
+  const tx = T.tex || ['concrete', 'plaster', 'metal'];
+  const set = (m, a, lib) => {
+    const U = m.userData.tri;
+    if (lib === 'panel') { if (m.map && m.map.isCanvasTexture) m.map.dispose(); m.map = panelTex(a[0], a[1], a[2]); U.detK.value = 1; U.nrmK.value = 0; U.triS.value = 4; m.color.set(0xffffff); }
+    else { if (m.map && m.map.isCanvasTexture) m.map.dispose(); m.map = texLib(lib); U.detK.value = 1.28; U.nrmK.value = m.userData.nk0 == null ? (m.userData.nk0 = U.nrmK.value || 1) : m.userData.nk0; U.triS.value = TEXLIB.size[lib] || 3; if (U.nrmMap.value) U.nrmMap.value = texLib(lib, true); m.color.set(a[0]).convertSRGBToLinear(); }
+    m.needsUpdate = true;
+  };
+  set(MAT.floor, T.floor, tx[0]); set(MAT.wall, T.wall, tx[1]); set(MAT.dark, T.slate, tx[2]);
+  buildEnv(T.sky[0], T.sky[1], T.hemi[1]);
+  SKYD.set(T.sun[2], T.sun[0], T.cloud);
   MAT.trim.color.setHex(T.trim);
   window.RAMP_TRIM = T.rampTrim !== false;
 }
@@ -442,7 +453,7 @@ defMap('docks', 'Docks', 'Shipping yard: cargo ship, container stacks, warehouse
     padTo(-4, b * 16, 0, -1, b * 20, 15, 2);
   });
   sym2(b => { for (const x of [-38, -26, -14, -2, 10, 22]) sp(x, 0, b * 48); sp(-36, 6, b * 25); sp(30, 0, b * 44); });
-  [[49, 5, 0, 4], [12, 15, 20, 2.2], [12, 15, -20, 2.2], [-8, 5.2, 8, 2], [0, 0, 0, 4]].forEach(h => hill(...h));
+  [[49, 5, 0, 4], [12, 15, 20, 2.2], [12, 15, -20, 2.2], [-4, 5.2, 8, 2], [0, 0, 0, 4]].forEach(h => hill(...h));
 });
 
 // 12. Graveyard
@@ -519,7 +530,7 @@ defMap('museum', 'Museum', 'Grand exhibition hall: lobby staircase, balconies, p
 
 // 15. Onyx
 function buildOnyx(hx) {
-  const O = mt(0x1d1b22, .35, .3), O2 = mt(0x2c2a33, .5, .2);
+  const O = mt(0x2a2730, .55, .1, 'rock'), O2 = mt(0x3a3640, .6, .1, 'rock');
   const lava = plane(-3, -140, 140, -140, 140, glow(0xff5a14)); MAPFX.push(t => { lava.material.color.setHSL(.04 + Math.sin(t * 1.3) * .01, 1, .5 + Math.sin(t * 2) * .03); });
   // Geometry: jagged obsidian platforms, narrow bridges and a tight hallway ring
   slab(-7, 7, -7, 7, 0, O, 1.5); bc(-2, 2, 1, 1, 0, 0.5, O2, { curb:false });
@@ -851,9 +862,9 @@ function freeRect(x0, x1, z0, z1, y) {
 }
 // scatter mirrored waist-high cover over open ground (keeps big, open maps fun)
 function fillCover(hx, hz, step, m, cap, keep) {
-  let n = 0;
+  let n = 0; const k = K; hx *= k; hz *= k; step *= Math.sqrt(k);   // called in map units; works in world metres
   for (let x = step / 2; x < hx - 4; x += step) for (let z = step / 2; z < hz - 4; z += step) {
-    if (keep && keep(x, z)) continue;
+    if (keep && keep(x / k, z / k)) continue;
     const ax = ((x / step | 0) + (z / step | 0)) % 2 ? 'x' : 'z', w = ax === 'x' ? 2.2 : .45, d = ax === 'x' ? .45 : 2.2;
     const pts = [[x, z], [-x, z], [x, -z], [-x, -z]];
     if (!pts.every(([px, pz]) => freeRect(px - w - 1.2, px + w + 1.2, pz - d - 1.2, pz + d + 1.2, 0))) continue;
@@ -876,9 +887,11 @@ function extraTier(hx, hz) {
 const BIG = [['arena', buildArena, [27, 32]], ['backrooms', buildBackrooms, [34, 34]], ['crossroads', buildCrossroads, [60]], ['graveyard', buildGraveyard, [42]], ['onyx', buildOnyx, [30]], ['splash', buildSplash, [37, 40]], ['station', buildStation, [50, 55]]];
 for (const [id, fn, args] of BIG) {
   const base = MAPS[id];
-  defMap('big-' + id, 'Big ' + base.n, base.desc + ' · 1.75x bigger with an extra flanking tier', base.theme, Object.assign({}, base.w, { hx:Math.round(base.w.hx * 1.75), hz:Math.round(base.w.hz * 1.75), navStep:Math.max(4, Math.round(base.w.hx * 1.75 / 12)), big:true }), () => {
-    K = 1.75; try { fn(...args); } finally { K = 1; }
-    if (id !== 'onyx' && id !== 'backrooms') extraTier(base.w.hx * 1.75, base.w.hz * 1.75);
+  const kk0 = BIGK * (TIGHT[id] || 1);
+  defMap('big-' + id, 'Big ' + base.n, base.desc + ' · bigger, with an extra flanking tier', base.theme, Object.assign({}, base.w, { hx:Math.round(base.w.hx * kk0), hz:Math.round(base.w.hz * kk0), navStep:Math.max(3, Math.round(base.w.hx * kk0 / 12)), big:true }), () => {
+    const kk = BIGK * (TIGHT[id] || 1);
+    K = kk; try { fn(...args); } finally { K = 1; }
+    if (id !== 'onyx' && id !== 'backrooms') extraTier(base.w.hx * kk, base.w.hz * kk);
   });
 }
 const MAP_ORDER = ['foundry', 'arena', 'backrooms', 'battleground', 'brawl', 'bridge', 'chess', 'construction', 'crossroads', 'delta', 'dimension', 'docks', 'graveyard', 'iceberg', 'museum', 'onyx', 'playground', 'sandbox', 'range', 'splash', 'station', 'editor', 'village', 'westown', 'gate', 'factory', 'colosseum', 'obstacle', 'tiles', 'grid', 'big-arena', 'big-backrooms', 'big-crossroads', 'big-graveyard', 'big-onyx', 'big-splash', 'big-station'];
@@ -888,13 +901,14 @@ function loadMap(id) {
   const Mp = MAPS[id] || MAPS.foundry;
   ARENA.traverse(o => { if (o.geometry && o.geometry !== TILES.mesh?.geometry) o.geometry.dispose(); });
   ARENA.clear(); SOLIDS.length = 0; PADS.length = 0; SPAWNS.length = 0; HILLS_.length = 0; STATIC.clear(); AO.pos = []; AO.uv = []; MAPFX.length = 0; TILES.list = []; TILES.mesh = null;
-  Object.assign(WORLD, { floor:true, killY:-20, teamAxis:'x', navStep:3, big:false }, Mp.w, { id:Mp.id });
+  const k = Mp.w.big ? 1 : TIGHT[Mp.id] || 1;
+  Object.assign(WORLD, { floor:true, killY:-20, teamAxis:'x', navStep:3, big:false }, Mp.w, { id:Mp.id, hx:Math.round(Mp.w.hx * k), hz:Math.round(Mp.w.hz * k), navStep:Math.max(2.5, (Mp.w.navStep || 3) * Math.min(1, k + .1)) });
   applyTheme(THEMES[Mp.theme] || THEMES.day);
-  K = 1; Mp.build(); K = 1;
+  K = k; try { Mp.build(); } finally { K = 1; }
   flushStatic(); flushAO(); tilesFlush();
   HILLS.length = 0; HILLS.push(...HILLS_);
   NAV.nodes.length = 0; try { buildNav(); } catch (e) { console.warn('nav', e); }
-  const far = Math.max(WORLD.hx, WORLD.hz); MOON.shadow.camera.left = MOON.shadow.camera.bottom = -far; MOON.shadow.camera.right = MOON.shadow.camera.top = far; MOON.shadow.camera.far = 400; MOON.shadow.camera.updateProjectionMatrix();
+  const far = Math.min(34, Math.max(WORLD.hx, WORLD.hz)); MOON.shadow.camera.left = MOON.shadow.camera.bottom = -far; MOON.shadow.camera.right = MOON.shadow.camera.top = far; MOON.shadow.camera.far = 220; MOON.shadow.camera.updateProjectionMatrix();
   return Mp;
 }
 function pickMap(pref) { if (pref && MAPS[pref]) return pref; const ids = MAP_ORDER.filter(i => i !== WORLD.id && i !== 'grid'); return ids[(Math.random() * ids.length) | 0]; }

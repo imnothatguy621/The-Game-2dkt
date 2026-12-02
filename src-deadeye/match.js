@@ -239,6 +239,9 @@ const HUD = {
       const cls = M.holder === ME.team ? 'us' : M.holder === 1 - ME.team ? 'them' : '';
       $('score').innerHTML = `<b class="t0">${Math.floor(M.ts[0])}</b><i class="${cls}">${M.holder === -2 ? 'CONTESTED' : M.holder >= 0 ? (M.holder === ME.team ? 'YOU HOLD THE HILL' : 'ENEMY ON HILL') : 'HILL OPEN'}</i><b class="t1">${Math.floor(M.ts[1])}</b>`;
       if (M.hill) { const d = Math.hypot(M.hill.x - ME.pos.x, M.hill.z - ME.pos.z); $('hillD').textContent = inHill(ME) ? 'ON HILL' : Math.round(d) + 'm'; const a = Math.atan2(M.hill.x - ME.pos.x, M.hill.z - ME.pos.z) - ME.yaw + Math.PI; $('hillA').style.transform = `rotate(${-a}rad)`; }
+    } else if (G.rules.duel) {
+      let them = 0; for (const [id, s] of M.sc) if (id !== 'me' && M.ents.has(id)) them = Math.max(them, s.s || 0);
+      $('score').innerHTML = `<b>${me.s || 0}</b><i>Round ${Math.max(1, DUEL.n)} · first to ${G.rules.rounds || 5}</i><b class="ld">${them}</b>`;
     } else {
       const rows = [...M.sc.entries()].filter(([id]) => M.ents.has(id)).sort((a, b) => b[1].k - a[1].k);
       const lead = rows[0], rank = rows.findIndex(r => r[0] === 'me') + 1;

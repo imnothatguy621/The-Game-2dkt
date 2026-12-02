@@ -23,7 +23,7 @@ function buildOperator(col, name, wid, camo) {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const key = new THREE.Color(col).getHexString();
   const shirt = opMat('shirt' + key, col, .55), pants = opMat('pants', 0x34405a, .7), skin = opMat('skin', 0xffd447, .5), shoe = opMat('shoe', 0x24272d, .6);
-  const shadow = SET.q >= 2;
+  const shadow = SET.q >= 1;
   const add = (geo, mat, x, y, z, parent) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.castShadow = shadow; (parent || body).add(o); return o; };
   const legs = [];
   for (const sd of [-1, 1]) {
