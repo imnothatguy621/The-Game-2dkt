@@ -3,7 +3,7 @@ const RET_SHAPES = ['cross', 'dot', 'circle', 'chevron', 'mil'];
 const RET_COLS = ['#ffffff', '#4ea1ff', '#ff8a3d', '#ffc83d', '#4ade80', '#f05252'];
 const PROG = (() => {
   const KEY = 'dp_prog';
-  const fresh = () => ({ v:1, credits:300, owned:['scout', 'revolver', 'karambit'], lo:{ primary:'scout', secondary:'revolver' }, camo:{}, ws:{}, ret:{ shape:'cross', color:'#ffffff', zoom:0 }, tot:{ kills:0, deaths:0, hs:0, wins:0, matches:0, longest:0, best:0, air:0 }, t:0 });
+  const fresh = () => ({ v:1, credits:300, owned:['scout', 'revolver', 'karambit'], lo:{ primary:'scout', secondary:'revolver', melee:'karambit', util:'frag' }, camo:{}, ws:{}, ret:{ shape:'cross', color:'#ffffff', zoom:0 }, tot:{ kills:0, deaths:0, hs:0, wins:0, matches:0, longest:0, best:0, air:0 }, t:0 });
   let D = fresh();
   try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s && s.v === 1) D = Object.assign(fresh(), s); } catch (e) {}
   let pushT = null;
@@ -11,11 +11,11 @@ const PROG = (() => {
     get data() { return D; },
     save() { D.t = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) {} clearTimeout(pushT); pushT = setTimeout(() => P.push(), 2500); },
     name() { return (window.SOC && SOC.username && SOC.username()) || D.guest || (D.guest = 'Player' + (1000 + ((Math.random() * 9000) | 0))); },
-    loadout() { return D.lo; },
+    loadout() { const L = D.lo; if (!L.melee || !WBY[L.melee]) L.melee = 'karambit'; if (!L.util || !WBY[L.util]) L.util = 'frag'; if (!WBY[L.primary] || WBY[L.primary].slot !== 'pri') L.primary = 'scout'; if (!WBY[L.secondary] || WBY[L.secondary].slot !== 'sec') L.secondary = 'revolver'; return L; },
     credits() { return D.credits; },
     owns(id) { return D.owned.includes(id) || WBY[id].cost === 0; },
     buy(id) { const w = WBY[id]; if (P.owns(id) || D.credits < w.cost) return false; D.credits -= w.cost; D.owned.push(id); P.save(); return true; },
-    equip(id) { const w = WBY[id]; if (!P.owns(id)) return; if (w.cat === 'side') D.lo.secondary = id; else D.lo.primary = id; P.save(); },
+    equip(id) { const w = WBY[id]; if (!P.owns(id)) return; D.lo[{ pri:'primary', sec:'secondary', mel:'melee', util:'util' }[w.slot]] = id; P.save(); },
     ws(id) { return D.ws[id] || (D.ws[id] = { k:0, hs:0, air:0 }); },
     camoOk(id, c) { const C = CAMOS.find(x => x.id === c); if (!C || !C.need) return true; const s = P.ws(id); return (C.need.kills == null || s.k >= C.need.kills) && (C.need.hs == null || s.hs >= C.need.hs) && (C.need.air == null || s.air >= C.need.air); },
     camoFor(id) { const c = D.camo[id] || 'none'; return P.camoOk(id, c) ? c : 'none'; },

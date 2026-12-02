@@ -1,4 +1,5 @@
 /* ================= online play: PeerJS star (host relays + runs bots), public quick play, private lobbies ================= */
+const NETX = {};   // extra message handlers (fx.js)
 const NET = {
   role:'off', myId:null, peer:null, conns:new Map(), host:null, code:'', pub:false, t:0, err:'', names:new Map(),
   send(msg) {
@@ -19,11 +20,11 @@ const NET = {
 };
 M.netFx = fx => { if (NET.role === 'off') return; fx.by = M.gid(fx.by || 'me'); NET.send(Object.assign({ t:'fx' }, fx)); };
 const r2 = v => Math.round(v * 100) / 100;
-function entState(e) { return [r2(e.pos.x), r2(e.pos.y), r2(e.pos.z), r2(e.yaw), r2(e.pitch), (e.alive ? 1 : 0) | (e.onGround ? 2 : 0) | (e.scoped ? 4 : 0) | (e.crouch ? 8 : 0) | ((e === ME ? ME.slide > 0 : e.slide) ? 16 : 0) | (e.out ? 32 : 0), e.w, e.camo, r2(e.vel.x), r2(e.vel.y), r2(e.vel.z)]; }
+function entState(e) { return [r2(e.pos.x), r2(e.pos.y), r2(e.pos.z), r2(e.yaw), r2(e.pitch), (e.alive ? 1 : 0) | (e.onGround ? 2 : 0) | (e.scoped ? 4 : 0) | (e.crouch ? 8 : 0) | ((e === ME ? ME.slide > 0 : e.slide) ? 16 : 0) | (e.out ? 32 : 0) | (e.burnT > 0 ? 64 : 0) | (e.frozeT > 0 ? 128 : 0) | (e.shield > 0 ? 256 : 0), e.w, e.camo, r2(e.vel.x), r2(e.vel.y), r2(e.vel.z)]; }
 function applyState(e, s) {
   if (!e.tgt) { e.tgt = new V3(); e.pos.set(s[0], s[1], s[2]); }
   e.tgt.set(s[0], s[1], s[2]); e.tgtYaw = s[3]; e.tgtPitch = s[4]; e.tgtV = new V3(s[8], s[9], s[10]);
-  const f = s[5]; const was = e.alive; e.alive = !!(f & 1); e.onGround = !!(f & 2); e.air = !e.onGround; e.scoped = !!(f & 4); e.crouch = !!(f & 8); e.slide = !!(f & 16); e.out = !!(f & 32);
+  const f = s[5]; const was = e.alive; e.alive = !!(f & 1); e.onGround = !!(f & 2); e.air = !e.onGround; e.scoped = !!(f & 4); e.crouch = !!(f & 8); e.slide = !!(f & 16); e.out = !!(f & 32); e.burnVis = !!(f & 64); e.frozeVis = !!(f & 128); e.shieldVis = !!(f & 256);
   if (!was && e.alive) { e.pos.copy(e.tgt); e.prot = 1.2; }
   if (WBY[s[6]]) e.w = s[6]; if (s[7]) e.camo = s[7];
 }
@@ -45,11 +46,15 @@ function renderFx(m) {
   if (m.k === 'shot' && w) {
     const o = new V3(m.o[0], m.o[1], m.o[2]); sfxAt(w.snd, o, w.silent ? .25 : .9);
     if (!w.silent && !w.melee) burst(o, 0xffc860, 3, 1.5, .08, .7);
-    if (w.proj && m.d) { const d = new V3(m.d[0], m.d[1], m.d[2]); PROJ.push({ pos:o.clone().addScaledVector(d, .4), vel:d.multiplyScalar(w.proj.speed), w, owner:by, t:0, mesh:boltMesh() }); }
-  } else if (m.k === 'tr') { const a = new V3(...m.a), b = new V3(...m.b); tracer(a, b, w && w.rail ? 0x7cf7ff : w && w.chain ? 0x8fb4ff : 0xfff2a8, w && w.rail ? .5 : .2); burst(b, 0xfff2a8, 3, 3, .2, .5);
+    if (w.proj && m.d) { const d = new V3(m.d[0], m.d[1], m.d[2]); const sp = w.proj.speed * (m.p == null ? 1 : lerp(.35, 1, m.p)); spawnProj(by, w, o.clone().addScaledVector(d, w.slot === 'util' ? .5 : .6), d.multiplyScalar(sp), m.p); }
+  } else if (m.k === 'tr') { const a = new V3(...m.a), b = new V3(...m.b); tracer(a, b, w && w.beam ? w.beam : w && w.rail ? 0x7cf7ff : w && w.chain ? 0x8fb4ff : w && w.id === 'grapple' ? 0xd8dde6 : 0xfff2a8, w && w.rail ? .5 : w && w.id === 'grapple' ? 1 : .2); burst(b, 0xfff2a8, 3, 3, .2, .5);
     // a near miss whizzes past you
     const ab = b.clone().sub(a), t = clamp(camera.position.clone().sub(a).dot(ab) / ab.lengthSq(), 0, 1); if (a.clone().addScaledVector(ab, t).distanceTo(camera.position) < 2.2 && ME.alive) sfx('whiz', .5);
-  } else if (m.k === 'zap') zap(new V3(...m.a), new V3(...m.b));
+  } else if (m.k === 'zap') zap(new V3(...m.a), new V3(...m.b), m.c);
+  else if (m.k === 'flame') flameFx(new V3(...m.o), new V3(...m.d));
+  else if (m.k === 'wall') buildWall(m.p[0], m.p[1], m.p[2], m.y, by);
+  else if (m.k === 'jpad') dropPad(m.p[0], m.p[1], m.p[2]);
+  else if (m.k === 'horn') sfxAt('horn', new V3(...m.o), 1);
 }
 
 /* ---------- connection plumbing ---------- */
@@ -122,6 +127,7 @@ function hostConn(c) {
     else if (m.t === 'dmg') { const to = M.lid(m.to); if (M.owns(to)) applyDamage(M.ents.get(to), from, clamp(+m.dmg || 0, 0, 250), m.i || {}); else { const tc = NET.conns.get(m.to); if (tc && tc.open) tc.send(Object.assign(m, { from })); } }
     else if (m.t === 'ko') { if (M.lid(m.v) !== from) return; onKO(m); NET.bcast(m, from); }
     else if (m.t === 'spawn') { e.alive = true; e.hp = 100; e.prot = 1.2; NET.bcast({ t:'spawn', id:from }, from); }
+    else if (NETX[m.t]) NETX[m.t](m, from);
   });
   const gone = () => { if (!NET.conns.has(c.peer)) return; NET.conns.delete(c.peer); const e = M.ents.get(c.peer); if (e) UI.toast(`${e.name} left`); removeEnt(c.peer); NET.bcast({ t:'leave', id:c.peer }); if (G.state === 'play') fillBots(); };
   c._gone = gone; c.on('close', gone); c.on('error', gone);
@@ -170,6 +176,7 @@ function guestMsg(m) {
   else if (m.t === 'leave') { removeEnt(M.lid(m.id)); HUD.board(); }
   else if (m.t === 'hill') { M.hillI = m.i; M.hill = HILLS[m.i]; hillMesh(); HUD.big('HILL MOVED', 'Follow the beacon'); }
   else if (m.t === 'end') endMatch(typeof m.win === 'number' ? m.win : m.win);
+  else if (NETX[m.t]) NETX[m.t](m);
 }
 // add 'join' for bots the host creates
 const _addBot = addBot;
@@ -197,7 +204,7 @@ async function quickPlay(mode) {
 function leaveMatch() {
   netLeave();
   for (const id of [...M.ents.keys()]) if (id !== 'me') removeEnt(id);
-  for (const p of PROJ) p.mesh.removeFromParent(); PROJ.length = 0;
+  for (const p of PROJ) if (p.mesh) p.mesh.removeFromParent(); PROJ.length = 0; clearFx();
   if (HILL.mesh) HILL.mesh.removeFromParent(); HILL.mesh = null; M.hill = null;
   G.state = 'menu'; $('hud').hidden = true; $('board').hidden = true; $('koBan').classList.remove('on');
   if (document.pointerLockElement) document.exitPointerLock();

@@ -4,7 +4,7 @@ const ME = {
   id:'me', pos:new V3(0, 6, 0), vel:new V3(), yaw:0, pitch:0, onGround:false, crouch:false, slide:0, slideCd:0,
   eye:1.62, eyeCur:1.62, hp:100, alive:true, jumpBuf:0, coyote:0, lastGround:0, airT:0, padCd:0, landKick:0, bob:0, stepT:0,
 };
-const IN = { keys:{}, mdx:0, mdy:0, fire:false, firePress:false, fireRelease:false, aim:false, jumpPress:false, slide:false, swapPress:false, reloadPress:false, meleePress:false, zoomPress:false,
+const IN = { keys:{}, mdx:0, mdy:0, fire:false, firePress:false, fireRelease:false, aim:false, jumpPress:false, slide:false, swapPress:false, reloadPress:false, meleePress:false, zoomPress:false, utilPress:false,
   tx:0, tz:0, tstick:false, lookDX:0, lookDY:0, locked:false };
 const TOUCH = MOBILE || (('ontouchstart' in window || navigator.maxTouchPoints > 0) && matchMedia('(pointer:coarse)').matches);
 
@@ -14,7 +14,8 @@ addEventListener('keydown', e => {
   if (['Space', 'Tab'].includes(e.code)) e.preventDefault();
   if (!IN.keys[e.code]) {
     if (e.code === 'Space') IN.jumpPress = true;
-    if (e.code === 'KeyQ' || e.code === 'Digit1' || e.code === 'Digit2') IN.swapPress = e.code;
+    if (e.code === 'KeyQ' || e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3') IN.swapPress = e.code;
+    if (e.code === 'KeyG' || e.code === 'Digit4') IN.utilPress = true;
     if (e.code === 'KeyR') IN.reloadPress = true;
     if (e.code === 'KeyF' || e.code === 'KeyV') IN.meleePress = true;
     if (e.code === 'KeyZ') IN.zoomPress = true;
@@ -56,7 +57,7 @@ if (TOUCH) {
     b.addEventListener('touchstart', e => {
       const t = e.changedTouches[0]; bid = t.identifier; bx = t.clientX; by = t.clientY; b.classList.add('on'); audioInit();
       if (k === 'fire') { IN.fire = true; IN.firePress = true; } else if (k === 'jump') IN.jumpPress = true; else if (k === 'slide') IN.slide = true;
-      else if (k === 'swap') IN.swapPress = 'KeyQ'; else if (k === 'reload') IN.reloadPress = true; else if (k === 'melee') IN.meleePress = true; else if (k === 'zoom') IN.zoomPress = true; else if (k === 'aim') IN.aim = !IN.aim;
+      else if (k === 'swap') IN.swapPress = 'cycle'; else if (k === 'reload') IN.reloadPress = true; else if (k === 'melee') IN.meleePress = true; else if (k === 'zoom') IN.zoomPress = true; else if (k === 'aim') IN.aim = !IN.aim; else if (k === 'util') IN.utilPress = true;
       if (navigator.vibrate) navigator.vibrate(6); e.preventDefault(); e.stopPropagation();
     }, { passive:false });
     b.addEventListener('touchmove', e => { if (k !== 'fire') return; for (const t of e.changedTouches) if (t.identifier === bid) { IN.lookDX += (t.clientX - bx) * .8; IN.lookDY += (t.clientY - by) * .8; bx = t.clientX; by = t.clientY; } e.preventDefault(); }, { passive:false });
@@ -74,7 +75,7 @@ function pollPad() {
   const rt = b(7);
   if (rt && !PADP.rt) { IN.fire = true; IN.firePress = true; } if (!rt && PADP.rt) { IN.fire = false; IN.fireRelease = true; } PADP.rt = rt;
   IN.aim = b(6) || IN.aim && !TOUCH && IN.keys._never;
-  edge(0, () => IN.jumpPress = true); edge(3, () => IN.swapPress = 'KeyQ'); edge(2, () => IN.reloadPress = true); edge(5, () => IN.meleePress = true); edge(9, () => G.state === 'play' ? openPause() : null);
+  edge(0, () => IN.jumpPress = true); edge(3, () => IN.swapPress = 'cycle'); edge(4, () => IN.utilPress = true); edge(2, () => IN.reloadPress = true); edge(5, () => IN.meleePress = true); edge(9, () => G.state === 'play' ? openPause() : null);
   IN.slide = IN.slide || b(1);
   const dz = v => Math.abs(v) > .15 ? v : 0;
   return { mx:dz(gp.axes[0]), mz:dz(gp.axes[1]), lx:dz(gp.axes[2]), ly:dz(gp.axes[3]) };
@@ -164,7 +165,7 @@ function movePlayer(dt, pad) {
 }
 function lookUpdate(dt, pad) {
   const W = WEAP.cur(), sc = WEAP.scopeK();
-  const zoomSens = 1 - sc * (1 - (W && W.scopeSens || .38));
+  const zoomSens = 1 - sc * (1 - (W && W.fire === 'scope' ? (W.scopeSens || .38) : (W ? W.zoom[0] / SET.fov : 1)));
   const inv = SET.invert ? -1 : 1;
   let dx = IN.mdx * .0022 * SET.sens, dy = IN.mdy * .0022 * SET.sens;
   dx += IN.lookDX * .0052 * SET.tsens; dy += IN.lookDY * .0052 * SET.tsens;
@@ -182,6 +183,7 @@ function cameraUpdate(dt) {
   CAMK.kick = lerp(CAMK.kick, 0, Math.min(1, dt * 9));
   const side = (ME.vel.x * Math.cos(ME.yaw) - ME.vel.z * Math.sin(ME.yaw));
   CAMK.roll = lerp(CAMK.roll, (ME.slide > 0 ? .06 : 0) - side * .0035, Math.min(1, dt * 8));
+  CAMK.shake = Math.max(0, (CAMK.shake || 0) - dt * 1.8); if (CAMK.shake > 0) camera.position.add(new V3(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).multiplyScalar(CAMK.shake * .12));
   camera.rotation.order = 'YXZ'; camera.rotation.set(ME.pitch + CAMK.kick, ME.yaw, CAMK.roll);
   // zoom
   const W = WEAP.cur(), sc = WEAP.scopeK();

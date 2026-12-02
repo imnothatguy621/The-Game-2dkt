@@ -452,4 +452,24 @@ function sfx(kind, vol, pan) {
   else if (kind === 'slide') noise(.5, 900, .4, .2);
   else if (kind === 'hurt') tone(220, 120, .2, .35, 'sawtooth');
   else if (kind === 'whiz') noise(.15, 3000, 4, .2);
+  else if (kind === 'rifle') { noise(.16, 1500, .7, .55); tone(200, 70, .12, .35); }
+  else if (kind === 'smg') { noise(.1, 2200, .8, .45); tone(260, 120, .07, .25); }
+  else if (kind === 'shotgun') { noise(.4, 700, .4, .95); tone(110, 40, .3, .7); }
+  else if (kind === 'mini') { noise(.07, 1700, .9, .4); }
+  else if (kind === 'spin') tone(300, 520, .12, .12, 'sawtooth');
+  else if (kind === 'rocket') { noise(.5, 500, .5, .7); tone(160, 60, .4, .4, 'sawtooth'); }
+  else if (kind === 'thump') { tone(150, 60, .18, .6); noise(.12, 800, 1, .3); }
+  else if (kind === 'boom') { noise(1.1, 220, .35, 1.2); tone(80, 22, .9, 1); noise(.3, 1400, .6, .5); }
+  else if (kind === 'flame') noise(.22, 650, .5, .35);
+  else if (kind === 'laser') { tone(1500, 380, .12, .25, 'square'); }
+  else if (kind === 'pop') { tone(500, 200, .08, .35, 'triangle'); noise(.06, 2000, 2, .3); }
+  else if (kind === 'ice') { tone(2400, 900, .25, .2, 'triangle'); noise(.2, 5000, 3, .2); }
+  else if (kind === 'sling') { tone(700, 300, .1, .25, 'triangle'); }
+  else if (kind === 'punch') { noise(.08, 400, 1, .5); tone(120, 70, .06, .4); }
+  else if (kind === 'whoosh') noise(.25, 1200, 1.5, .4);
+  else if (kind === 'saw') { tone(90, 110, .12, .25, 'sawtooth'); noise(.1, 2500, 2, .2); }
+  else if (kind === 'heal') { tone(520, 780, .2, .3, 'triangle'); setTimeout(() => tone(780, 1040, .25, .3, 'triangle'), 120); }
+  else if (kind === 'horn') { tone(220, 230, .9, .5, 'sawtooth'); tone(330, 335, .9, .3, 'sawtooth'); }
+  else if (kind === 'power') { tone(440, 880, .15, .3, 'triangle'); setTimeout(() => tone(660, 1320, .2, .3, 'triangle'), 100); }
+  else if (kind === 'medal') { tone(880, 880, .1, .25, 'triangle'); setTimeout(() => tone(1320, 1320, .18, .25, 'triangle'), 110); }
 }

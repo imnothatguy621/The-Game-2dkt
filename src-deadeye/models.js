@@ -14,10 +14,23 @@ const GUNCFG = {
   revolver:{ m:'revolver', s:.13, grip:[-.1, -.3], fore:null, muz:1.7 },
   burstp:{ m:'burstp', s:.13, grip:[-.05, -.35], fore:null, muz:1.45 },
   karambit:{ m:'karambit', s:.2, grip:[0, 0], fore:null, muz:.9, knife:true },
+  ar:{ m:'ar', s:.19, grip:[-.25, -.3], fore:[1.8, -.1], muz:3.82 },
+  burst:{ m:'burst', s:.19, grip:[-.2, -.35], fore:[1.4, -.05], muz:3.26 },
+  shotgun:{ m:'shotgun', s:.19, grip:[-.2, -.3], fore:[1.6, -.2], muz:3.8 },
+  shorty:{ m:'shorty', s:.15, grip:[-.1, -.3], fore:[1.4, -.25], muz:3.29 },
+  uzi:{ m:'uzi', s:.15, grip:[-.1, -.4], fore:[.9, -.1], muz:2.25 },
+  handgun:{ m:'handgun', s:.13, grip:[-.05, -.35], fore:null, muz:1.51 },
+  energy:{ m:'energy', s:.2, grip:[.1, -.3], fore:[1.6, -.05], muz:2.72 },
+  epist:{ m:'epist', s:.13, grip:[-.05, -.35], fore:null, muz:1.45 },
+  paint:{ m:'paint', s:.19, grip:[-.05, -.4], fore:[1.2, -.1], muz:2.18, add:[['scope2', .8, .95]] },
+  flare:{ m:'flare', s:.13, grip:[-.05, -.35], fore:null, muz:2.11 },
+  exogun:{ m:'exogun', s:.13, grip:[-.05, -.35], fore:null, muz:1.61 },
+  permafrost:{ m:'permafrost', s:.19, grip:[-.25, -.3], fore:[1.8, -.1], muz:3.83, add:[['scope2', .8, .95]], tint:0x9fe6ff },
+  daggers:{ m:'dagger', s:.24, grip:[0, 0], fore:null, muz:.9, knife:true },
 };
 const _gunMeshProc = gunMesh;
 // two or three bold paint colours per gun, semi-gloss paint against matte gunmetal
-const PAINT = { scout:0x6f8a4e, apex:0xc79a5a, rail:0xe9edf0, viper:0x4f6a8c, phantom:0x7b5fc6, pulse:0x2a9d8f, tesla:0x3f7fe0, cannon:0xe07a2a, revolver:0x9aa3ad, burstp:0x46566a, karambit:0xd94f8a, bow:0x8a5632 };
+const PAINT = { ar:0x3f6fb6, burst:0x4ea1ff, shotgun:0xc0583a, shorty:0xd99a4e, uzi:0xe8b02e, handgun:0x9aa3ad, energy:0x18b6d6, epist:0x2fd3b0, paint:0xff5dc8, flare:0xff8a1a, exogun:0x41e6ff, permafrost:0x9fd0f0, daggers:0x7cff6b, scout:0x6f8a4e, apex:0xc79a5a, rail:0xe9edf0, viper:0x4f6a8c, phantom:0x7b5fc6, pulse:0x2a9d8f, tesla:0x3f7fe0, cannon:0xe07a2a, revolver:0x9aa3ad, burstp:0x46566a, karambit:0xd94f8a, bow:0x8a5632 };
 const GM = {};
 const gmat = (k, o) => GM[k] || (GM[k] = new (SET.q >= 1 ? THREE.MeshStandardMaterial : THREE.MeshLambertMaterial)(SET.q >= 1 ? o : { color:o.color, emissive:o.emissive || 0 }));
 function prepGunMats(root, w, camo, cfg) {
@@ -31,8 +44,9 @@ function prepGunMats(root, w, camo, cfg) {
     else if (camo === 'carbon') m = gmat('carbon' + /metal/.test(n), { map:carbonTex, color:/metal/.test(n) ? 0x9aa0a8 : 0xffffff, metalness:.3, roughness:.4 });
     else if (camo === 'neon') m = new THREE.MeshBasicMaterial({ color:/metal/.test(n) ? 0xffffff : w.acc, wireframe:true });
     else if (/lightmetal/.test(n)) m = gmat('steel', { color:0xa3abb5, metalness:.6, roughness:.3 });
+    else if (w.id === 'daggers' && /green/.test(n)) m = gmat('paint' + w.id, { color:paint, metalness:.12, roughness:.42 });
     else if (/black|darkmetal|maindark|metal/.test(n)) m = gmat('gunmetal', { color:0x2f343c, metalness:.35, roughness:.5 });
-    else if (/wood/.test(n)) m = gmat('wood' + w.id, { color:w.id === 'burstp' ? 0x2f343c : w.id === 'karambit' ? paint : 0x8a5632, metalness:0, roughness:.6 });
+    else if (/wood/.test(n)) m = gmat('wood' + w.id, { color:w.id === 'burstp' ? 0x2f343c : w.id === 'karambit' || w.id === 'permafrost' || w.id === 'ar' ? paint : 0x8a5632, metalness:0, roughness:.6 });
     else m = gmat('paint' + w.id, { color:paint, metalness:.12, roughness:.42 });
     o.material = m; o.castShadow = false;
   });

@@ -2,11 +2,12 @@
 const MODES = {
   ffa:{ n:'Free-for-All', s:'First to 25 KOs', rules:{ score:25, time:300, size:8 } },
   oitc:{ n:'One in the Chamber', s:'1 bullet, 3 lives. A KO refills your bullet', rules:{ oitc:true, lives:3, score:99, time:300, size:6 } },
-  koth:{ n:'Team Sniper · King of the Hill', s:'4v4. Hold the glowing hill', rules:{ teams:true, koth:true, score:75, time:300, size:8 } },
+  koth:{ n:'Team · King of the Hill', s:'4v4. Hold the glowing hill', rules:{ teams:true, koth:true, score:75, time:300, size:8 } },
 };
 const BASE_RULES = { teams:false, oitc:false, koth:false, gravity:1, speed:1, infinite:false, only:null, score:25, time:300, size:8, lives:0, bots:true };
 const G = { state:'menu', mode:'ffa', rules:Object.assign({}, BASE_RULES), botSkill:SET.botSkill == null ? 1 : SET.botSkill, timeLeft:300, t:0, online:false };
 const HILLS = [];   // filled by loadMap()
+const BOT_GUNS = ['scout', 'scout', 'apex', 'rail', 'viper', 'phantom', 'bow', 'tesla', 'pulse', 'cannon', 'ar', 'ar', 'burst', 'shotgun', 'shotgun', 'minigun', 'rpg', 'glauncher', 'flamer', 'energy', 'paint', 'longbow', 'permafrost'];
 
 const M = {
   ents:new Map(), sc:new Map(), ts:[0, 0], hill:null, hillI:0, hillT:0, authority:true, myStats:null, nextBot:1,
@@ -29,8 +30,8 @@ function makeEnt(id, o) {
 function removeEnt(id) { const e = M.ents.get(id); if (!e || e === ME) return; disposeOp(e.av); M.ents.delete(id); M.sc.delete(id); }
 function addBot(team) {
   const id = 'B' + (M.nextBot++);
-  const pool = G.rules.only ? [G.rules.only] : ['scout', 'scout', 'apex', 'rail', 'viper', 'phantom', 'bow', 'tesla', 'pulse', 'cannon'];
-  const w = G.rules.oitc ? 'revolver' : pool[(Math.random() * pool.length) | 0];
+  const pool = G.rules.only ? [G.rules.only] : BOT_GUNS;
+  const w = G.rules.oitc ? 'revolver' : G.rules.gungame ? GG[0] : pool[(Math.random() * pool.length) | 0];
   const e = makeEnt(id, { name:fakeName(), team:team || 0, w, col:OP_COLS[(M.nextBot + 1) % OP_COLS.length], bot:{ t:0, scan:0, cd:0, strafeT:0, strafeDir:1, target:null }, ammo:1 });
   spawnEnt(e); return e;
 }
@@ -69,7 +70,7 @@ function spawnEnt(e) {
 /* ---------- damage & KOs (the owner of the victim decides, everyone hears about the KO) ---------- */
 M.damage = function (attacker, target, dmg, info) {
   const T = M.ents.get(target); if (!T || !T.alive) return;
-  if (attacker === 'me') HUD.hit(info.head, dmg >= T.hp);
+  if (attacker === 'me' && dmg > 0) HUD.hit(info.head, dmg >= T.hp);
   if (M.owns(target)) applyDamage(T, attacker, dmg, info);
   else NET.send({ t:'dmg', to:M.gid(target), from:M.gid(attacker), dmg, i:info });
 };
@@ -154,7 +155,7 @@ function startMatch(mode, rules, online) {
 function endMatch(win) {
   if (G.state === 'over') return;
   if (M.authority) NET.send({ t:'end', win:typeof win === 'number' ? win : M.gid(win) });
-  G.state = 'over'; IN.fire = false; WEAP.holding = false; WEAP.scope = 0; HUD.scope(0, WEAP.cur());
+  G.state = 'over'; IN.fire = false; WEAP.holding = false; WEAP.scope = 0; HUD.scope(0, WEAP.cur()); VM.visible = false;
   if (document.pointerLockElement) document.exitPointerLock();
   const winId = typeof win === 'number' ? null : M.lid(win);
   const iWon = G.rules.teams ? win === ME.team : winId === 'me';
@@ -209,8 +210,8 @@ function hillMesh() {
 /* ---------- HUD ---------- */
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 const HUD = {
-  weapon() { const w = WEAP.cur(); $('wname').textContent = w.n; $('wslots').innerHTML = WEAP.slots.map((id, i) => `<i class="${i === WEAP.slot ? 'on' : ''}">${i + 1}·${esc(WBY[id].n)}</i>`).join(''); this.ammo(); this.reticle(); },
-  ammo() { const w = WEAP.cur(); $('ammo').innerHTML = w.melee ? '∞' : WEAP.reloadT > 0 ? '<small>RELOADING</small>' : `${WEAP.ammo[w.id] ?? 0}<small>/${G.rules.infinite && !G.rules.oitc ? '∞' : w.mag}</small>`; },
+  weapon() { const w = WEAP.cur(); $('wname').textContent = w.n; $('wslots').innerHTML = WEAP.slots.length > 4 ? `<i class="on">${WEAP.slot + 1}/${WEAP.slots.length}</i><i>Q / ⇄ next</i>` : WEAP.slots.map((id, i) => `<i class="${i === WEAP.slot ? 'on' : ''}">${i + 1}·${esc(WBY[id].n)}</i>`).join(''); this.ammo(); this.reticle(); if (this.util) this.util(); },
+  ammo() { const w = WEAP.cur(); $('ammo').innerHTML = w.fire === 'melee' ? '∞' : w.energy && WEAP.reloadT > 0 ? '<small>OVERHEATED</small>' : w.energy ? `${Math.floor(WEAP.ammo[w.id] || 0)}<small>/${w.mag} ⚡</small>` : WEAP.reloadT > 0 ? '<small>RELOADING</small>' : `${WEAP.ammo[w.id] ?? 0}<small>/${G.rules.infinite && !G.rules.oitc ? '∞' : w.mag}</small>`; },
   hp() { const v = Math.max(0, ME.hp); $('hpBar').style.width = v + '%'; $('hpBar').className = v < 35 ? 'low' : ''; $('hpN').textContent = Math.ceil(v); },
   hurtK:0,
   hurt(dmg, from) { this.hurtK = Math.min(1, this.hurtK + dmg / 80); CAMK.kick -= .02; const A = M.ents.get(from); if (A) { const a = Math.atan2(A.pos.x - ME.pos.x, A.pos.z - ME.pos.z) - ME.yaw + Math.PI; const d = $('dmgDir'); d.style.transform = `translate(-50%,-50%) rotate(${-a}rad)`; d.classList.remove('on'); void d.offsetWidth; d.classList.add('on'); } },
@@ -226,7 +227,7 @@ const HUD = {
   big(t, s) { const b = $('big'); b.innerHTML = esc(t) + (s ? `<small>${esc(s)}</small>` : ''); b.classList.remove('on'); void b.offsetWidth; b.classList.add('on'); },
   mode() { $('modeN').textContent = MODES[G.mode].n; },
   reticle() { const r = PROG.reticle(); $('xh').innerHTML = PROG.reticleSVG(r.shape, r.color, false); $('ret').innerHTML = PROG.reticleSVG(r.shape, r.color, true); },
-  scope(k, w) { const s = $('scope'); const on = k > .55 && !w.pistol && !w.melee; s.style.opacity = on ? Math.min(1, (k - .55) / .3) : 0; s.classList.toggle('on', on); $('xh').style.opacity = on ? 0 : 1 - k * .7; $('zoomN').textContent = w.zoom.length > 1 ? `${(SET.fov / w.zoom[WEAP.zoomLvl % w.zoom.length]).toFixed(1)}×` : ''; },
+  scope(k, w) { const s = $('scope'); const on = k > .55 && w.fire === 'scope'; s.style.opacity = on ? Math.min(1, (k - .55) / .3) : 0; s.classList.toggle('on', on); $('xh').style.opacity = on ? 0 : 1 - k * .7; $('zoomN').textContent = w.zoom.length > 1 ? `${(SET.fov / w.zoom[WEAP.zoomLvl % w.zoom.length]).toFixed(1)}×` : ''; },
   tick(dt) {
     const tl = Math.ceil(G.timeLeft); $('timer').textContent = `${(tl / 60) | 0}:${String(tl % 60).padStart(2, '0')}`;
     this.hurtK = Math.max(0, this.hurtK - dt * .8); const hk = Math.max(this.hurtK, ME.alive && ME.hp < 35 ? .35 : 0); if (Math.abs(hk - (this._hk || 0)) > .02) { this._hk = hk; $('hurt').style.opacity = hk.toFixed(2); }
@@ -296,7 +297,7 @@ function simStep(dt, now) {
       setOpGun(e.av, e.w, e.camo); animOp(e, dt);
       if (e.av && e.prot > 0) e.av.root.visible = e.alive && (G.t * 10 | 0) % 2 === 0;
     }
-    projTick(dt);
+    projTick(dt); fxTick(dt);
     if (G.state !== 'over') matchTick(dt);
     }
     NET.tick(dt);
@@ -309,7 +310,7 @@ function simStep(dt, now) {
     if (camera.fov !== 70) { camera.fov = 70; camera.updateProjectionMatrix(); }
     VM.visible = false;
   }
-  if (G.state !== 'menu') VM.visible = ME.alive;
+  if (G.state !== 'menu') VM.visible = ME.alive && G.state !== 'over';
   for (const p of PADS) if (p.arrow) { p.arrow.position.y = p.y + .9 + Math.sin(now / 300) * .15; p.arrow.rotation.y += dt * 2; }
   tilesTick(dt); for (const f of MAPFX) f(now / 1000);
   partTick(dt); tracerTick(dt);

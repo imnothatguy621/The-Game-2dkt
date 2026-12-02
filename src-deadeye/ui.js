@@ -18,21 +18,21 @@ const UI = {
   s_menu() {
     const room = new URLSearchParams(location.search).get('room');
     return `<div class="home">
-      <div class="logo"><small>ONE-TAP SNIPER ARENA</small><h1>DEADEYE<em>PROTOCOL</em></h1></div>
+      <div class="logo"><small>ARENA SHOOTER · 40+ WEAPONS</small><h1>DEADEYE<em>PROTOCOL</em></h1></div>
       <div class="who">Playing as <b>${esc(PROG.name())}</b> · <span class="cr">◆ ${PROG.credits().toLocaleString()} credits</span></div>
       ${room ? `<button class="big pink" data-a="join" data-v="${esc(room.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8))}">Join your friend's lobby ${esc(room.toUpperCase())}</button>` : ''}
       <button class="big pri" data-a="quick" data-v="ffa">▶ QUICK PLAY<small>Free-for-All online · bots fill empty spots</small></button>
       <div class="grid2">
-        <button class="card" data-a="go" data-v="modes"><b>Game modes</b><small>FFA · One in the Chamber · King of the Hill</small></button>
+        <button class="card" data-a="go" data-v="modes"><b>Game modes</b><small>FFA · Gun Game · One in the Chamber · King of the Hill</small></button>
         <button class="card" data-a="go" data-v="custom"><b>Custom lobby</b><small>Your rules, share a link with friends</small></button>
-        <button class="card" data-a="go" data-v="armory"><b>Armory</b><small>Rifles, camos and reticles</small></button>
+        <button class="card" data-a="go" data-v="armory"><b>Armory</b><small>Snipers, rifles, rockets, melee, gadgets</small></button>
         <button class="card" data-a="go" data-v="lb"><b>Leaderboards</b><small>Global and friends</small></button>
       </div>
       <div class="row"><button data-a="go" data-v="maps">🗺 Map: <b>${SET.map === 'random' || !MAPS[SET.map] ? 'Random' : esc(MAPS[SET.map].n)}</b></button><button data-a="botcycle">🤖 Bots: <b>${BOT_SKILL[G.botSkill].n}</b></button><button data-a="go" data-v="settings">⚙ Settings</button><button data-a="go" data-v="help">? How to play</button><button data-a="go" data-v="credits">★ Credits</button><a class="btn" href="/">⚽ Kickoff Rivals</a><a class="btn" href="/skywarden">✈ Skywarden</a></div>
     </div>`;
   },
   s_modes() {
-    return this.top('Game modes') + `<div class="modes">${Object.entries(MODES).map(([k, m]) => `<div class="mode m-${k}"><h3>${m.n}</h3><p>${m.s}.</p><p class="d">${k === 'ffa' ? '8 to 12 players. Instant respawns. First to 25 KOs or most KOs when time runs out.' : k === 'oitc' ? 'Everyone gets a revolver with 1 bullet and a knife. Any hit is a KO. Last one standing wins.' : 'Two teams of 4. Stand on the glowing hill to score. The hill moves every minute.'}</p>
+    return this.top('Game modes') + `<div class="modes">${Object.entries(MODES).map(([k, m]) => `<div class="mode m-${k}"><h3>${m.n}</h3><p>${m.s}.</p><p class="d">${k === 'ffa' ? '8 to 12 players. Instant respawns. First to 25 KOs or most KOs when time runs out.' : k === 'gg' ? 'Everyone starts with an assault rifle. Each KO swaps you to the next weapon: rockets, minigun, flamethrower, snipers, bows… and finally the katana.' : k === 'oitc' ? 'Everyone gets a revolver with 1 bullet and a knife. Any hit is a KO. Last one standing wins.' : 'Two teams of 4. Stand on the glowing hill to score. The hill moves every minute.'}</p>
       <div class="row"><button class="pri" data-a="quick" data-v="${k}">Play online</button><button data-a="bots" data-v="${k}">Practice vs bots</button></div></div>`).join('')}</div>
       <div class="row center"><label>Bot skill <select data-k="skill">${BOT_SKILL.map((b, i) => `<option value="${i}" ${G.botSkill === i ? 'selected' : ''}>${b.n}</option>`).join('')}</select></label></div>`;
   },
@@ -44,7 +44,7 @@ const UI = {
       <label>Map <select data-c="map">${opt('random', 'Random', C.map)}${MAP_ORDER.map(k => opt(k, MAPS[k].n, C.map)).join('')}</select></label>
       <label>Mode <select data-c="mode">${Object.entries(MODES).map(([k, m]) => opt(k, m.n, C.mode)).join('')}</select></label>
       <label>Gravity <b>${Math.round(C.gravity * 100)}%</b><input type="range" min="0.3" max="1.6" step="0.1" value="${C.gravity}" data-c="gravity"></label>
-      <label>Weapons <select data-c="only">${opt('', 'Any (your loadout)', C.only)}${WDEF.filter(w => w.cat !== 'side').map(w => opt(w.id, w.n + ' only', C.only)).join('')}</select></label>
+      <label>Weapons <select data-c="only">${opt('', 'Any (your loadout)', C.only)}${WDEF.filter(w => w.slot === 'pri' || w.slot === 'sec').map(w => opt(w.id, w.n + ' only', C.only)).join('')}</select></label>
       <label class="tog"><input type="checkbox" data-c="infinite" ${C.infinite ? 'checked' : ''}> Infinite ammo</label>
       <label class="tog"><input type="checkbox" data-c="bots" ${C.bots ? 'checked' : ''}> Fill empty spots with bots</label>
       <label>Score to win <select data-c="score">${[10, 15, 25, 40, 60].map(v => opt(v, v + (C.mode === 'koth' ? ' × 4 hill seconds' : ' KOs'), C.score)).join('')}</select></label>
@@ -64,17 +64,17 @@ const UI = {
     const A = this.arm, T = (k, n) => `<button class="${A.tab === k ? 'on' : ''}" data-a="armTab" data-v="${k}">${n}</button>`;
     let body = '';
     if (A.tab === 'weapons') {
-      const cats = [['bolt', 'Bolt-action'], ['semi', 'Semi-auto marksman'], ['exotic', 'Exotic'], ['side', 'Sidearms & melee']];
+      const cats = [['auto', 'Rifles', 'Primary'], ['close', 'Close range', 'Primary'], ['heavy', 'Heavy & explosive', 'Primary'], ['sniper', 'Snipers', 'Primary'], ['side', 'Secondaries', 'Secondary'], ['melee', 'Melee', 'Melee · F'], ['util', 'Gadgets', 'Gadget · G']];
       const L = PROG.loadout();
-      body = cats.map(([c, n]) => `<h3>${n}</h3><div class="wgrid">${WDEF.filter(w => w.cat === c).map(w => {
-        const own = PROG.owns(w.id), eq = L.primary === w.id || L.secondary === w.id;
+      body = `<p class="d">Your loadout: <b>${esc(WBY[L.primary].n)}</b> · <b>${esc(WBY[L.secondary].n)}</b> · <b>${esc(WBY[L.melee].n)}</b> · <b>${esc(WBY[L.util].n)}</b>. Keys 1 2 3 switch, Q swaps, F melee, G gadget.</p>` + cats.map(([c, n, sl]) => `<h3>${n} <span class="slotlbl">${sl}</span></h3><div class="wgrid">${WDEF.filter(w => w.cat === c).map(w => {
+        const own = PROG.owns(w.id), eq = L.primary === w.id || L.secondary === w.id || L.melee === w.id || L.util === w.id;
         const bar = (v, m) => `<i style="width:${Math.round(clamp(v / m, 0, 1) * 100)}%"></i>`;
         return `<div class="wc ${eq ? 'eq' : ''}" style="--a:#${new THREE.Color(w.acc).getHexString()}"><b>${w.n}</b><p>${w.desc}</p>
-          <div class="stat">Damage<span>${bar(w.body, 130)}</span></div><div class="stat">Fire rate<span>${bar(1 / w.cycle, 4.2)}</span></div><div class="stat">Mobility<span>${bar(w.move - .7, .5)}</span></div>
+          ${w.slot === 'util' ? `<div class="stat">Charges<span>${bar(w.util.n, 2)}</span></div><div class="stat">Recharge<span>${bar(30 - w.util.rech, 24)}</span></div>` : `<div class="stat">Damage<span>${bar(w.proj && w.proj.splash ? w.proj.splash.dmg : w.body * (w.pellets || 1) * (w.burst || 1), 130)}</span></div><div class="stat">Fire rate<span>${bar(1 / w.cycle, w.fire === 'melee' ? 4 : 11)}</span></div><div class="stat">Mobility<span>${bar(w.move - .7, .5)}</span></div>`}
           ${eq ? '<button disabled>Equipped</button>' : own ? `<button class="pri" data-a="equip" data-v="${w.id}">Equip</button>` : `<button class="buy" data-a="buy" data-v="${w.id}" ${PROG.credits() < w.cost ? 'disabled' : ''}>◆ ${w.cost.toLocaleString()}</button>`}</div>`; }).join('')}</div>`).join('');
     } else if (A.tab === 'camos') {
       const w = WBY[A.sel] || WBY.scout, s = PROG.ws(w.id);
-      body = `<label>Weapon <select data-k="armSel">${WDEF.filter(x => !x.melee).map(x => `<option value="${x.id}" ${x.id === w.id ? 'selected' : ''}>${x.n}${PROG.owns(x.id) ? '' : ' (locked)'}</option>`).join('')}</select></label>
+      body = `<label>Weapon <select data-k="armSel">${WDEF.filter(x => x.slot === 'pri' || x.slot === 'sec').map(x => `<option value="${x.id}" ${x.id === w.id ? 'selected' : ''}>${x.n}${PROG.owns(x.id) ? '' : ' (locked)'}</option>`).join('')}</select></label>
         <p class="d">Mastery camos are earned by playing, never bought. ${w.n}: ${s.k} KOs · ${s.hs} headshots · ${s.air} mid-air KOs.</p>
         <div class="camos">${CAMOS.map(c => { const ok = PROG.camoOk(w.id, c.id), on = PROG.camoFor(w.id) === c.id; const need = c.need ? (c.need.kills ? [s.k, c.need.kills] : c.need.hs ? [s.hs, c.need.hs] : [s.air, c.need.air]) : null;
           return `<button class="camo c-${c.id} ${on ? 'on' : ''}" ${ok ? `data-a="camo" data-v="${c.id}"` : 'disabled'}><i></i><b>${c.n}</b><small>${ok ? (on ? 'Equipped' : 'Tap to equip') : c.hint + ' · ' + Math.min(need[0], need[1]) + '/' + need[1]}</small>${need && !ok ? `<span class="pg"><i style="width:${need[0] / need[1] * 100}%"></i></span>` : ''}</button>`; }).join('')}</div>`;
@@ -122,9 +122,11 @@ const UI = {
     return this.top('How to play') + `<div class="panel help">
       <h3>The one-tap quick-scope</h3><p><b>Hold</b> fire to scope in (slower aim for precision). <b>Let go</b> to shoot. A quick <b>tap</b> without holding fires from the hip, which is much less accurate. Bolt-action rifles pop out of the scope after every shot.</p>
       <h3>Move fast</h3><p><b>Slide</b> while running (great down ramps). <b>Bunny-hop</b> by jumping again the moment you land. Step on the green <b>jump pads</b> to fly up to the towers. You can steer in the air.</p>
-      <h3>Controls</h3><div class="keys"><div><b>Keyboard + mouse</b><br>WASD move · Mouse aim · Hold left click scope, release fire · Right click scope · Space jump · Shift/C slide · Q swap · R reload · F knife · Wheel/Z zoom · Tab scores · Esc pause</div>
-      <div><b>Tablet</b><br>Left thumb: move stick (anywhere on the left). Right thumb: drag to look. Hold <b>FIRE</b> to scope (drag it to fine-aim) and let go to shoot. ◎ scopes without firing. Also: jump, slide, swap, reload, knife, zoom.</div>
-      <div><b>Controller</b><br>Left stick move · Right stick aim · Hold RT scope, release fire · LT scope · A jump · B slide · Y swap · X reload · RB knife</div></div>
+      <h3>Weapons</h3><p>Snipers: <b>hold</b> fire to scope, <b>let go</b> to shoot. Every other gun fires when you press (automatics keep firing while held) and <b>right click aims down the sights</b>. The minigun spins up first; the bow fires harder the longer you draw. Melee weapons have a right-click ability (block, dash, spin, build a wall). Your gadget (grenade, jump pad, medkit, grappler…) is on <b>G</b> and recharges by itself.</p>
+      <h3>Power-ups</h3><p>Glowing crystals on the map's best spots: ⚔ damage boost, ✚ health, ⛨ overshield, ➤ speed. A 5 KO streak calls in a UAV that shows enemies through walls.</p>
+      <h3>Controls</h3><div class="keys"><div><b>Keyboard + mouse</b><br>WASD move · Mouse aim · Left click fire · Right click scope / aim / ability · Space jump · Shift/C slide · 1 2 3 weapons · Q swap · G gadget · R reload · F melee · Wheel/Z zoom · Tab scores · Esc pause</div>
+      <div><b>Tablet</b><br>Left thumb: move stick (anywhere on the left). Right thumb: drag to look. Hold <b>FIRE</b> to scope (drag it to fine-aim) and let go to shoot. ◎ scopes without firing. Also: jump, slide, ⇄ switch weapon, reload, 🗡 melee, 💣 gadget, zoom.</div>
+      <div><b>Controller</b><br>Left stick move · Right stick aim · RT fire · LT scope/aim · A jump · B slide · Y switch · X reload · RB melee · LB gadget</div></div>
       <h3>Credits</h3><p>Earn credits for KOs, headshots, long shots, mid-air KOs, wall-bangs and winning. Spend them in the Armory. Camos come from mastery only.</p>
     </div>`;
   },
@@ -152,8 +154,9 @@ const UI = {
       ${G.rules.koth ? `<p class="d">Blue ${Math.floor(M.ts[0])} · Red ${Math.floor(M.ts[1])}</p>` : ''}
       <div class="stats"><div><b>${S.kills}</b>KOs</div><div><b>${S.deaths}</b>Outs</div><div><b>${S.hs}</b>Headshots</div><div><b>${Math.round(S.longest)}m</b>Longest headshot</div><div><b>${S.best}</b>Best streak</div></div>
       <div class="earn">◆ +${S.credits.toLocaleString()} credits</div>
+      <div id="vote" class="vote"></div>
       <table class="lbt">${rows.slice(0, 8).map(([e, s], i) => `<tr class="${e === ME ? 'me' : ''}"><td>${i + 1}</td><td>${esc(e.name)}</td><td>${s.k} KOs</td><td>${G.rules.koth ? Math.floor(s.s) + 's on hill' : s.hs + ' HS'}</td></tr>`).join('')}</table>
-      <div class="row center"><button class="pri big" data-a="again">Play again</button><button data-a="toMenu">Main menu</button></div></div>`;
+      <div class="row center">${G.online ? '' : '<button data-a="voteNow">Start now</button>'}<button data-a="toMenu">Main menu</button></div></div>`;
   },
   results(win, winId, iWon) { $('hud').hidden = true; this.show('results', { win, winId, iWon }); sfx(iWon ? 'ko' : 'click', .8); },
   input(i) {
@@ -194,7 +197,9 @@ const UI = {
     else if (a === 'leave') { if (G.online) leaveMatch(); else { G.state = 'over'; leaveMatch(); } }
     else if (a === 'copy') { const link = location.origin + '/deadeye?room=' + NET.code; (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(() => this.toast('Invite link copied!'), () => this.toast(link)); }
     else if (a === 'again') { const m = G.mode, r = G.rules, on = G.online, pub = NET.pub; leaveMatch(); if (on && pub) this.act('quick', m); else if (on) this.show('custom'); else startMatch(m, Object.assign({}, r, { map:SET.map === 'random' && !r.custom ? null : r.map }), false); }
-    else if (a === 'toMenu') leaveMatch();
+    else if (a === 'toMenu') { VOTE.on = false; VOTE.opts = []; leaveMatch(); }
+    else if (a === 'vote') voteCast(v);
+    else if (a === 'voteNow') { if (VOTE.my == null && VOTE.opts.length) voteCast(VOTE.opts[0]); VOTE.endT = 0; }
     else if (a === 'reload') location.reload();
     else if (a === 'pickMap') { SET.map = v; saveSet(); if (G.state === 'menu' && v !== 'random') loadMap(v); this.show('menu'); }
     else if (a === 'botcycle') { G.botSkill = SET.botSkill = (G.botSkill + 1) % BOT_SKILL.length; saveSet(); this.show(this.cur); }

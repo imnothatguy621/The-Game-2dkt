@@ -170,7 +170,8 @@ const BOT_SKILL = [
 const BOT_STYLES = ['sniper', 'roamer', 'rusher'];
 function botInit(e) {
   const B = e.bot;
-  Object.assign(B, { style:pick(BOT_STYLES), state:'roam', t:0, scan:Math.random() * .3, cd:0, strafeT:0, strafeDir:1, target:null, vy:0, vp:0, wish:new V3(), lookYaw:e.yaw, glanceT:0,
+  const ww = WBY[e.w] || WBY.scout;
+  Object.assign(B, { style:ww.cat === 'sniper' ? pick(BOT_STYLES) : ww.pellets || ww.fire === 'flame' || ww.fire === 'melee' ? 'rusher' : pick(['roamer', 'rusher']), state:'roam', t:0, scan:Math.random() * .3, cd:0, strafeT:0, strafeDir:1, target:null, vy:0, vp:0, wish:new V3(), lookYaw:e.yaw, glanceT:0,
     holdT:0, hopN:0, slideT:0, crouchT:0, lastSeen:null, react:0, aimJit:rnd(.7, 1.3), noise:Math.random() * 100 });
 }
 const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -222,9 +223,11 @@ function botThink(e, dt) {
   let wish = new V3(), speedK = 1;
   e.crouch = B.crouchT > 0; e.slide = B.slideT > 0;
   if (T) {
-    const eye = e.pos.clone().setY(e.pos.y + e.eyeH), aimP = T.pos.clone().setY(T.pos.y + (B.aimHead ? T.eyeH : 1.05));
-    aimP.addScaledVector(T.vel, (w.proj ? eye.distanceTo(aimP) / w.proj.speed : 0) + .06);
-    if (w.proj) aimP.y += .5 * 9.8 * (eye.distanceTo(aimP) / w.proj.speed) ** 2;
+    const eye = e.pos.clone().setY(e.pos.y + e.eyeH), P_ = w.proj, splash = P_ && P_.splash;
+    const aimP = T.pos.clone().setY(T.pos.y + (splash ? .3 : B.aimHead && !w.pellets ? T.eyeH : 1.05));
+    const tof = P_ ? eye.distanceTo(aimP) / P_.speed : 0;
+    aimP.addScaledVector(T.vel, tof + .06);
+    if (P_ && P_.grav) aimP.y += .5 * P_.grav * tof * tof;
     // a small wandering error that shrinks while the bot settles its aim
     B.noise += dt; const wob = (B.scopeT > .15 ? .35 : 1) * S.err * 1.4;
     const d = aimP.clone().sub(eye), dist = d.length();
@@ -232,32 +235,59 @@ function botThink(e, dt) {
     B.react -= dt;
     botAim(e, yaw, pitch, dt, B.react > 0 ? S.aim * .45 : S.aim);
     const off = Math.abs(wrapA(yaw - e.yaw)) + Math.abs(pitch - e.pitch);
-    const meleeMode = w.melee || (G.rules.oitc && e.ammo <= 0);
+    const meleeMode = w.fire === 'melee' || (G.rules.oitc && e.ammo <= 0);
     const flat = new V3(d.x, 0, d.z).normalize(), side = new V3(-flat.z, 0, flat.x);
+    const frozen = e.frozeT > 0;
+    // gadgets: a grenade now and then, a medkit when hurt
+    B.utilT = (B.utilT == null ? rnd(4, 12) : B.utilT) - dt;
+    if (!frozen && !G.rules.oitc && !G.rules.gungame && B.utilT <= 0 && dist > 8 && dist < 26 && B.react <= 0) { B.utilT = rnd(12, 24) * (S.rest + .7); botThrow(e, T); }
+    B.medT = (B.medT || 0) - dt; if (e.hp < 40 && B.medT <= 0 && !G.rules.oitc) { B.medT = 28; e.healT = 1; }
     if (meleeMode) {
       wish.copy(flat); if (B.strafeT <= 0) { B.strafeT = rnd(.3, .7); B.strafeDir = -B.strafeDir; } wish.addScaledVector(side, B.strafeDir * .35);
       if (e.onGround && botSafe(e) && dist > 6 && Math.random() < dt * 1.2) e.vel.y = MOVE.jump;
-      if (dist < 2.3 && B.cd <= 0) { B.cd = .55; M.damage(e.id, T.id, 100, { head:false, dist, w:'karambit', melee:true }); M.netFx({ k:'shot', w:'karambit', o:[e.pos.x, e.pos.y + 1, e.pos.z], by:e.id }); }
-    } else if (e.hp < 45 && B.style !== 'rusher' && dist < 40) {
+      const ab = w.melee && w.melee.ability;
+      if (ab === 'dash' && dist > 5 && dist < 14 && (B.abT || 0) <= 0 && Math.random() < dt * 2) { B.abT = 3; e.vel.copy(d.clone().normalize().multiplyScalar(18)); e.vel.y = Math.max(e.vel.y, 3); e.onGround = false; }
+      B.abT = (B.abT || 0) - dt;
+      const reach = w.melee ? w.melee.range : 2.3;
+      if (dist < reach && B.cd <= 0 && !frozen) {
+        B.cd = w.fire === 'melee' ? w.cycle + rnd(0, .15) : .55;
+        const dmg = w.fire === 'melee' ? w.body : 100, kb = w.melee && w.melee.kb ? flat.clone().multiplyScalar(w.melee.kb).setY(w.melee.kb * .6) : null;
+        M.damage(e.id, T.id, Math.round(dmg * dmgBoost(e.id)), { head:false, dist, w:w.fire === 'melee' ? w.id : 'karambit', melee:true, fx:kb ? { kb:[r2(kb.x), r2(kb.y), r2(kb.z)] } : undefined });
+        sfxAt(w.snd || 'knife', e.pos, .7);
+        M.netFx({ k:'shot', w:w.fire === 'melee' ? w.id : 'karambit', o:[e.pos.x, e.pos.y + 1, e.pos.z], by:e.id });
+      }
+    } else if (e.hp < 45 && B.style !== 'rusher' && dist < 40 && w.cat === 'sniper') {
       // hurt: back away sideways toward cover and crouch
       wish.copy(flat).multiplyScalar(-.8).addScaledVector(side, B.strafeDir * .6);
       if (B.strafeT <= 0) { B.strafeT = rnd(.4, .9); B.strafeDir = -B.strafeDir; }
     } else {
       // keep a comfortable range for the weapon, strafe ADAD while not scoped
-      const want = w.pistol ? 12 : w.cat === 'semi' ? 22 : B.style === 'rusher' ? 18 : 32;
-      if (dist > want + 10) wish.addScaledVector(flat, .8); else if (dist < want - 10) wish.addScaledVector(flat, -.6);
+      const want = w.fire === 'flame' ? 5 : w.pellets ? 6 : splash ? 15 : w.pistol ? 12 : w.fire === 'auto' || w.fire === 'spin' ? 16 : w.cat !== 'sniper' ? 18 : w.burst ? 22 : B.style === 'rusher' ? 18 : 32;
+      if (dist > want + (w.cat === 'sniper' ? 10 : 4)) wish.addScaledVector(flat, .8); else if (dist < want - (w.cat === 'sniper' ? 10 : 3)) wish.addScaledVector(flat, -.6);
       if (B.strafeT <= 0) { B.strafeT = rnd(.22, .8); B.strafeDir = Math.random() < .7 ? -B.strafeDir : B.strafeDir; if (e.onGround && botSafe(e) && Math.random() < .07) e.vel.y = MOVE.jump * .95; }
-      const scoping = B.react <= 0 && B.cd <= 0 && !w.pistol;
-      if (!scoping) wish.addScaledVector(side, B.strafeDir * .85);
+      const scopeGun = w.fire === 'scope' || w.fire === 'charge';
+      const scoping = scopeGun && B.react <= 0 && B.cd <= 0;
+      if (!scoping) wish.addScaledVector(side, B.strafeDir * (w.fire === 'spin' ? .4 : .85));
       else { speedK = .25; if (B.style === 'sniper' && Math.random() < dt * .8) B.crouchT = rnd(.6, 1.4); }
-      if (B.react <= 0 && B.cd <= 0 && off < (w.pistol ? .12 : .06) + S.err) {
-        B.scopeT += dt; e.scoped = !w.pistol;
-        if (B.scopeT > (w.pistol ? rnd(.08, .2) : rnd(S.scope[0], S.scope[1]))) {
-          B.scopeT = 0; e.scoped = false; B.cd = w.cycle + rnd(.08, .35) + S.rest * rnd(.5, 1.5);
-          botShoot(e, w, aimP, S);
-          B.strafeT = 0;                                       // reposition right after the shot
+      if (w.fire === 'spin') B.spin = clamp((B.spin || 0) + dt / w.spinT, 0, 1);
+      const inRange = w.fire === 'flame' ? dist < w.flame.range : true;
+      if (!frozen && inRange && B.react <= 0 && B.cd <= 0 && off < (scopeGun ? .06 : .14) + S.err && (w.fire !== 'spin' || B.spin >= 1)) {
+        if (scopeGun) {
+          B.scopeT += dt; e.scoped = w.fire === 'scope';
+          if (B.scopeT > rnd(S.scope[0], S.scope[1])) {
+            B.scopeT = 0; e.scoped = false; B.cd = w.cycle + rnd(.08, .35) + S.rest * rnd(.5, 1.5);
+            botShoot(e, w, aimP, S); botAmmo(e, w);
+            B.strafeT = 0;                                       // reposition right after the shot
+          }
+        } else if (w.fire === 'flame') { B.cd = w.cycle; flameCone(e.id, w, eye, d.clone().normalize()); B.fnet = (B.fnet || 0) - w.cycle; if (B.fnet <= 0) { B.fnet = .12; M.netFx({ k:'flame', o:[r2(eye.x), r2(eye.y - .2), r2(eye.z)], d:[r2(d.x / dist), r2(d.y / dist), r2(d.z / dist)], by:e.id }); } if (Math.random() < .3) sfxAt('flame', e.pos, .35); botAmmo(e, w); }
+        else {
+          const auto = w.fire === 'auto' || w.fire === 'spin';
+          B.cd = w.cycle + (auto ? (Math.random() < .08 ? rnd(.2, .5) * (S.rest + .5) : 0) : rnd(.06, .3) + S.rest * rnd(.2, .6) + (w.burst ? w.burst * (w.gap || .06) : 0));
+          if (w.burst) { B.burstQ = w.burst; B.burstT = 0; } else botShoot(e, w, aimP, S);
+          botAmmo(e, w);
         }
-      } else if (B.react <= 0 && w.pistol) B.scopeT = 0;
+      } else if (B.react <= 0 && !scopeGun) B.scopeT = 0;
+      if (B.burstQ > 0) { B.burstT -= dt; if (B.burstT <= 0) { B.burstQ--; B.burstT = w.gap || .06; botShoot(e, w, aimP, S); } }
     }
   } else {
     e.scoped = false;
@@ -300,23 +330,34 @@ function botShoot(e, w, aimP, S) {
   if (G.rules.oitc) { if (e.ammo <= 0) return; e.ammo--; }
   const eye = e.pos.clone().setY(e.pos.y + e.eyeH), dir = aimP.clone().sub(eye).normalize();
   const T = e.bot.target, moving = T ? Math.min(1, Math.hypot(T.vel.x, T.vel.z) / 8) : 0;
-  const err = S.err * (1 + moving * .8) * (e.onGround ? 1 : 1.6);
-  dir.x += rnd(-err, err); dir.y += rnd(-err, err) * .7; dir.z += rnd(-err, err); dir.normalize();
+  const auto = w.fire === 'auto' || w.fire === 'spin';
+  const err = S.err * (1 + moving * .8) * (e.onGround ? 1 : 1.6) * (auto ? 1.3 : 1) + (auto ? w.hip * .25 : 0);
+  if (!w.pellets) { dir.x += rnd(-err, err); dir.y += rnd(-err, err) * .7; dir.z += rnd(-err, err); dir.normalize(); }
   sfxAt(w.snd, e.pos, w.silent ? .25 : .9);
-  if (w.proj) { PROJ.push({ pos:eye.clone().addScaledVector(dir, .6), vel:dir.clone().multiplyScalar(w.proj.speed), w, owner:e.id, t:0, mesh:boltMesh() }); M.netFx({ k:'shot', w:w.id, o:[eye.x, eye.y, eye.z], d:[dir.x, dir.y, dir.z], by:e.id }); return; }
-  const h = hitscan(eye, dir, 300, e.id, w.pen || 0);
   const mz = eye.clone().add(new V3(.2, -.25, 0).applyAxisAngle(new V3(0, 1, 0), e.yaw)).addScaledVector(dir, .7);
-  tracer(mz, h.point, w.rail ? 0x7cf7ff : 0xfff2a8, .18);
-  M.netFx({ k:'tr', w:w.id, a:[mz.x, mz.y, mz.z], b:[h.point.x, h.point.y, h.point.z], by:e.id });
-  if (h.ent) { let dmg = h.head ? w.head : w.body; if (h.walls) dmg *= Math.pow(.72, h.walls); M.damage(e.id, h.ent.id, Math.round(dmg), { head:h.head, dist:h.d, w:w.id, air:!e.onGround }); burst(h.point, h.head ? 0xffd23f : 0x00e5ff, 6, 4, .3); if (w.chain) chainLightning(h.ent, w, e.id); }
-  else burst(h.point, 0xfff2a8, 4, 3, .25, .6);
+  if (!w.proj) M.netFx({ k:'shot', w:w.id, o:[r2(mz.x), r2(mz.y), r2(mz.z)], by:e.id });
+  fireShot(e.id, w, eye, dir, mz, w.pellets ? w.hip * .8 : err, w.fire === 'charge' ? 1 : undefined);
+}
+// bots reload when their magazine runs dry
+function botAmmo(e, w) { const B = e.bot; if (!w.mag || G.rules.infinite) return; B.mag = (B.mag == null || B.magW !== w.id ? w.mag : B.mag) - 1; B.magW = w.id; if (B.mag <= 0) { B.mag = w.mag; B.cd += w.energy ? w.reload : w.reload; } }
+// lob a grenade (or molotov) at the target
+function botThrow(e, T) {
+  const g = Math.random() < .3 ? WBY.molotov : WBY.frag, v = g.proj.speed, G_ = g.proj.grav * (G.rules.gravity || 1);
+  const eye = e.pos.clone().setY(e.pos.y + e.eyeH), tgt = T.pos.clone().addScaledVector(T.vel, .6);
+  const dx = Math.hypot(tgt.x - eye.x, tgt.z - eye.z), dy = tgt.y - eye.y;
+  const disc = v ** 4 - G_ * (G_ * dx * dx + 2 * dy * v * v); if (disc < 0) return;
+  const ang = Math.atan((v * v - Math.sqrt(disc)) / (G_ * dx)), hd = new V3(tgt.x - eye.x, 0, tgt.z - eye.z).normalize();
+  const dir = hd.multiplyScalar(Math.cos(ang)).setY(Math.sin(ang));
+  if (rayWorld(eye, dir, 3)) return;
+  spawnProj(e.id, g, eye.clone().addScaledVector(dir, .5), dir.clone().multiplyScalar(v));
+  M.netFx({ k:'shot', w:g.id, o:[eye.x, eye.y, eye.z], d:[dir.x, dir.y, dir.z], by:e.id }); sfxAt('whoosh', e.pos, .6);
 }
 // bots move with the same kind of acceleration and friction as a player
 function botMove(e, wish, dt, w, k) {
   const B = e.bot, V = e.vel, P = e.pos;
   B.wish.lerp(wish, Math.min(1, dt * 7));
   const wl = Math.min(1, B.wish.length());
-  const sp = MOVE.ground * (w.move || 1) * (e.scoped ? .55 : 1) * (e.crouch ? .55 : 1) * (G.rules.speed || 1) * (k == null ? 1 : k);
+  const sp = MOVE.ground * (w.move || 1) * (e.scoped ? .55 : 1) * (e.crouch ? .55 : 1) * (G.rules.speed || 1) * (k == null ? 1 : k) * statusSpeed(e);
   if (e.onGround) {
     if (e.slide) { const s = Math.hypot(V.x, V.z); if (s > 0) { const f = Math.max(0, s - s * .9 * dt) / s; V.x *= f; V.z *= f; } }
     else {
