@@ -28,6 +28,7 @@ const UI = {
         <button class="card" data-a="go" data-v="custom"><b>Custom lobby</b><small>Your rules, share a link with friends</small></button>
         <button class="card" data-a="go" data-v="armory"><b>Armory</b><small>Snipers, rifles, rockets, melee, gadgets</small></button>
         <button class="card" data-a="go" data-v="lb"><b>Leaderboards</b><small>Global and friends</small></button>
+        <button class="card trc" data-a="testRange"><b>🎯 Test Range</b><small>Try every weapon free, even ones you don't own</small></button>
       </div>
       <div class="row"><button data-a="go" data-v="maps">🗺 Map: <b>${SET.map === 'random' || !MAPS[SET.map] ? 'Random' : esc(MAPS[SET.map].n)}</b></button><button data-a="botcycle">🤖 Bots: <b>${BOT_SKILL[G.botSkill].n}</b></button><button data-a="go" data-v="settings">⚙ Settings</button><button data-a="go" data-v="help">? How to play</button><button data-a="go" data-v="credits">★ Credits</button><a class="btn" href="/">⚽ Kickoff Rivals</a><a class="btn" href="/skywarden">✈ Skywarden</a></div>
     </div>`;
@@ -72,7 +73,7 @@ const UI = {
         const bar = (v, m) => `<i style="width:${Math.round(clamp(v / m, 0, 1) * 100)}%"></i>`;
         return `<div class="wc ${eq ? 'eq' : ''}" style="--a:#${new THREE.Color(w.acc).getHexString()}"><b>${w.n}</b><p>${w.desc}</p>
           ${w.slot === 'util' ? `<div class="stat">Charges<span>${bar(w.util.n, 2)}</span></div><div class="stat">Recharge<span>${bar(30 - w.util.rech, 24)}</span></div>` : `<div class="stat">Damage<span>${bar(w.proj && w.proj.splash ? w.proj.splash.dmg : w.body * (w.pellets || 1) * (w.burst || 1), 130)}</span></div><div class="stat">Fire rate<span>${bar(1 / w.cycle, w.fire === 'melee' ? 4 : 11)}</span></div><div class="stat">Mobility<span>${bar(w.move - .7, .5)}</span></div>`}
-          ${eq ? '<button disabled>Equipped</button>' : own ? `<button class="pri" data-a="equip" data-v="${w.id}">Equip</button>` : `<button class="buy" data-a="buy" data-v="${w.id}" ${PROG.credits() < w.cost ? 'disabled' : ''}>◆ ${w.cost.toLocaleString()}</button>`}</div>`; }).join('')}</div>`).join('');
+          <button class="try" data-a="testRange" data-v="${w.id}">🎯 Try</button>${eq ? '<button disabled>Equipped</button>' : own ? `<button class="pri" data-a="equip" data-v="${w.id}">Equip</button>` : `<button class="buy" data-a="buy" data-v="${w.id}" ${PROG.credits() < w.cost ? 'disabled' : ''}>◆ ${w.cost.toLocaleString()}</button>`}</div>`; }).join('')}</div>`).join('');
     } else if (A.tab === 'camos') {
       const w = WBY[A.sel] || WBY.scout, s = PROG.ws(w.id);
       body = `<label>Weapon <select data-k="armSel">${WDEF.filter(x => x.slot === 'pri' || x.slot === 'sec').map(x => `<option value="${x.id}" ${x.id === w.id ? 'selected' : ''}>${x.n}${PROG.owns(x.id) ? '' : ' (locked)'}</option>`).join('')}</select></label>
@@ -188,6 +189,7 @@ const UI = {
       netJoin(code).then(r => { if (r !== 'ok') { this.show('menu'); this.toast(r === 'full' ? 'That lobby is full.' : 'Could not find lobby ' + code + '. Check the code.'); } else history.replaceState(null, '', location.pathname); });
     }
     else if (a === 'mkLobby') { const code = newCode(); this.show(null); netHost(code, this.custom.mode, this.customRules(), false).then(r => { if (r === 'ok') { this.toast('Lobby ' + code + ' is open. Press pause to copy the invite link.'); HUD.big('LOBBY ' + code, 'Friends join with this code'); } else { this.show('custom'); this.toast('Could not open the lobby. Try again.'); } }); }
+    else if (a === 'testRange') startMatch('test', { map:'range', tryW:v || null }, false);
     else if (a === 'duelBot') startMatch('duel', {}, false);
     else if (a === 'duelFriend') { this.custom.mode = 'duel'; this.show('custom'); }
     else if (a === 'mkBots') startMatch(this.custom.mode, this.customRules(), false);

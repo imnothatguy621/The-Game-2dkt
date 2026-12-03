@@ -229,7 +229,7 @@ const HUD = {
   reticle() { const r = PROG.reticle(); $('xh').innerHTML = PROG.reticleSVG(r.shape, r.color, false); $('ret').innerHTML = PROG.reticleSVG(r.shape, r.color, true); },
   scope(k, w) { const s = $('scope'); const on = k > .55 && w.fire === 'scope'; s.style.opacity = on ? Math.min(1, (k - .55) / .3) : 0; s.classList.toggle('on', on); $('xh').style.opacity = on ? 0 : 1 - k * .7; $('zoomN').textContent = w.zoom.length > 1 ? `${(SET.fov / w.zoom[WEAP.zoomLvl % w.zoom.length]).toFixed(1)}×` : ''; },
   tick(dt) {
-    const tl = Math.ceil(G.timeLeft); $('timer').textContent = `${(tl / 60) | 0}:${String(tl % 60).padStart(2, '0')}`;
+    const tl = G.rules.test ? 0 : Math.ceil(G.timeLeft); $('timer').textContent = G.rules.test ? 'PRACTICE' : `${(tl / 60) | 0}:${String(tl % 60).padStart(2, '0')}`;
     this.hurtK = Math.max(0, this.hurtK - dt * .8); const hk = Math.max(this.hurtK, ME.alive && ME.hp < 35 ? .35 : 0); if (Math.abs(hk - (this._hk || 0)) > .02) { this._hk = hk; $('hurt').style.opacity = hk.toFixed(2); }
     if (!this._bt || G.t - this._bt > .25) { this._bt = G.t; this.top(); }
   },
@@ -239,6 +239,8 @@ const HUD = {
       const cls = M.holder === ME.team ? 'us' : M.holder === 1 - ME.team ? 'them' : '';
       $('score').innerHTML = `<b class="t0">${Math.floor(M.ts[0])}</b><i class="${cls}">${M.holder === -2 ? 'CONTESTED' : M.holder >= 0 ? (M.holder === ME.team ? 'YOU HOLD THE HILL' : 'ENEMY ON HILL') : 'HILL OPEN'}</i><b class="t1">${Math.floor(M.ts[1])}</b>`;
       if (M.hill) { const d = Math.hypot(M.hill.x - ME.pos.x, M.hill.z - ME.pos.z); $('hillD').textContent = inHill(ME) ? 'ON HILL' : Math.round(d) + 'm'; const a = Math.atan2(M.hill.x - ME.pos.x, M.hill.z - ME.pos.z) - ME.yaw + Math.PI; $('hillA').style.transform = `rotate(${-a}rad)`; }
+    } else if (G.rules.test) {
+      $('score').innerHTML = `<b>${me.k}</b><i>TEST RANGE · KOs on dummies</i><b class="ld">∞</b>`;
     } else if (G.rules.duel) {
       let them = 0; for (const [id, s] of M.sc) if (id !== 'me' && M.ents.has(id)) them = Math.max(them, s.s || 0);
       $('score').innerHTML = `<b>${me.s || 0}</b><i>Round ${Math.max(1, DUEL.n)} · first to ${G.rules.rounds || 5}</i><b class="ld">${them}</b>`;

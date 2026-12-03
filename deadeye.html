@@ -149,6 +149,15 @@ body.has-qs #feed{top:calc(50px + env(safe-area-inset-top))}
 #modp{position:fixed;inset:0;z-index:9450;display:grid;place-items:center;background:rgba(5,8,14,.55);padding:16px}
 .duelrow{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;margin:10px auto 4px;background:rgba(10,16,32,.55);border:1px solid rgba(255,93,58,.45);border-radius:14px;padding:8px 12px;max-width:560px}
 .duelrow b{font:900 italic 18px system-ui;color:#ff8a5c;margin-right:6px} .duelrow button{padding:9px 14px;font-weight:800}
+#trBtn{position:fixed;left:calc(12px + env(safe-area-inset-left));top:calc(60px + env(safe-area-inset-top));z-index:30;background:linear-gradient(90deg,#ffb020,#ff5d3a);color:#1a1205;border:0;border-radius:12px;padding:10px 14px;font:900 15px system-ui;box-shadow:0 3px 10px rgba(0,0,0,.35)}
+#trStat{position:fixed;left:50%;top:calc(64px + env(safe-area-inset-top));transform:translateX(-50%);z-index:5;background:rgba(6,10,22,.6);color:#dfe6f2;border-radius:10px;padding:5px 12px;font:700 13px system-ui;pointer-events:none;white-space:nowrap} #trStat b{color:var(--yl)}
+#trNums{position:fixed;inset:0;pointer-events:none;z-index:6} .trn{position:absolute;top:44%;font:900 22px system-ui;color:#fff;text-shadow:0 2px 4px #000;animation:trn 1.1s ease-out forwards} .trn.hs{color:#ffd23f;font-size:26px}
+@keyframes trn{from{transform:translateY(0);opacity:1}to{transform:translateY(-70px);opacity:0}}
+#trp{position:fixed;inset:0;z-index:9450;background:rgba(3,6,14,.6);display:flex;align-items:center;justify-content:center;padding:12px}
+#trp .tbox{background:#141d29;border:1px solid #ffb020;border-radius:18px;padding:16px;touch-action:pan-y;max-width:980px;width:100%;max-height:92vh;overflow:auto} #trp h4{margin:12px 0 6px;color:var(--dim);text-transform:uppercase;font-size:12px;letter-spacing:.08em}
+#trp .mhd{display:flex;justify-content:space-between;align-items:center;font-size:18px} #trp .mnote{color:var(--dim);font-size:13px;margin:6px 0}
+.tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px} .tw{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:9px 10px;border-left:4px solid var(--c);text-align:left} .tw small{color:var(--dim);font-size:11px} .tw.on{outline:2px solid var(--yl)}
+.wcard .try{margin-right:6px} .trc{border:1px solid rgba(255,176,32,.5)!important}
 #utilH{position:relative;display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:6px;background:rgba(6,10,22,.6);border-radius:10px;padding:4px 10px;overflow:hidden;font-size:13px;font-weight:800}
 #utilH b{font-size:20px} #utilH small{display:block;color:var(--dim);font-size:11px;font-weight:700} #utilH i{position:absolute;left:0;bottom:0;height:3px;background:var(--yl)} #utilH.empty{opacity:.55}
 .tb[data-k=util]{right:calc(196px + env(safe-area-inset-right));bottom:calc(330px + env(safe-area-inset-bottom));width:58px;height:58px;font-size:22px} .tb[data-k=util] small{position:absolute;right:4px;bottom:2px;font-size:12px} .tb.empty{opacity:.45}
@@ -8246,7 +8255,7 @@ const HUD = {
   reticle() { const r = PROG.reticle(); $('xh').innerHTML = PROG.reticleSVG(r.shape, r.color, false); $('ret').innerHTML = PROG.reticleSVG(r.shape, r.color, true); },
   scope(k, w) { const s = $('scope'); const on = k > .55 && w.fire === 'scope'; s.style.opacity = on ? Math.min(1, (k - .55) / .3) : 0; s.classList.toggle('on', on); $('xh').style.opacity = on ? 0 : 1 - k * .7; $('zoomN').textContent = w.zoom.length > 1 ? `${(SET.fov / w.zoom[WEAP.zoomLvl % w.zoom.length]).toFixed(1)}×` : ''; },
   tick(dt) {
-    const tl = Math.ceil(G.timeLeft); $('timer').textContent = `${(tl / 60) | 0}:${String(tl % 60).padStart(2, '0')}`;
+    const tl = G.rules.test ? 0 : Math.ceil(G.timeLeft); $('timer').textContent = G.rules.test ? 'PRACTICE' : `${(tl / 60) | 0}:${String(tl % 60).padStart(2, '0')}`;
     this.hurtK = Math.max(0, this.hurtK - dt * .8); const hk = Math.max(this.hurtK, ME.alive && ME.hp < 35 ? .35 : 0); if (Math.abs(hk - (this._hk || 0)) > .02) { this._hk = hk; $('hurt').style.opacity = hk.toFixed(2); }
     if (!this._bt || G.t - this._bt > .25) { this._bt = G.t; this.top(); }
   },
@@ -8256,6 +8265,8 @@ const HUD = {
       const cls = M.holder === ME.team ? 'us' : M.holder === 1 - ME.team ? 'them' : '';
       $('score').innerHTML = `<b class="t0">${Math.floor(M.ts[0])}</b><i class="${cls}">${M.holder === -2 ? 'CONTESTED' : M.holder >= 0 ? (M.holder === ME.team ? 'YOU HOLD THE HILL' : 'ENEMY ON HILL') : 'HILL OPEN'}</i><b class="t1">${Math.floor(M.ts[1])}</b>`;
       if (M.hill) { const d = Math.hypot(M.hill.x - ME.pos.x, M.hill.z - ME.pos.z); $('hillD').textContent = inHill(ME) ? 'ON HILL' : Math.round(d) + 'm'; const a = Math.atan2(M.hill.x - ME.pos.x, M.hill.z - ME.pos.z) - ME.yaw + Math.PI; $('hillA').style.transform = `rotate(${-a}rad)`; }
+    } else if (G.rules.test) {
+      $('score').innerHTML = `<b>${me.k}</b><i>TEST RANGE · KOs on dummies</i><b class="ld">∞</b>`;
     } else if (G.rules.duel) {
       let them = 0; for (const [id, s] of M.sc) if (id !== 'me' && M.ents.has(id)) them = Math.max(them, s.s || 0);
       $('score').innerHTML = `<b>${me.s || 0}</b><i>Round ${Math.max(1, DUEL.n)} · first to ${G.rules.rounds || 5}</i><b class="ld">${them}</b>`;
@@ -9061,6 +9072,107 @@ NETX.rend = m => { DUEL.phase = 'break'; duelShowEnd(m); };
   rematch = function (map) { _rm(map); if (G.rules.duel) { PU.clear(); DUEL.phase = 'off'; if (M.authority) { DUEL.ids = [...M.ents.keys()].sort().join(); duelReset(); } } };
 }
 
+/* ================= Test Range: try ANY weapon or gadget for free (owned or not) on practice dummies =================
+   Offline only. Dummies never shoot back and pop back up after a KO. Nothing here counts toward
+   credits, stats, camos or leaderboards. */
+MODES.test = { n:'Test Range', s:'Try any weapon on practice dummies', rules:{ test:true, size:7, score:1e9, time:1e9, map:'range' } };
+const TR = { dmg:[], log:null };
+{
+  // dummies: some stand, some walk side to side, none fight back
+  const _bt = botThink;
+  botThink = function (e, dt) {
+    if (!G.rules.test) return _bt(e, dt);
+    const B = e.bot; if (!B.style) botInit(e); B.t = (B.t || 0) + dt;
+    const moving = B.dummy === 'walk' || B.dummy === 'strafe';
+    const wish = new V3();
+    if (moving) { const sp = B.dummy === 'strafe' ? 1 : .45; wish.set(Math.sin(B.t * sp + B.ph) > 0 ? 1 : -1, 0, 0).applyAxisAngle(new V3(0, 1, 0), B.ax || 0); }
+    if (B.dummy === 'strafe' && e.onGround && Math.random() < dt * .5) e.vel.y = MOVE.jump * .9;
+    // turn to face you
+    const to = ME.pos.clone().sub(e.pos); e.yaw = Math.atan2(-to.x, -to.z); e.pitch = 0; e.scoped = false;
+    botMove(e, wish, dt, WBY[e.w] || WBY.scout, moving ? .55 : 0);
+  };
+  // dummies stand around the middle of the range; you start at one end
+  const _sp = spawnPoint;
+  spawnPoint = function (e) {
+    if (!G.rules.test) return _sp(e);
+    if (e === ME) { const s = SPAWNS.filter(p => p[0] < -2).sort((a, b) => a[2] * a[2] - b[2] * b[2])[0] || SPAWNS[0]; return new V3(s[0], s[1], s[2]); }
+    const ok = NAV.nodes.filter(n => n.x > -WORLD.hx * .45 && n.x < WORLD.hx * .75 && Math.abs(n.z) < WORLD.hz * .8 && n.y < 1);
+    const n = ok.length ? ok[(Math.random() * ok.length) | 0] : { x:0, y:0, z:0 };
+    return new V3(n.x, n.y, n.z);
+  };
+  const _sm = startMatch;
+  startMatch = function (mode, rules, online) {
+    const r = _sm(mode, rules, online);
+    if (G.rules.test) {
+      PU.clear(); TR.dmg = [];
+      let i = 0; for (const e of M.ents.values()) if (e.bot) { e.bot.dummy = ['stand', 'walk', 'stand', 'strafe', 'walk', 'stand', 'strafe'][i++ % 7]; e.bot.ph = Math.random() * 6; e.bot.ax = (Math.random() - .5) * .8; e.name = 'Dummy ' + i; e.w = 'karambit'; }
+      if (rules && rules.tryW) tryWeapon(rules.tryW);
+      setTimeout(() => { if (G.rules.test && G.state === 'play') HUD.big('TEST RANGE', TOUCH ? 'Tap 🎯 to pick any weapon' : 'Press B to pick any weapon'); }, 2400);
+    }
+    trBtn();
+    return r;
+  };
+  // nothing in the test range counts: no camo progress, no match rewards
+  const _ok = PROG.onKill; PROG.onKill = function (w, info) { if (G.rules.test) return; return _ok.apply(this, arguments); };
+  const _end = endMatch; endMatch = function (win) { if (G.rules.test) return; return _end(win); };
+  // fast respawning dummies, quick gadget recharge
+  const _mt = matchTick;
+  matchTick = function (dt) {
+    if (G.rules.test) { for (const e of M.ents.values()) if (e.bot && !e.alive && e.respawnT > 1.2) e.respawnT = 1.2; if (WEAP.util && WEAP.utilT > 1.5) WEAP.utilT = 1.5; G.timeLeft = 1e9; }
+    return _mt(dt);
+  };
+  // damage numbers for every hit you land
+  const _dmg = M.damage;
+  M.damage = function (attacker, target, dmg, info) {
+    if (G.rules.test && attacker === 'me' && dmg > 0) trHit(target, dmg, info);
+    return _dmg.apply(this, arguments);
+  };
+}
+function trHit(target, dmg, info) {
+  const e = M.ents.get(target); if (!e) return;
+  const el = $('trNums'); if (!el) return;
+  const d = document.createElement('div'); d.className = 'trn' + (info.head ? ' hs' : '');
+  d.textContent = dmg + (info.head ? ' HEAD' : info.splash ? ' BLAST' : info.melee ? ' MELEE' : info.burn ? ' BURN' : '');
+  d.style.left = (46 + Math.random() * 8) + '%'; el.appendChild(d); setTimeout(() => d.remove(), 1100);
+  const now = performance.now(); TR.dmg.push([now, dmg]); TR.dmg = TR.dmg.filter(x => now - x[0] < 3000);
+  const tot = TR.dmg.reduce((a, x) => a + x[1], 0);
+  const s = $('trStat'); if (s) s.innerHTML = `Last hit <b>${dmg}</b> · last 3 s <b>${tot}</b> damage · distance <b>${Math.round(info.dist || e.pos.distanceTo(ME.pos))} m</b>`;
+}
+function tryWeapon(id) {
+  const w = WBY[id]; if (!w) return;
+  if (w.slot === 'util') { WEAP.util = id; WEAP.utilN = w.util.n; WEAP.utilT = 0; HUD.util(); UI.toast(w.n + ' on ' + (TOUCH ? '💣' : 'G')); return; }
+  const i = { pri:0, sec:1, mel:2 }[w.slot];
+  WEAP.slots[i] = id; WEAP.ammo[id] = w.mag; WEAP.slot = i; WEAP.reloadT = 0; WEAP.cd = 0; equipVM();
+}
+function trPanel(open) {
+  let p = $('trp');
+  if (!open) { if (p) p.remove(); if (G.state === 'paused' && G.rules.test) resumeGame(); return; }
+  if (!p) { p = document.createElement('div'); p.id = 'trp'; document.body.appendChild(p); }
+  if (document.pointerLockElement) document.exitPointerLock();
+  if (G.state === 'play') { G.state = 'paused'; IN.fire = false; WEAP.holding = false; IN.aim = false; }
+  const cats = [['auto', 'Rifles'], ['close', 'Close range'], ['heavy', 'Heavy & explosive'], ['sniper', 'Snipers'], ['side', 'Secondaries'], ['melee', 'Melee'], ['util', 'Gadgets']];
+  const cur = new Set([...WEAP.slots, WEAP.util]);
+  p.innerHTML = `<div class="mbox tbox"><div class="mhd"><b>🎯 Pick any weapon</b><button data-t="x" aria-label="Close">✕</button></div>
+    <p class="mnote">Everything is free to try here, even guns you don't own yet. Buy the ones you like in the Armory.</p>
+    ${cats.map(([c, n]) => `<h4>${n}</h4><div class="tgrid">${WDEF.filter(w => w.cat === c).map(w => `<button class="tw${cur.has(w.id) ? ' on' : ''}" data-t="${w.id}" style="--c:#${(w.acc || 0x888888).toString(16).padStart(6, '0')}"><b>${esc(w.n)}</b><small>${PROG.owns(w.id) ? 'Owned' : '◆ ' + w.cost.toLocaleString()}</small></button>`).join('')}</div>`).join('')}
+  </div>`;
+  p.querySelectorAll('[data-t]').forEach(b => b.addEventListener('click', ev => { ev.stopPropagation(); const t = b.dataset.t; if (t !== 'x') tryWeapon(t); trPanel(false); }));
+  p.onclick = ev => { if (ev.target === p) trPanel(false); };
+}
+// the 🎯 button (and B key) only exist inside the test range
+function trBtn() {
+  let b = $('trBtn');
+  if (!b) {
+    b = document.createElement('button'); b.id = 'trBtn'; b.type = 'button'; b.textContent = TOUCH ? '🎯 Weapons' : '🎯 Weapons (B)';
+    b.addEventListener('click', e => { e.stopPropagation(); trPanel(true); }); document.body.appendChild(b);
+    const n = document.createElement('div'); n.id = 'trNums'; document.body.appendChild(n);
+    const s = document.createElement('div'); s.id = 'trStat'; document.body.appendChild(s);
+    addEventListener('keydown', e => { if (e.code === 'KeyB' && G.rules.test && (G.state === 'play' || G.state === 'paused') && !/INPUT|SELECT|TEXTAREA/.test((document.activeElement || {}).tagName || '')) { if ($('trp')) trPanel(false); else trPanel(true); } });
+    setInterval(() => { const on = !!(G.rules && G.rules.test) && (G.state === 'play' || G.state === 'paused'); b.hidden = !on; s.hidden = !on; if (!on && $('trp')) $('trp').remove(); }, 400);
+  }
+  const on = !!G.rules.test; b.hidden = !on; $('trStat').hidden = !on; $('trStat').innerHTML = on ? 'Shoot a dummy to see your damage' : '';
+}
+
 /* ================= menus: home, modes, custom lobbies, Armory, leaderboards, settings, pause, results ================= */
 const UI = {
   cur:null, lb:{ metric:'kd', period:'all', scope:'global' }, arm:{ tab:'weapons', sel:'scout' }, custom:{ map:'random', mode:'ffa', gravity:1, infinite:false, only:'', score:25, time:300, bots:true, skill:1 },
@@ -9091,6 +9203,7 @@ const UI = {
         <button class="card" data-a="go" data-v="custom"><b>Custom lobby</b><small>Your rules, share a link with friends</small></button>
         <button class="card" data-a="go" data-v="armory"><b>Armory</b><small>Snipers, rifles, rockets, melee, gadgets</small></button>
         <button class="card" data-a="go" data-v="lb"><b>Leaderboards</b><small>Global and friends</small></button>
+        <button class="card trc" data-a="testRange"><b>🎯 Test Range</b><small>Try every weapon free, even ones you don't own</small></button>
       </div>
       <div class="row"><button data-a="go" data-v="maps">🗺 Map: <b>${SET.map === 'random' || !MAPS[SET.map] ? 'Random' : esc(MAPS[SET.map].n)}</b></button><button data-a="botcycle">🤖 Bots: <b>${BOT_SKILL[G.botSkill].n}</b></button><button data-a="go" data-v="settings">⚙ Settings</button><button data-a="go" data-v="help">? How to play</button><button data-a="go" data-v="credits">★ Credits</button><a class="btn" href="/">⚽ Kickoff Rivals</a><a class="btn" href="/skywarden">✈ Skywarden</a></div>
     </div>`;
@@ -9135,7 +9248,7 @@ const UI = {
         const bar = (v, m) => `<i style="width:${Math.round(clamp(v / m, 0, 1) * 100)}%"></i>`;
         return `<div class="wc ${eq ? 'eq' : ''}" style="--a:#${new THREE.Color(w.acc).getHexString()}"><b>${w.n}</b><p>${w.desc}</p>
           ${w.slot === 'util' ? `<div class="stat">Charges<span>${bar(w.util.n, 2)}</span></div><div class="stat">Recharge<span>${bar(30 - w.util.rech, 24)}</span></div>` : `<div class="stat">Damage<span>${bar(w.proj && w.proj.splash ? w.proj.splash.dmg : w.body * (w.pellets || 1) * (w.burst || 1), 130)}</span></div><div class="stat">Fire rate<span>${bar(1 / w.cycle, w.fire === 'melee' ? 4 : 11)}</span></div><div class="stat">Mobility<span>${bar(w.move - .7, .5)}</span></div>`}
-          ${eq ? '<button disabled>Equipped</button>' : own ? `<button class="pri" data-a="equip" data-v="${w.id}">Equip</button>` : `<button class="buy" data-a="buy" data-v="${w.id}" ${PROG.credits() < w.cost ? 'disabled' : ''}>◆ ${w.cost.toLocaleString()}</button>`}</div>`; }).join('')}</div>`).join('');
+          <button class="try" data-a="testRange" data-v="${w.id}">🎯 Try</button>${eq ? '<button disabled>Equipped</button>' : own ? `<button class="pri" data-a="equip" data-v="${w.id}">Equip</button>` : `<button class="buy" data-a="buy" data-v="${w.id}" ${PROG.credits() < w.cost ? 'disabled' : ''}>◆ ${w.cost.toLocaleString()}</button>`}</div>`; }).join('')}</div>`).join('');
     } else if (A.tab === 'camos') {
       const w = WBY[A.sel] || WBY.scout, s = PROG.ws(w.id);
       body = `<label>Weapon <select data-k="armSel">${WDEF.filter(x => x.slot === 'pri' || x.slot === 'sec').map(x => `<option value="${x.id}" ${x.id === w.id ? 'selected' : ''}>${x.n}${PROG.owns(x.id) ? '' : ' (locked)'}</option>`).join('')}</select></label>
@@ -9251,6 +9364,7 @@ const UI = {
       netJoin(code).then(r => { if (r !== 'ok') { this.show('menu'); this.toast(r === 'full' ? 'That lobby is full.' : 'Could not find lobby ' + code + '. Check the code.'); } else history.replaceState(null, '', location.pathname); });
     }
     else if (a === 'mkLobby') { const code = newCode(); this.show(null); netHost(code, this.custom.mode, this.customRules(), false).then(r => { if (r === 'ok') { this.toast('Lobby ' + code + ' is open. Press pause to copy the invite link.'); HUD.big('LOBBY ' + code, 'Friends join with this code'); } else { this.show('custom'); this.toast('Could not open the lobby. Try again.'); } }); }
+    else if (a === 'testRange') startMatch('test', { map:'range', tryW:v || null }, false);
     else if (a === 'duelBot') startMatch('duel', {}, false);
     else if (a === 'duelFriend') { this.custom.mode = 'duel'; this.show('custom'); }
     else if (a === 'mkBots') startMatch(this.custom.mode, this.customRules(), false);
