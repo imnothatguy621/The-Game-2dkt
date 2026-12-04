@@ -216,8 +216,10 @@ function botThink(e, dt) {
   if (B.scan <= 0) {
     B.scan = rnd(.18, .32);
     const seen = botSee(e, S);
-    if (seen && seen !== B.target) { B.target = seen; B.react = rnd(S.react[0], S.react[1]) * B.aimJit; B.scopeT = 0; B.aimHead = Math.random() < S.head; B.state = 'fight'; }
-    if (!seen && B.target) { B.lastSeen = { pos:B.target.pos.clone(), t:G.t }; B.target = null; B.state = 'search'; B.path = null; }
+    B.vis = !!seen; if (seen) B.seenT = G.t;
+    if (seen && seen !== B.target) { B.target = seen; B.react = rnd(S.react[0], S.react[1]) * B.aimJit; B.scopeT = 0; B.aimHead = Math.random() < S.head; B.state = 'fight'; B.cov = null; }
+    // ducking behind cover on purpose: remember the enemy for a moment instead of forgetting them
+    if (!seen && B.target && !(B.cov && B.target.alive && G.t - (B.seenT || 0) < 3.2)) { B.lastSeen = { pos:B.target.pos.clone(), t:G.t }; B.target = null; B.state = 'search'; B.path = null; B.cov = null; }
   }
   const T = B.target && B.target.alive ? B.target : null;
   if (!T && B.state === 'fight') B.state = 'roam';
@@ -257,22 +259,16 @@ function botThink(e, dt) {
         sfxAt(w.snd || 'knife', e.pos, .7);
         M.netFx({ k:'shot', w:w.fire === 'melee' ? w.id : 'karambit', o:[e.pos.x, e.pos.y + 1, e.pos.z], by:e.id });
       }
-    } else if (e.hp < 45 && B.style !== 'rusher' && dist < 40 && w.cat === 'sniper') {
-      // hurt: back away sideways toward cover and crouch
-      wish.copy(flat).multiplyScalar(-.8).addScaledVector(side, B.strafeDir * .6);
-      if (B.strafeT <= 0) { B.strafeT = rnd(.4, .9); B.strafeDir = -B.strafeDir; }
     } else {
       // keep a comfortable range for the weapon, strafe ADAD while not scoped
       const want = w.fire === 'flame' ? 5 : w.pellets ? 6 : splash ? 15 : w.pistol ? 12 : w.fire === 'auto' || w.fire === 'spin' ? 16 : w.cat !== 'sniper' ? 18 : w.burst ? 22 : B.style === 'rusher' ? 18 : 32;
-      if (dist > want + (w.cat === 'sniper' ? 10 : 4)) wish.addScaledVector(flat, .8); else if (dist < want - (w.cat === 'sniper' ? 10 : 3)) wish.addScaledVector(flat, -.6);
-      if (B.strafeT <= 0) { B.strafeT = rnd(.22, .8); B.strafeDir = Math.random() < .7 ? -B.strafeDir : B.strafeDir; if (e.onGround && botSafe(e) && Math.random() < .07) e.vel.y = MOVE.jump * .95; }
       const scopeGun = w.fire === 'scope' || w.fire === 'charge';
-      const scoping = scopeGun && B.react <= 0 && B.cd <= 0;
-      if (!scoping) wish.addScaledVector(side, B.strafeDir * (w.fire === 'spin' ? .4 : .85));
-      else { speedK = .25; if (B.style === 'sniper' && Math.random() < dt * .8) B.crouchT = rnd(.6, 1.4); }
+      const scoping = scopeGun && B.react <= 0 && B.cd <= 0 && B.vis !== false;
+      botTactics(e, T, w, dist, flat, side, want, wish, scoping, dt);
+      if (scoping) { speedK = .25; if (B.style === 'sniper' && Math.random() < dt * .8) B.crouchT = rnd(.6, 1.4); }
       if (w.fire === 'spin') B.spin = clamp((B.spin || 0) + dt / w.spinT, 0, 1);
       const inRange = w.fire === 'flame' ? dist < w.flame.range : true;
-      if (!frozen && inRange && B.react <= 0 && B.cd <= 0 && off < (scopeGun ? .06 : .14) + S.err && (w.fire !== 'spin' || B.spin >= 1)) {
+      if (!frozen && inRange && B.vis !== false && B.react <= 0 && B.cd <= 0 && off < (scopeGun ? .06 : .14) + S.err && (w.fire !== 'spin' || B.spin >= 1)) {
         if (scopeGun) {
           B.scopeT += dt; e.scoped = w.fire === 'scope';
           if (B.scopeT > rnd(S.scope[0], S.scope[1])) {
@@ -318,7 +314,7 @@ function botThink(e, dt) {
           botAim(e, Math.atan2(-to.x, -to.z) + (B.lookOff || 0), -.04, dt, 6);
           // bunny-hop on long straight runs, slide down ramps
           const hs = Math.hypot(e.vel.x, e.vel.z);
-          if (e.onGround && botSafe(e) && hs > 6 && B.style !== 'sniper' && Math.random() < dt * (B.hopN > 0 ? 6 : .5)) { e.vel.y = MOVE.jump; B.hopN = B.hopN > 0 ? B.hopN - 1 : (Math.random() * 3) | 0; }
+          if (e.onGround && botSafe(e) && hs > 6 && B.style === 'rusher' && Math.random() < dt * (B.hopN > 0 ? 4 : .15)) { e.vel.y = MOVE.jump; B.hopN = B.hopN > 0 ? B.hopN - 1 : (Math.random() * 3) | 0; }
           if (e.onGround && hs > 5.5 && B.slideT <= -1 && floorAt(e.pos.x + wish.x * .8, e.pos.z + wish.z * .8, e.pos.y + .3) < e.pos.y - .15) { B.slideT = .8; e.vel.x *= 1.25; e.vel.z *= 1.25; }
         }
         if (e.onGround && Math.hypot(e.vel.x, e.vel.z) < .6 && wish.lengthSq() > 0) { B.stuck = (B.stuck || 0) + dt; if (B.stuck > .7) { e.vel.y = MOVE.jump; B.stuck = 0; B.t = 0; } } else B.stuck = 0;
@@ -386,3 +382,66 @@ function sfxAt(kind, pos, vol) {
 }
 // would a hop right now land somewhere safe (not water, lava or the void)?
 function botSafe(e) { if (WORLD.floor) return true; const t = .75, P = e.pos, V = e.vel; return floorAt(P.x + V.x * t, P.z + V.z * t, P.y + 1.5, .1) > WORLD.killY + 1 && floorAt(P.x + V.x * t * .5, P.z + V.z * t * .5, P.y + 1.5, .1) > WORLD.killY + 1; }
+
+/* ---------- fighting like a person: take cover, peek to shoot, duck back to reload or heal ---------- */
+// a cover spot near the bot that hides it from the target, with a peek spot next to it that can see them
+function findCover(e, T, want) {
+  const te = T.pos.clone().setY(T.pos.y + 1.6), cand = [];
+  for (const n of NAV.nodes) { const dx = n.x - e.pos.x, dz = n.z - e.pos.z, d2 = dx * dx + dz * dz; if (d2 < 110 && Math.abs(n.y - e.pos.y) < 2.6) cand.push([d2, n]); }
+  cand.sort((a, b) => a[0] - b[0]);
+  let best = null, bs = 1e9, tests = 0;
+  const p = new V3();
+  for (const [d2, n] of cand) {
+    if (tests++ > 22) break;
+    if (lineOfSight(te, p.set(n.x, n.y + .95, n.z))) continue;            // not hidden here even crouched
+    // waist-high cover: crouch to hide, stand up to shoot over it
+    let peek = lineOfSight(te, p.set(n.x, n.y + 1.55, n.z)) ? n : null, pt = 0;
+    if (!peek)
+    for (const [, m] of cand) {
+      if (m === n || Math.abs(m.y - n.y) > .7) continue;
+      const dd = Math.hypot(m.x - n.x, m.z - n.z); if (dd > 3.4) continue;
+      if (pt++ > 6) break;
+      if (lineOfSight(te, p.set(m.x, m.y + 1.3, m.z))) { peek = m; break; }
+    }
+    if (!peek) continue;
+    const dT = Math.hypot(n.x - T.pos.x, n.z - T.pos.z), sc = Math.sqrt(d2) * 1.2 + Math.abs(dT - want) * .3 + (dT < 6 ? 20 : 0);
+    if (sc < bs) { bs = sc; best = { hide:n, peek }; }
+  }
+  return best;
+}
+const _probe = new V3();
+function sideBlocked(e, dir, k) {
+  _probe.copy(e.pos).addScaledVector(dir, k); const q = _probe.clone(); pushOut(q, 1.7, .36, .55);
+  return q.distanceToSquared(_probe) > .01 || floorAt(_probe.x, _probe.z, e.pos.y + .6, .1) < e.pos.y - 2.5;
+}
+function botTactics(e, T, w, dist, flat, side, want, wish, scoping, dt) {
+  const B = e.bot, close = w.fire === 'flame' || w.pellets || B.style === 'rusher';
+  B.covT = (B.covT || 0) - dt;
+  const useCover = !close || e.hp < 45;
+  if (useCover && (B.covT <= 0 || B.covFor !== T)) { B.cov = findCover(e, T, want); B.covT = rnd(3, 6); B.covFor = T; }
+  if (useCover && B.cov) {
+    // peek out when ready to shoot; tuck back in while reloading, hurt or between shots
+    const reloading = B.mag != null && B.mag <= 1, hurt = e.hp < 35;
+    const out = !hurt && !reloading && B.cd <= .3;
+    const g = out ? B.cov.peek : B.cov.hide, to = new V3(g.x - e.pos.x, 0, g.z - e.pos.z), d = to.length();
+    if (d > 6) { B.cov = null; B.covT = 0; }                                  // drifted away: pick a new spot
+    else if (d > .45) wish.copy(to.normalize()).multiplyScalar(Math.min(1, d / 1.2 + .35));
+    else if (!scoping) wish.addScaledVector(side, Math.sin(G.t * 2.1 + B.noise) * .3);   // a little sway, never a statue
+    if ((hurt || !out) && e.onGround && d < 1.2) B.crouchT = .25;          // tuck in behind it
+    return;
+  }
+  // no cover: close in along real paths when too far, back off when too close, strafe smoothly
+  const band = w.cat === 'sniper' ? 10 : 4;
+  if (dist > want + band) {
+    B.fpT = (B.fpT || 0) - dt;
+    if (!B.fpath || B.fpT <= 0) { B.fpT = 1.2; B.fpath = findPath(nearestNode(e.pos.x, e.pos.y, e.pos.z), nearestNode(T.pos.x, T.pos.y, T.pos.z)); B.fpi = 1; }
+    const P = B.fpath; let n = P && P[Math.min(B.fpi, P.length - 1)];
+    if (n && Math.hypot(n.x - e.pos.x, n.z - e.pos.z) < 1 && B.fpi < P.length - 1) { B.fpi++; n = P[B.fpi]; }
+    if (n) wish.set(n.x - e.pos.x, 0, n.z - e.pos.z).normalize().multiplyScalar(.9); else wish.addScaledVector(flat, .8);
+  } else if (dist < want - band + 1) wish.addScaledVector(flat, -.6);
+  if (B.strafeT <= 0) { B.strafeT = rnd(.45, 1.3); B.strafeDir = -B.strafeDir; if (e.onGround && botSafe(e) && B.style === 'rusher' && Math.random() < .12) e.vel.y = MOVE.jump * .95; }
+  if (!scoping) {
+    if (sideBlocked(e, side, B.strafeDir * 1.1)) { B.strafeDir = -B.strafeDir; B.strafeT = rnd(.5, 1); }
+    wish.addScaledVector(side, B.strafeDir * (w.fire === 'spin' ? .4 : .8));
+  }
+}

@@ -366,7 +366,7 @@ function voteRender() {
   const el = $('vote'); if (!el) return;
   if (!VOTE.opts.length) { el.innerHTML = ''; return; }
   const c = M.authority ? voteCounts() : (VOTE.counts || {});
-  const sw = id => { const T = THEMES[MAPS[id].theme] || THEMES.day, h = x => '#' + x.toString(16).padStart(6, '0'); return `background:linear-gradient(180deg,${h(T.sky[0])} 0%,${h(T.sky[1])} 55%,${T.floor[0]} 56%,${T.floor[1]} 100%)`; };
+  const sw = mapThumb;
   el.innerHTML = `<h3>Vote for the next map <span class="vt">· next match in <b id="voteT">${Math.max(0, Math.ceil(VOTE.endT))}</b>s</span></h3><div class="vopts">${VOTE.opts.map(id => `<button class="mapc vopt${VOTE.my === id ? ' on' : ''}" data-a="vote" data-v="${id}"><i style="${sw(id)}"></i><b>${esc(MAPS[id].n)}</b><small>${esc(MAPS[id].desc)}</small><span class="vc">${'●'.repeat(c[id] || 0) || '&nbsp;'} <em>${c[id] || 0} vote${c[id] === 1 ? '' : 's'}</em></span></button>`).join('')}</div>`;
 }
 {
@@ -454,3 +454,6 @@ function warmShaders(guns) {
   const _la = loadAssets;
   loadAssets = async function () { await _la(); warmShaders(true); };
 }
+
+// a real picture of each map (falls back to its sky/floor colours while it loads)
+function mapThumb(id) { const T = THEMES[MAPS[id].theme] || THEMES.day, h = x => '#' + x.toString(16).padStart(6, '0'); return `background:url(/models/deadeye/maps/${id}.jpg) center/cover,linear-gradient(180deg,${h(T.sky[0])} 0%,${h(T.sky[1])} 55%,${T.floor[0]} 56%,${T.floor[1]} 100%)`; }

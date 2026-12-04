@@ -58,9 +58,10 @@ const UI = {
   },
   customRules() { const C = this.custom; return { gravity:+C.gravity, infinite:!!C.infinite, only:C.only || null, score:C.mode === 'koth' ? +C.score * 4 : +C.score, time:+C.time, bots:!!C.bots, custom:true, map:C.map === 'random' ? null : C.map, ...(C.mode === 'duel' ? { score:999, time:75, rounds:5, size:2 } : {}) }; },
   s_maps() {
-    const sw = id => { const T = THEMES[MAPS[id].theme] || THEMES.day, h = c => '#' + c.toString(16).padStart(6, '0'); return `background:linear-gradient(180deg,${h(T.sky[0])} 0%,${h(T.sky[1])} 55%,${T.floor[0]} 56%,${T.floor[1]} 100%)`; };
-    const card = id => `<button class="mapc${SET.map === id ? ' on' : ''}" data-a="pickMap" data-v="${id}"><i style="${id === 'random' ? 'background:conic-gradient(#ff5d73,#ffc83d,#4ade80,#4ea1ff,#b388ff,#ff5d73)' : sw(id)}"></i><b>${id === 'random' ? '🎲 Random' : esc(MAPS[id].n)}</b><small>${id === 'random' ? 'A different map every match' : esc(MAPS[id].desc)}</small></button>`;
-    return this.top('Maps') + `<p class="d" style="text-align:center">Pick the map for your matches. Online lobbies use the host's map.</p><div class="maps">${['random', ...MAP_ORDER].map(card).join('')}</div>`;
+    const card = id => id === 'random'
+      ? `<div class="mapc${SET.map === id ? ' on' : ''}"><i style="background:conic-gradient(#ff5d73,#ffc83d,#4ade80,#4ea1ff,#b388ff,#ff5d73)"></i><b>🎲 Random</b><small>A different map every match</small><div class="mbtns"><button data-a="pickMap" data-v="random">${SET.map === 'random' ? '★ Your choice' : '☆ Use Random'}</button></div></div>`
+      : `<div class="mapc${SET.map === id ? ' on' : ''}"><i style="${mapThumb(id)}"></i><b>${esc(MAPS[id].n)}</b><small>${esc(MAPS[id].desc)}</small><div class="mbtns"><button class="pri" data-a="playMap" data-v="${id}">▶ Play</button><button data-a="pickMap" data-v="${id}">${SET.map === id ? '★ Your map' : '☆ Use online'}</button></div></div>`;
+    return this.top('Maps') + `<p class="d" style="text-align:center"><b>▶ Play</b> starts a match on that map right now (with bots). <b>☆ Use online</b> makes it your map for Quick Play lobbies you host.</p><div class="maps">${['random', ...MAP_ORDER].map(card).join('')}</div>`;
   },
   s_armory() {
     const A = this.arm, T = (k, n) => `<button class="${A.tab === k ? 'on' : ''}" data-a="armTab" data-v="${k}">${n}</button>`;
@@ -209,7 +210,8 @@ const UI = {
     else if (a === 'vote') voteCast(v);
     else if (a === 'voteNow') { if (VOTE.my == null && VOTE.opts.length) voteCast(VOTE.opts[0]); VOTE.endT = 0; }
     else if (a === 'reload') location.reload();
-    else if (a === 'pickMap') { SET.map = v; saveSet(); if (G.state === 'menu' && v !== 'random') loadMap(v); this.show('menu'); }
+    else if (a === 'pickMap') { SET.map = v; saveSet(); if (G.state === 'menu' && v !== 'random') loadMap(v); this.show('maps'); }
+    else if (a === 'playMap') startMatch('ffa', { map:v }, false);
     else if (a === 'botcycle') { G.botSkill = SET.botSkill = (G.botSkill + 1) % BOT_SKILL.length; saveSet(); this.show(this.cur); }
   },
 };
