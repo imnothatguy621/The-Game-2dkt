@@ -81,10 +81,22 @@ function statusTick(dt) {
 const FLAMES = [];
 const FLT = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const g = cv.getContext('2d'); const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,240,180,1)'); gr.addColorStop(.4, 'rgba(255,140,40,.85)'); gr.addColorStop(1, 'rgba(255,60,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(cv); })();
 const SMT = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const g = cv.getContext('2d'); const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(235,238,242,1)'); gr.addColorStop(.6, 'rgba(215,220,226,.9)'); gr.addColorStop(1, 'rgba(200,205,212,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(cv); })();
+// fire puffs are one point cloud (a single draw call) instead of hundreds of sprites
+const FP = { max:320, list:[] };
+{
+  FP.pos = new Float32Array(FP.max * 3); FP.sz = new Float32Array(FP.max); FP.al = new Float32Array(FP.max);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(FP.pos, 3).setUsage(THREE.DynamicDrawUsage));
+  g.setAttribute('sz', new THREE.BufferAttribute(FP.sz, 1).setUsage(THREE.DynamicDrawUsage));
+  g.setAttribute('al', new THREE.BufferAttribute(FP.al, 1).setUsage(THREE.DynamicDrawUsage));
+  const m = new THREE.ShaderMaterial({ uniforms:{ map:{ value:FLT }, k:{ value:300 } }, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
+    vertexShader:'attribute float sz; attribute float al; varying float vA; uniform float k; void main(){ vA = al; vec4 mv = modelViewMatrix * vec4(position, 1.); gl_PointSize = min(256., sz * k / -mv.z); gl_Position = projectionMatrix * mv; }',
+    fragmentShader:'uniform sampler2D map; varying float vA; void main(){ vec4 c = texture2D(map, gl_PointCoord); gl_FragColor = vec4(c.rgb * c.a * vA, c.a * vA); }' });
+  FP.pts = new THREE.Points(g, m); FP.pts.frustumCulled = false; FP.geo = g; FP.mat = m; scene.add(FP.pts);
+}
 function flamePuff(pos, vel, life, size) {
-  if (FLAMES.length > 260) { const f = FLAMES.shift(); f.s.removeFromParent(); f.s.material.dispose(); }
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map:FLT, transparent:true, blending:THREE.AdditiveBlending, depthWrite:false })); s.position.copy(pos); s.scale.setScalar(size || .5); scene.add(s);
-  FLAMES.push({ s, v:vel, t:0, life:life || .5, g:size || .5 });
+  if (FP.list.length >= FP.max) FP.list.shift();
+  FP.list.push({ p:pos.clone(), v:vel, t:0, life:life || .5, g:size || .5 });
 }
 function flameFx(org, dir) {
   for (let i = 0; i < 5; i++) { const d = spreadDir(dir.clone(), .12); flamePuff(org.clone().addScaledVector(d, .8 + Math.random()), d.multiplyScalar(rnd(10, 15)), rnd(.35, .55), .35); }
@@ -96,19 +108,29 @@ function boomFlash(pos, r) {
 function flameTick(dt) {
   for (let i = FLAMES.length - 1; i >= 0; i--) {
     const f = FLAMES[i]; f.t += dt; const k = f.t / f.life;
-    if (f.boom) { f.s.scale.setScalar(f.g * (.3 + k * .9)); f.s.material.opacity = .85 * (1 - k); }
-    else { f.s.position.addScaledVector(f.v, dt); f.v.multiplyScalar(1 - dt * 3); f.v.y += dt * 3; f.s.scale.setScalar(f.g * (1 + k * 2.2)); f.s.material.opacity = 1 - k; }
-    if (k >= 1) { f.s.removeFromParent(); f.s.material.dispose(); if (f.boom) f.s.geometry.dispose(); FLAMES.splice(i, 1); }
+    f.s.scale.setScalar(f.g * (.3 + k * .9)); f.s.material.opacity = .85 * (1 - k);
+    if (k >= 1) { f.s.removeFromParent(); f.s.material.dispose(); f.s.geometry.dispose(); FLAMES.splice(i, 1); }
   }
+  const L = FP.list; let n = 0;
+  FP.mat.uniforms.k.value = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
+  for (let i = 0; i < L.length; i++) {
+    const f = L[i]; f.t += dt; if (f.t >= f.life) continue; const k = f.t / f.life;
+    f.p.addScaledVector(f.v, dt); f.v.multiplyScalar(1 - dt * 3); f.v.y += dt * 3;
+    FP.pos[n * 3] = f.p.x; FP.pos[n * 3 + 1] = f.p.y; FP.pos[n * 3 + 2] = f.p.z; FP.sz[n] = f.g * (1 + k * 2.2); FP.al[n] = 1 - k;
+    L[n++] = f;
+  }
+  L.length = n; FP.geo.setDrawRange(0, n);
+  FP.geo.attributes.position.needsUpdate = true; FP.geo.attributes.sz.needsUpdate = true; FP.geo.attributes.al.needsUpdate = true;
 }
-const SPLATS = [];
-const SPLG = new THREE.CircleGeometry(.22, 10);
+const SPL = { max:120, n:0, d:new THREE.Object3D(), c:new THREE.Color() };
+{ SPL.mesh = new THREE.InstancedMesh(new THREE.CircleGeometry(.22, 10), new THREE.MeshBasicMaterial({ color:0xffffff, transparent:true, opacity:.9, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-2 }), SPL.max); SPL.mesh.count = 0; SPL.mesh.frustumCulled = false; SPL.mesh.setColorAt(0, SPL.c.set(0xffffff)); scene.add(SPL.mesh); }
+const SPLATS = { get length() { return SPL.mesh.count; } };
 function splat(p, n, col) {
-  const m = new THREE.Mesh(SPLG, new THREE.MeshBasicMaterial({ color:col, transparent:true, opacity:.9, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-2 }));
-  m.position.copy(p).addScaledVector(n, .02); m.lookAt(p.clone().add(n)); m.scale.setScalar(rnd(.7, 1.4)); scene.add(m); SPLATS.push(m);
-  if (SPLATS.length > 90) { const o = SPLATS.shift(); o.removeFromParent(); o.material.dispose(); }
+  const d = SPL.d, i = SPL.n % SPL.max; SPL.n++;
+  d.position.copy(p).addScaledVector(n, .02); d.lookAt(p.clone().add(n)); d.scale.setScalar(rnd(.7, 1.4)); d.updateMatrix();
+  SPL.mesh.setMatrixAt(i, d.matrix); SPL.mesh.setColorAt(i, SPL.c.setHex(col)); SPL.mesh.count = Math.min(SPL.max, SPL.n);
+  SPL.mesh.instanceMatrix.needsUpdate = true; SPL.mesh.instanceColor.needsUpdate = true;
 }
-
 /* ---------- areas: fire pools, smoke clouds, flashbangs ---------- */
 const AREAS = [];
 function areaFx(kind, pos, owner, w) {
@@ -192,8 +214,8 @@ function tempTick(dt) {
 }
 function clearFx() {
   for (const A of AREAS) for (const o of A.objs) o.removeFromParent(); AREAS.length = 0;
-  for (const f of FLAMES) f.s.removeFromParent(); FLAMES.length = 0;
-  for (const s of SPLATS) s.removeFromParent(); SPLATS.length = 0;
+  for (const f of FLAMES) f.s.removeFromParent(); FLAMES.length = 0; FP.list.length = 0;
+  SPL.n = 0; SPL.mesh.count = 0;
   for (const T of TEMP) { T.t = 0; } tempTick(0);
   for (const e of M.ents.values()) { e.burnT = e.frozeT = e.slowT = e.hasteT = e.boostT = e.speedT = e.blindT = e.healT = 0; e.shield = 0; }
   ME.grapple = null; PU.clear();
@@ -208,7 +230,7 @@ const PU_KINDS = {
 };
 const PU = {
   list:[], acc:0,
-  clear() { for (const p of this.list) p.g.removeFromParent(); this.list = []; },
+  clear() { for (const p of this.list) { p.g.removeFromParent(); disposeTree(p.g); } this.list = []; },
   setup() {
     this.clear(); if (G.rules.oitc) return;
     const order = ['dmg', 'hp', 'shield', 'speed', 'hp', 'shield', 'dmg'];
@@ -410,4 +432,25 @@ function fxTick(dt) {
   if (WEAP.util && WEAP.utilN < WBY[WEAP.util].util.n) { WEAP._uh = (WEAP._uh || 0) + dt; if (WEAP._uh > .25) { WEAP._uh = 0; HUD.util(); } }
   // power-up timers on your HUD
   const pe = $('buffs'); if (pe) { const s = [ME.boostT > 0 ? '⚔ ' + Math.ceil(ME.boostT) : '', ME.speedT > 0 || ME.hasteT > 0 ? '➤ ' + Math.ceil(Math.max(ME.speedT || 0, ME.hasteT || 0)) : '', ME.shield > 0 ? '⛨ ' + Math.ceil(ME.shield) : '', MEDAL.uavT > 0 ? '📡 ' + Math.ceil(MEDAL.uavT) : '', ME.slowT > 0 ? '❄ slowed' : ''].filter(Boolean).join(' · '); if (pe._s !== s) { pe._s = s; pe.textContent = s; } }
+}
+
+/* ---------- compile every shader up front so the first rocket, flame or new gun doesn't freeze the game ---------- */
+let warmedGuns = false;
+function warmShaders(guns) {
+  try {
+    const g = new THREE.Group(); g.position.set(0, -500, 0); scene.add(g);
+    for (const k of ['rocket', 'frag', 'paint', 'ice', 'flare', 'orb', 'pellet', 'dagger', 'arrow', 'molotov', 'can', 'warp', 'bolt']) projMesh(k, g);
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), ICEM));
+    g.add(new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshBasicMaterial({ color:0xffd27a, transparent:true, opacity:.5, blending:THREE.AdditiveBlending, depthWrite:false })));
+    if (guns && !warmedGuns) { warmedGuns = true; for (const w of WDEF) { try { g.add(gunMesh(w, 'none', true)); } catch (e) {} } }
+    renderer.compile(scene, camera);
+    if (guns) { try { const vg = new THREE.Group(); for (const w of WDEF.slice(0, 12)) vg.add(gunMesh(w, 'none', false)); VM.add(vg); renderer.compile(vmScene, vmCam); VM.remove(vg); } catch (e) {} }
+    scene.remove(g);
+  } catch (e) { console.warn('warm', e); }
+}
+{
+  const _lm = loadMap;
+  loadMap = function (id) { const r = _lm(id); warmShaders(false); return r; };
+  const _la = loadAssets;
+  loadAssets = async function () { await _la(); warmShaders(true); };
 }

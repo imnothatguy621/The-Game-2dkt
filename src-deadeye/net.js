@@ -16,9 +16,12 @@ const NET = {
       const now = performance.now(); for (const [id, c] of this.conns) if (now - (c._seen || now) > 10000) { try { c.close(); } catch (e) {} c._gone && c._gone(); }
     }
     if (this.role === 'guest' && this.t >= 1 / 20) { this.t = 0; this.send({ t:'p', s:entState(ME) }); }
+    this.ft = (this.ft || 0) + dt;
+    if (this.ft >= 1 / 20 && this.fxq && this.fxq.length) { this.ft = 0; const a = this.fxq; this.fxq = []; if (this.role === 'host') this.bcast({ t:'fxb', a }); else this.send({ t:'fxb', a }); }
   },
 };
-M.netFx = fx => { if (NET.role === 'off') return; fx.by = M.gid(fx.by || 'me'); NET.send(Object.assign({ t:'fx' }, fx)); };
+// effects (shots, tracers, explosions…) are batched and sent 20 times a second in one message instead of one message each
+M.netFx = fx => { if (NET.role === 'off') return; fx.by = M.gid(fx.by || 'me'); const q = NET.fxq || (NET.fxq = []); q.push(fx); if (q.length > 80) { const k = q.findIndex(x => x.k === 'tr'); q.splice(k >= 0 ? k : 0, 1); } };
 const r2 = v => Math.round(v * 100) / 100;
 function entState(e) { return [r2(e.pos.x), r2(e.pos.y), r2(e.pos.z), r2(e.yaw), r2(e.pitch), (e.alive ? 1 : 0) | (e.onGround ? 2 : 0) | (e.scoped ? 4 : 0) | (e.crouch ? 8 : 0) | ((e === ME ? ME.slide > 0 : e.slide) ? 16 : 0) | (e.out ? 32 : 0) | (e.burnT > 0 ? 64 : 0) | (e.frozeT > 0 ? 128 : 0) | (e.shield > 0 ? 256 : 0), e.w, e.camo, r2(e.vel.x), r2(e.vel.y), r2(e.vel.z)]; }
 function applyState(e, s) {
@@ -47,7 +50,7 @@ function renderFx(m) {
     const o = new V3(m.o[0], m.o[1], m.o[2]); sfxAt(w.snd, o, w.silent ? .25 : .9);
     if (!w.silent && !w.melee) burst(o, 0xffc860, 3, 1.5, .08, .7);
     if (w.proj && m.d) { const d = new V3(m.d[0], m.d[1], m.d[2]); const sp = w.proj.speed * (m.p == null ? 1 : lerp(.35, 1, m.p)); spawnProj(by, w, o.clone().addScaledVector(d, w.slot === 'util' ? .5 : .6), d.multiplyScalar(sp), m.p); }
-  } else if (m.k === 'tr') { const a = new V3(...m.a), b = new V3(...m.b); tracer(a, b, w && w.beam ? w.beam : w && w.rail ? 0x7cf7ff : w && w.chain ? 0x8fb4ff : w && w.id === 'grapple' ? 0xd8dde6 : 0xfff2a8, w && w.rail ? .5 : w && w.id === 'grapple' ? 1 : .2); burst(b, 0xfff2a8, 3, 3, .2, .5);
+  } else if (m.k === 'tr') { const a = new V3(...m.a), b = new V3(...m.b); if (m.s && w) { sfxAt(w.snd, a, w.silent ? .25 : .9); if (!w.silent) burst(a, 0xffc860, 2, 1.5, .08, .7); } tracer(a, b, w && w.beam ? w.beam : w && w.rail ? 0x7cf7ff : w && w.chain ? 0x8fb4ff : w && w.id === 'grapple' ? 0xd8dde6 : 0xfff2a8, w && w.rail ? .5 : w && w.id === 'grapple' ? 1 : .2); burst(b, 0xfff2a8, 3, 3, .2, .5);
     // a near miss whizzes past you
     const ab = b.clone().sub(a), t = clamp(camera.position.clone().sub(a).dot(ab) / ab.lengthSq(), 0, 1); if (a.clone().addScaledVector(ab, t).distanceTo(camera.position) < 2.2 && ME.alive) sfx('whiz', .5);
   } else if (m.k === 'zap') zap(new V3(...m.a), new V3(...m.b), m.c);
@@ -68,11 +71,16 @@ function netLoadLib() {
     next();
   });
 }
+const ICE = [
+  { urls:['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] },
+  // a TURN relay (for very strict networks) can be added here: { urls:[…], username, credential }
+];
 function netOpenPeer(Peer, id) {
   return new Promise(res => {
-    let done = false; const p = id ? new Peer(id, { debug:0 }) : new Peer({ debug:0 });
+    const opt = { debug:0, config:{ iceServers:ICE } };
+    let done = false; const p = id ? new Peer(id, opt) : new Peer(opt);
     const fin = v => { if (done) return; done = true; clearTimeout(to); res(v); };
-    const to = setTimeout(() => { try { p.destroy(); } catch (e) {} fin({ err:'timeout' }); }, 14000);
+    const to = setTimeout(() => { try { p.destroy(); } catch (e) {} fin({ err:'timeout' }); }, 9000);
     p.on('open', () => fin({ peer:p }));
     p.on('error', e => { if (done) return; try { p.destroy(); } catch (_) {} fin({ err:(e && e.type) || 'error' }); });
   });
@@ -124,6 +132,7 @@ function hostConn(c) {
     const from = c.peer, e = M.ents.get(from); if (!e) return;
     if (m.t === 'p' && Array.isArray(m.s)) applyState(e, m.s);
     else if (m.t === 'fx') { m.by = from; renderFx(m); NET.bcast(m, from); }
+    else if (m.t === 'fxb' && Array.isArray(m.a)) { for (const f of m.a) { f.by = from; renderFx(f); } NET.bcast(m, from); }
     else if (m.t === 'dmg') { const to = M.lid(m.to); if (M.owns(to)) applyDamage(M.ents.get(to), from, clamp(+m.dmg || 0, 0, 250), m.i || {}); else { const tc = NET.conns.get(m.to); if (tc && tc.open) tc.send(Object.assign(m, { from })); } }
     else if (m.t === 'ko') { if (M.lid(m.v) !== from) return; onKO(m); NET.bcast(m, from); }
     else if (m.t === 'spawn') { e.alive = true; e.hp = 100; e.prot = 1.2; NET.bcast({ t:'spawn', id:from }, from); }
@@ -134,32 +143,40 @@ function hostConn(c) {
 }
 
 /* ---------- guest ---------- */
-function netJoin(code, quiet) {
+// join one lobby, or knock on several at once (Quick Play) and take whichever answers first
+function netJoin(code, quiet, wait) {
+  const codes = Array.isArray(code) ? code : [code];
   return new Promise(async res => {
     netLeave();
-    if (!quiet) UI.busy('Joining ' + code + '…');
+    if (!quiet) UI.busy('Joining ' + codes[0] + '…');
     let Peer; try { Peer = await netLoadLib(); } catch (e) { UI.busy(null); UI.toast('Could not load online play. Check your internet.'); return res('lib'); }
     const r = await netOpenPeer(Peer);
-    if (!r.peer) { UI.busy(null); return res('error'); }
-    let done = false; const fin = v => { if (done) return; done = true; clearTimeout(to); if (!quiet || v === 'ok') UI.busy(null); if (v !== 'ok') { try { r.peer.destroy(); } catch (e) {} } res(v); };
-    const to = setTimeout(() => fin('timeout'), 9000);
-    r.peer.on('error', e => { if (e && e.type === 'peer-unavailable') fin('none'); });
-    const c = r.peer.connect(PID(code), { reliable:true });
-    c.on('open', () => c.send({ t:'hello', name:PROG.name(), w:PROG.loadout().primary, camo:PROG.camoFor(PROG.loadout().primary) }));
-    c.on('data', m => {
-      if (!m || typeof m !== 'object') return;
-      if (m.t === 'full') return fin('full');
-      if (m.t === 'welcome') {
-        Object.assign(NET, { role:'guest', peer:r.peer, host:c, myId:m.you, code:m.code || code, pub:/^PUB/.test(code) });
-        startMatch(m.mode, m.rules, true);
-        ME.team = m.team; G.timeLeft = m.tl; M.hillI = m.hill || 0; if (G.rules.koth) { M.hill = HILLS[M.hillI]; hillMesh(); }
-        for (const x of m.ents) { const e = upsertEnt(x); if (e) e.alive = false; }
-        spawnEnt(ME); HUD.board();
-        return fin('ok');
-      }
-      guestMsg(m);
-    });
-    c.on('close', () => { if (done && NET.host === c) { netLeave(); if (G.state === 'play' || G.state === 'paused') { UI.toast('The host left the match.'); leaveMatch(); } } else fin('closed'); });
+    if (!r.peer) { UI.busy(null); return res(r.err === 'timeout' ? 'timeout' : 'error'); }
+    let done = false, dead = 0, full = 0; const conns = [];
+    const fin = v => { if (done) return; done = true; clearTimeout(to); if (!quiet || v === 'ok') UI.busy(null); if (v !== 'ok') { try { r.peer.destroy(); } catch (e) {} } res(v); };
+    const to = setTimeout(() => fin('timeout'), wait || 9000);
+    const gone = () => { if (dead + full >= codes.length) fin(full && !dead ? 'full' : full ? 'full' : 'none'); };
+    r.peer.on('error', e => { if (e && e.type === 'peer-unavailable') { dead++; gone(); } });
+    for (const cd of codes) {
+      const c = r.peer.connect(PID(cd), { reliable:true, serialization:'json' }); conns.push(c);
+      c.on('open', () => c.send({ t:'hello', name:PROG.name(), w:PROG.loadout().primary, camo:PROG.camoFor(PROG.loadout().primary) }));
+      c.on('data', m => {
+        if (!m || typeof m !== 'object') return;
+        if (!done && m.t === 'full') { full++; try { c.close(); } catch (e) {} return gone(); }
+        if (!done && m.t === 'welcome') {
+          for (const o of conns) if (o !== c) try { o.close(); } catch (e) {}
+          Object.assign(NET, { role:'guest', peer:r.peer, host:c, myId:m.you, code:m.code || cd, pub:/^PUB/.test(cd) });
+          startMatch(m.mode, m.rules, true);
+          ME.team = m.team; G.timeLeft = m.tl; M.hillI = m.hill || 0; if (G.rules.koth) { M.hill = HILLS[M.hillI]; hillMesh(); }
+          for (const x of m.ents) { const e = upsertEnt(x); if (e) e.alive = false; }
+          spawnEnt(ME); HUD.board();
+          return fin('ok');
+        }
+        if (done && NET.host === c) guestMsg(m);
+      });
+      c.on('close', () => { if (done && NET.host === c) { netLeave(); if (G.state === 'play' || G.state === 'paused') { UI.toast('The host left the match.'); leaveMatch(); } } });
+      c.on('error', () => { if (!done) { dead++; gone(); } });
+    }
   });
 }
 function guestMsg(m) {
@@ -169,6 +186,7 @@ function guestMsg(m) {
     for (const g in m.sc) { const s = M.score(M.lid(g)), v = m.sc[g]; s.k = v[0]; s.d = v[1]; s.hs = v[2]; s.s = v[3]; }
   }
   else if (m.t === 'fx') renderFx(m);
+  else if (m.t === 'fxb' && Array.isArray(m.a)) for (const f of m.a) renderFx(f);
   else if (m.t === 'dmg') { if (M.lid(m.to) === 'me') applyDamage(ME, M.lid(m.from), clamp(+m.dmg || 0, 0, 250), m.i || {}); }
   else if (m.t === 'ko') onKO(m);
   else if (m.t === 'spawn') { const e = M.ents.get(M.lid(m.id)); if (e) { e.alive = true; e.prot = 1.2; } }
@@ -185,20 +203,22 @@ addBot = function (team) { const e = _addBot(team); if (NET.role === 'host') NET
 /* ---------- quick play: join a public lobby for the mode, or open one ---------- */
 async function quickPlay(mode) {
   UI.busy('Finding a match…');
-  for (let n = 1; n <= 4; n++) {
-    const code = 'PUB' + mode.toUpperCase() + n;
-    const r = await netJoin(code, true);
-    if (r === 'ok') return;
-    if (r === 'lib') return;
-    if (r === 'none' || r === 'timeout') {
-      UI.busy('Opening a new match…');
-      const h = await netHost(code, mode, {}, true);
-      if (h === 'ok') { UI.toast('You opened a public match. Players will drop in, bots fill the empty spots.'); return; }
-      if (h === 'lib') return;
-    }
+  const t0 = performance.now(), codes = [1, 2, 3, 4].map(n => 'PUB' + mode.toUpperCase() + n);
+  // 1) ask all four public lobbies at once; the first host that answers lets you in
+  const r = await netJoin(codes, true, 7000);
+  if (r === 'ok') return;
+  if (r === 'lib') return;
+  // 2) nobody answered: open the first free public lobby yourself (bots fill it until people arrive)
+  if (r !== 'error') for (const code of codes) {
+    if (performance.now() - t0 > 22000) break;
+    UI.busy('Opening a new match…');
+    const h = await netHost(code, mode, {}, true);
+    if (h === 'ok') { UI.toast('You opened a public match. Players will drop in, bots fill the empty spots.'); return; }
+    if (h === 'lib' || h === 'error') break;
   }
+  // 3) online play is unreachable right now: play with bots straight away
   UI.busy(null);
-  UI.toast('Online play is busy. Starting a match with bots instead.');
+  UI.toast('Online play is busy or blocked on this network. Starting a match with bots instead.');
   startMatch(mode, {}, false);
 }
 function leaveMatch() {

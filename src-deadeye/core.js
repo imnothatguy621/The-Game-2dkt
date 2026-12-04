@@ -4,19 +4,24 @@ const V3 = THREE.Vector3;
 if (!THREE.Object3D.prototype.removeFromParent) THREE.Object3D.prototype.removeFromParent = function () { if (this.parent) this.parent.remove(this); return this; };
 if (!THREE.Object3D.prototype.clear) THREE.Object3D.prototype.clear = function () { while (this.children.length) this.remove(this.children[0]); return this; };
 const $ = id => document.getElementById(id);
+// free the GPU buffers of a removed object (gun-pack geometry is shared and kept)
+const disposeTree = o => o && o.traverse(m => { if (m.geometry && !m.geometry.userData.keep) m.geometry.dispose(); });
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rnd = (a, b) => a + Math.random() * (b - a);
 const lerp = (a, b, k) => a + (b - a) * k;
 const MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
 const SET = (() => { const d = { sens:1, tsens:1, fov:90, q:MOBILE ? 1 : 2, vol:.8, invert:false, dyn:true, showFps:false, botSkill:1, map:'random' }; try { return Object.assign(d, JSON.parse(localStorage.getItem('dp_set') || '{}')); } catch (e) { return d; } })();
+if (SET.shadows == null) SET.shadows = SET.q >= 2;   // sun shadows cost a second render pass: on for Sharp, a choice elsewhere
 const saveSet = () => { try { localStorage.setItem('dp_set', JSON.stringify(SET)); } catch (e) {} };
 
 const canvas = $('c');
 if (!(() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } })()) { __bootShow('This device or browser has 3D graphics (WebGL) turned off, so the game can\'t start.<br><small>On iPad: Settings → Safari → Advanced → Feature Flags, or try another browser.</small>'); throw new Error('no webgl'); }
 const renderer = new THREE.WebGLRenderer({ canvas, antialias:SET.q >= 2 || (SET.q === 1 && !MOBILE), powerPreference:'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio || 1, SET.q >= 2 ? 1.75 : SET.q === 1 ? 1.25 : 1));
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, SET.q >= 2 ? 1.75 : SET.q === 1 ? (MOBILE ? 1.1 : 1.25) : 1));
 renderer.outputEncoding = THREE.sRGBEncoding;
-renderer.shadowMap.enabled = SET.q >= 1; renderer.shadowMap.type = SET.q >= 2 ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+// iPads drop the 3D context when memory runs low: say so and offer a reload instead of a frozen screen
+canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;z-index:99999;display:grid;place-items:center;background:rgba(5,8,14,.85);color:#fff;font:600 17px system-ui;text-align:center;padding:20px'; d.innerHTML = 'The graphics stopped (the device ran low on memory).<br><small style="opacity:.7">Tip: Settings → Graphics → Fastest uses less memory.</small><br><br><button onclick="location.reload()" style="font:inherit;padding:12px 22px;border-radius:12px;border:0;background:#2f7cf6;color:#fff">Reload</button>'; document.body.appendChild(d); }, false);
+renderer.shadowMap.enabled = SET.shadows; renderer.shadowMap.type = SET.q >= 2 ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xc9dcef, 70, 220);
 const camera = new THREE.PerspectiveCamera(SET.fov, 1, .05, 600);
@@ -67,7 +72,7 @@ addEventListener('resize', resize);
 
 /* ---------- lights & sky ---------- */
 const HEMI = new THREE.HemisphereLight(0xdce9fb, 0x6f6656, .62); scene.add(HEMI);
-const MOON = new THREE.DirectionalLight(0xfff1dc, .95); MOON.position.set(-30, 60, 25); MOON.castShadow = SET.q >= 1;
+const MOON = new THREE.DirectionalLight(0xfff1dc, .95); MOON.position.set(-30, 60, 25); MOON.castShadow = SET.shadows;
 MOON.shadow.mapSize.set(SET.q >= 2 ? 2048 : 1024, SET.q >= 2 ? 2048 : 1024); Object.assign(MOON.shadow.camera, { left:-32, right:32, top:32, bottom:-32, near:5, far:160 }); MOON.shadow.bias = -.0006; MOON.shadow.normalBias = .03; MOON.shadow.radius = 3;
 scene.add(MOON); scene.add(MOON.target);
 {
@@ -187,7 +192,7 @@ function flushStatic() {
     const P = new Float32Array(n * 3), N = new Float32Array(n * 3); let o = 0;
     for (const g of list) { P.set(g.attributes.position.array, o * 3); N.set(g.attributes.normal.array, o * 3); o += g.attributes.position.count; g.dispose(); }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3)); geo.computeBoundingSphere();
-    const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = SET.q >= 1; m.matrixAutoUpdate = false; m.updateMatrix(); ARENA.add(m);
+    const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = SET.shadows; m.matrixAutoUpdate = false; m.updateMatrix(); ARENA.add(m);
   }
   STATIC.clear();
 }
@@ -295,7 +300,7 @@ const M4 = (fx, fz) => [[1, 1], [-1, 1], [1, -1], [-1, -1]].filter(([a, b]) => (
 function buildFoundry() {
   const S = 34;
   // floor with painted lane lines
-  const f = new THREE.Mesh(new THREE.PlaneGeometry(S * 2, S * 2), MAT.floor); f.rotation.x = -Math.PI / 2; f.receiveShadow = SET.q >= 1; ARENA.add(f);
+  const f = new THREE.Mesh(new THREE.PlaneGeometry(S * 2, S * 2), MAT.floor); f.rotation.x = -Math.PI / 2; f.receiveShadow = SET.shadows; ARENA.add(f);
   for (const s of [1, -1]) { vbox(-9, 9, 0, .02, s * 11 - .09, s * 11 + .09, MAT.yellow, .005); vbox(s * 11 - .09, s * 11 + .09, 0, .02, -9, 9, MAT.yellow, .005); }
   // outer walls: slate with concrete buttresses, a cap and a run of pipes
   box(-S - 1, S + 1, 0, 9, -S - 1, -S, MAT.dark, { pen:0, cap:MAT.trim }); box(-S - 1, S + 1, 0, 9, S, S + 1, MAT.dark, { pen:0, cap:MAT.trim });
@@ -357,9 +362,22 @@ const WORLD = { floor:true, hx:34, hz:34, killY:-20, teamAxis:'x', navStep:3, id
 /* ---------- collision queries ---------- */
 function rampH(s, x, z) { return s.axis === 'x' ? lerp(s.h0, s.h1, clamp((x - s.x0) / (s.x1 - s.x0), 0, 1)) : lerp(s.h0, s.h1, clamp((z - s.z0) / (s.z1 - s.z0), 0, 1)); }
 // highest walkable surface under (x,z) that is not above maxY
+// spatial grid over the solids so collision checks look at nearby blocks only (rebuilt when solids change)
+const SG = { cell:6, map:null, n:-1, off:false, none:[] };
+const sgKey = (i, j) => (i + 4096) * 8192 + (j + 4096);
+function sgBuild() {
+  const c = SG.cell, m = new Map();
+  for (const s of SOLIDS) for (let i = Math.floor((s.x0 - 1.6) / c); i <= Math.floor((s.x1 + 1.6) / c); i++) for (let j = Math.floor((s.z0 - 1.6) / c); j <= Math.floor((s.z1 + 1.6) / c); j++) { const k = sgKey(i, j); let a = m.get(k); if (!a) m.set(k, a = []); a.push(s); }
+  SG.map = m; SG.n = SOLIDS.length;
+}
+function solidsNear(x, z) {
+  if (SG.off) return SOLIDS;
+  if (SG.n !== SOLIDS.length || !SG.map) sgBuild();
+  return SG.map.get(sgKey(Math.floor(x / SG.cell), Math.floor(z / SG.cell))) || SG.none;
+}
 function floorAt(x, z, maxY, r) {
   let best = WORLD.floor ? 0 : -1000; r = r || 0;
-  for (const s of SOLIDS) {
+  for (const s of solidsNear(x, z)) {
     if (s.off) continue;
     if (x < s.x0 - r || x > s.x1 + r || z < s.z0 - r || z > s.z1 + r) continue;
     const top = s.t === 'box' ? s.y1 : rampH(s, clamp(x, s.x0, s.x1), clamp(z, s.z0, s.z1));
@@ -372,7 +390,7 @@ function floorAt(x, z, maxY, r) {
 // push a cylinder (feet y, height hgt, radius r) out of walls; returns true if hit
 function pushOut(p, hgt, r, step) {
   let hit = false;
-  for (const s of SOLIDS) {
+  for (const s of solidsNear(p.x, p.z)) {
     if (s.off) continue;
     if (p.x < s.x0 - r || p.x > s.x1 + r || p.z < s.z0 - r || p.z > s.z1 + r) continue;
     let top, bot = s.t === 'box' ? s.y0 : 0;
@@ -388,15 +406,23 @@ function pushOut(p, hgt, r, step) {
 }
 function ceilingAt(x, z, fromY, r) {
   let best = 1e9;
-  for (const s of SOLIDS) { if (s.off) continue; if (x < s.x0 - r || x > s.x1 + r || z < s.z0 - r || z > s.z1 + r) continue; const y0 = s.t === 'box' ? s.y0 : s.thick ? rampH(s, clamp(x, s.x0, s.x1), clamp(z, s.z0, s.z1)) - s.thick : 0; if (y0 <= fromY) continue; best = Math.min(best, y0); }
+  for (const s of solidsNear(x, z)) { if (s.off) continue; if (x < s.x0 - r || x > s.x1 + r || z < s.z0 - r || z > s.z1 + r) continue; const y0 = s.t === 'box' ? s.y0 : s.thick ? rampH(s, clamp(x, s.x0, s.x1), clamp(z, s.z0, s.z1)) - s.thick : 0; if (y0 <= fromY) continue; best = Math.min(best, y0); }
   return best;
 }
 
 /* ---------- raycasts ---------- */
 // returns sorted list of wall hits along the ray up to maxD: [{d, s, n}]
+const _rs = new Set();
+function solidsAlong(o, dir, maxD) {
+  if (SG.off || maxD > 70) return SOLIDS;
+  if (SG.n !== SOLIDS.length || !SG.map) sgBuild();
+  _rs.clear(); const st = SG.cell * .45, n = Math.ceil(maxD / st);
+  for (let i = 0; i <= n; i++) { const t = Math.min(maxD, i * st), a = SG.map.get(sgKey(Math.floor((o.x + dir.x * t) / SG.cell), Math.floor((o.z + dir.z * t) / SG.cell))); if (a) for (const s of a) _rs.add(s); }
+  return _rs;
+}
 function rayWorld(o, dir, maxD, all) {
   const hits = [];
-  for (const s of SOLIDS) {
+  for (const s of solidsAlong(o, dir, maxD)) {
     if (s.off) continue;
     let tmin = 0, tmax = maxD, nAxis = -1, nSign = 0;
     const bx = [s.x0, s.x1], by = s.t === 'box' ? [s.y0, s.y1] : [s.thick ? Math.min(s.h0, s.h1) - s.thick : 0, Math.max(s.h0, s.h1)], bz = [s.z0, s.z1];
@@ -442,40 +468,65 @@ function raySphere(o, d, c, r, maxD) {
 function lineOfSight(a, b) { const d = new V3().subVectors(b, a), L = d.length(); d.divideScalar(L); const h = rayWorld(a, d, L); return !h || h.d >= L - .05; }
 
 /* ---------- particles (sparks, KO cubes) ---------- */
-const PART = { list:[], geo:new THREE.BoxGeometry(.12, .12, .12) };
-const partMats = {};
-function partMat(col) { if (!partMats[col]) partMats[col] = new THREE.MeshLambertMaterial({ color:col }); return partMats[col]; }
+/* ---------- particles and tracers: one draw call each (instancing / one shared line buffer) ---------- */
+const PART = { list:[], max:500, mesh:null, dummy:new THREE.Object3D(), col:new THREE.Color() };
+{
+  const im = new THREE.InstancedMesh(new THREE.BoxGeometry(.12, .12, .12), new THREE.MeshLambertMaterial({ color:0xffffff }), PART.max);
+  im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.count = 0; im.frustumCulled = false;
+  im.setColorAt(0, PART.col.set(0xffffff)); scene.add(im); PART.mesh = im;
+}
 function burst(pos, col, n, speed, life, size) {
   for (let i = 0; i < n; i++) {
-    if (PART.list.length > 400) PART.list.shift().m.removeFromParent();
-    const m = new THREE.Mesh(PART.geo, partMat(col)); m.position.copy(pos); m.userData.s = size || 1; m.scale.setScalar(size || 1); scene.add(m);
-    const v = new V3(rnd(-1, 1), rnd(-.2, 1.2), rnd(-1, 1)).normalize().multiplyScalar(speed * rnd(.4, 1));
-    PART.list.push({ m, v, t:0, life:life * rnd(.6, 1.1), spin:new V3(rnd(-8, 8), rnd(-8, 8), rnd(-8, 8)) });
+    if (PART.list.length >= PART.max) PART.list.shift();
+    PART.list.push({ p:pos.clone(), v:new V3(rnd(-1, 1), rnd(-.2, 1.2), rnd(-1, 1)).normalize().multiplyScalar(speed * rnd(.4, 1)), t:0, life:life * rnd(.6, 1.1), s:size || 1, col, rx:0, ry:0, sx:rnd(-8, 8), sy:rnd(-8, 8) });
   }
 }
 function partTick(dt) {
-  for (let i = PART.list.length - 1; i >= 0; i--) {
-    const p = PART.list[i]; p.t += dt; p.v.y -= 14 * dt; p.m.position.addScaledVector(p.v, dt);
-    if (p.m.position.y < .06) { p.m.position.y = .06; p.v.y *= -.3; p.v.x *= .7; p.v.z *= .7; }
-    p.m.rotation.x += p.spin.x * dt; p.m.rotation.y += p.spin.y * dt;
-    const k = 1 - p.t / p.life; p.m.scale.setScalar(Math.max(.01, k) * (p.m.userData.s || 1));
-    if (p.t > p.life) { p.m.removeFromParent(); PART.list.splice(i, 1); }
+  const L = PART.list, im = PART.mesh, d = PART.dummy;
+  let w = 0;
+  for (let i = 0; i < L.length; i++) {
+    const p = L[i]; p.t += dt; if (p.t > p.life) continue;
+    p.v.y -= 14 * dt; p.p.addScaledVector(p.v, dt);
+    if (p.p.y < .06) { p.p.y = .06; p.v.y *= -.3; p.v.x *= .7; p.v.z *= .7; }
+    p.rx += p.sx * dt; p.ry += p.sy * dt;
+    d.position.copy(p.p); d.rotation.set(p.rx, p.ry, 0); d.scale.setScalar(Math.max(.01, 1 - p.t / p.life) * p.s); d.updateMatrix();
+    im.setMatrixAt(w, d.matrix); im.setColorAt(w, PART.col.setHex(p.col)); L[w++] = p;
   }
+  L.length = w; im.count = w;
+  im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
 }
-/* tracers */
-const TRACERS = [];
+const TRC = { max:96, list:[], geo:new THREE.BufferGeometry() };
+{
+  TRC.pos = new Float32Array(TRC.max * 6); TRC.colA = new Float32Array(TRC.max * 6);
+  TRC.geo.setAttribute('position', new THREE.BufferAttribute(TRC.pos, 3).setUsage(THREE.DynamicDrawUsage));
+  TRC.geo.setAttribute('color', new THREE.BufferAttribute(TRC.colA, 3).setUsage(THREE.DynamicDrawUsage));
+  TRC.lines = new THREE.LineSegments(TRC.geo, new THREE.LineBasicMaterial({ vertexColors:true, transparent:true, blending:THREE.AdditiveBlending, depthWrite:false }));
+  TRC.lines.frustumCulled = false; scene.add(TRC.lines);
+}
+const TRACERS = TRC.list, _tc = new THREE.Color();
 function tracer(a, b, col, w) {
-  const g = new THREE.BufferGeometry().setFromPoints([a, b]);
-  const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color:col || 0xfff2a8, transparent:true, opacity:.8 }));
-  scene.add(l); TRACERS.push({ l, t:0, life:w || .22 });
+  if (TRC.list.length >= TRC.max) TRC.list.shift();
+  TRC.list.push({ a:a.clone(), b:b.clone(), c:col || 0xfff2a8, t:0, life:w || .22 });
 }
-function tracerTick(dt) { for (let i = TRACERS.length - 1; i >= 0; i--) { const t = TRACERS[i]; t.t += dt; t.l.material.opacity = .8 * (1 - t.t / t.life); if (t.t > t.life) { t.l.removeFromParent(); t.l.geometry.dispose(); TRACERS.splice(i, 1); } } }
+function tracerTick(dt) {
+  const L = TRC.list; let n = 0;
+  for (let i = 0; i < L.length; i++) {
+    const t = L[i]; t.t += dt; if (t.t > t.life) continue;
+    const k = .9 * (1 - t.t / t.life); _tc.setHex(t.c).multiplyScalar(k);
+    const o = n * 6; TRC.pos[o] = t.a.x; TRC.pos[o + 1] = t.a.y; TRC.pos[o + 2] = t.a.z; TRC.pos[o + 3] = t.b.x; TRC.pos[o + 4] = t.b.y; TRC.pos[o + 5] = t.b.z;
+    TRC.colA[o] = TRC.colA[o + 3] = _tc.r; TRC.colA[o + 1] = TRC.colA[o + 4] = _tc.g; TRC.colA[o + 2] = TRC.colA[o + 5] = _tc.b;
+    L[n++] = t;
+  }
+  L.length = n; TRC.geo.setDrawRange(0, n * 2);
+  TRC.geo.attributes.position.needsUpdate = true; TRC.geo.attributes.color.needsUpdate = true;
+}
 
 /* ---------- audio ---------- */
 const AU = { ctx:null };
 function audioInit() { if (AU.ctx) { if (AU.ctx.state === 'suspended') AU.ctx.resume(); return; } try { AU.ctx = new (window.AudioContext || window.webkitAudioContext)(); AU.out = AU.ctx.createGain(); AU.out.gain.value = SET.vol; AU.out.connect(AU.ctx.destination); const len = AU.ctx.sampleRate; AU.noise = AU.ctx.createBuffer(1, len, AU.ctx.sampleRate); const d = AU.noise.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1; } catch (e) {} }
 function sfx(kind, vol, pan) {
   const c = AU.ctx; if (!c) return; const t = c.currentTime; vol = (vol == null ? 1 : vol);
+  if (vol < .03) return; if (t - (AU.wT || 0) > .1) { AU.wT = t; AU.wN = 0; } if (++AU.wN > 10 && vol < .6) return;
   const out = c.createGain(); out.gain.value = vol; let dest = out;
   if (pan && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = clamp(pan, -1, 1); out.connect(p); p.connect(AU.out); } else out.connect(AU.out);
   const noise = (dur, f, q, g0) => { const s = c.createBufferSource(); s.buffer = AU.noise; const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = q; const g = c.createGain(); g.gain.setValueAtTime(g0, t); g.gain.exponentialRampToValueAtTime(.001, t + dur); s.connect(bp); bp.connect(g); g.connect(dest); s.start(t); s.stop(t + dur); };

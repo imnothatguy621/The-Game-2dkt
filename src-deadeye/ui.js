@@ -112,7 +112,8 @@ const UI = {
       ${r('tsens', 'Touch sensitivity', .2, 3, .05, v => (+v).toFixed(2))}
       ${r('fov', 'Field of view', 70, 110, 1)}
       ${r('vol', 'Volume', 0, 1, .05, v => Math.round(v * 100) + '%')}
-      <label>Graphics <select data-s="q"><option value="0" ${SET.q == 0 ? 'selected' : ''}>Fastest</option><option value="1" ${SET.q == 1 ? 'selected' : ''}>Balanced</option><option value="2" ${SET.q == 2 ? 'selected' : ''}>Sharp (shadows)</option></select></label>
+      <label>Graphics <select data-s="q"><option value="0" ${SET.q == 0 ? 'selected' : ''}>Fastest</option><option value="1" ${SET.q == 1 ? 'selected' : ''}>Balanced</option><option value="2" ${SET.q == 2 ? 'selected' : ''}>Sharp</option></select></label>
+      <label class="chk"><input type="checkbox" data-s="shadows" ${SET.shadows ? 'checked' : ''}> Sun shadows (prettier, slower on tablets)</label>
       <label>Bot difficulty <select data-k="skill">${BOT_SKILL.map((b, i) => `<option value="${i}" ${G.botSkill === i ? 'selected' : ''}>${b.n}</option>`).join('')}</select></label>
       <label class="tog"><input type="checkbox" data-s="dyn" ${SET.dyn ? 'checked' : ''}> Dynamic resolution (keeps frame rate smooth)</label>
       <label class="tog"><input type="checkbox" data-s="showFps" ${SET.showFps ? 'checked' : ''}> Show frame rate</label>
@@ -169,13 +170,14 @@ const UI = {
     if (i.dataset.s) {
       const k = i.dataset.s; const v = i.type === 'checkbox' ? i.checked : i.tagName === 'SELECT' ? +i.value : +i.value;
       if (k === 'q' && v !== SET.q) this._qchg = true;
+      if (k === 'shadows') this._qchg = true;
       SET[k] = v; saveSet();
       if (k === 'fov') { camera.fov = SET.fov; camera.updateProjectionMatrix(); }
       if (k === 'vol' && AU.out) AU.out.gain.value = SET.vol;
       if (k === 'dyn' && !v) dynInit();
       if (k === 'showFps' && !v) $('fps').textContent = '';
       if (i.type === 'range') { const b = i.previousElementSibling; b.textContent = k === 'vol' ? Math.round(v * 100) + '%' : k === 'fov' ? v : v.toFixed(2); }
-      if (k === 'q') this.show('settings');
+      if (k === 'q' || k === 'shadows') this.show('settings');
     }
   },
   act(a, v, b) {

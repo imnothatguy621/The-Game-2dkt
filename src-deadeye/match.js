@@ -198,7 +198,7 @@ function matchTick(dt) {
 const inHill = e => M.hill && Math.hypot(e.pos.x - M.hill.x, e.pos.z - M.hill.z) < M.hill.r && Math.abs(e.pos.y - M.hill.y) < 1.5;
 const HILL = {};
 function hillMesh() {
-  if (HILL.mesh) HILL.mesh.removeFromParent(); HILL.mesh = null; if (!M.hill) return;
+  if (HILL.mesh) { HILL.mesh.removeFromParent(); disposeTree(HILL.mesh); } HILL.mesh = null; if (!M.hill) return;
   const g = new THREE.Group(), h = M.hill;
   HILL.ring = new THREE.Mesh(new THREE.RingGeometry(h.r - .25, h.r, 48), new THREE.MeshBasicMaterial({ color:0xffc83d, transparent:true, side:THREE.DoubleSide, depthWrite:false }));
   HILL.ring.rotation.x = -Math.PI / 2; HILL.ring.position.y = .06; g.add(HILL.ring);
@@ -260,7 +260,7 @@ const HUD = {
 
 /* ---------- dynamic resolution keeps the frame rate high on tablets ---------- */
 const DYN = { pr:0, max:1, acc:0, n:0, t:0 };
-function dynInit() { DYN.max = Math.min(devicePixelRatio || 1, SET.q >= 2 ? 2 : SET.q === 1 ? 1.5 : 1); DYN.pr = DYN.max; renderer.setPixelRatio(DYN.pr); resize(); }
+function dynInit() { DYN.max = Math.min(devicePixelRatio || 1, SET.q >= 2 ? (MOBILE ? 1.5 : 2) : SET.q === 1 ? (MOBILE ? 1.15 : 1.5) : 1); DYN.pr = DYN.max; renderer.setPixelRatio(DYN.pr); resize(); }
 function dynTick(dt) {
   if (!SET.dyn) return;
   DYN.acc += dt; DYN.n++; DYN.t += dt;
@@ -270,6 +270,8 @@ function dynTick(dt) {
   if (avg > 1 / 50) pr = Math.max(.55, pr - (avg > 1 / 35 ? .2 : .1));
   else if (avg < 1 / 58 && pr < DYN.max) pr = Math.min(DYN.max, pr + .05);
   if (Math.abs(pr - DYN.pr) > .01) { DYN.pr = pr; renderer.setPixelRatio(pr); resize(); }
+  // still slow at the lowest resolution: switch shadows off for this session
+  if (pr <= .56 && avg > 1 / 40 && renderer.shadowMap.enabled) { DYN.slow = (DYN.slow || 0) + 1; if (DYN.slow >= 3) { renderer.shadowMap.enabled = false; MOON.castShadow = false; scene.traverse(o => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; for (const m of ms) m.needsUpdate = true; } }); DYN.slow = 0; } }
   $('fps').textContent = SET.showFps ? Math.round(1 / avg) + ' fps · ' + Math.round(pr * 100) + '%' : '';
 }
 

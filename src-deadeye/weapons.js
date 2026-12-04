@@ -140,7 +140,7 @@ const FLASH = new THREE.Sprite(new THREE.SpriteMaterial({ map:(() => { const cv 
 FLASH.scale.setScalar(.25); FLASH.visible = false; vmScene.add(FLASH);
 const vmSmall = w => w.pistol || w.fire === 'melee' || w.fire === 'util';
 function equipVM() {
-  const w = WEAP.cur(); if (WEAP.vm) VM.remove(WEAP.vm);
+  const w = WEAP.cur(); if (WEAP.vm) { VM.remove(WEAP.vm); disposeTree(WEAP.vm); }
   WEAP.vm = gunMesh(w, PROG.camoFor(w.id)); WEAP.vm.scale.setScalar(vmSmall(w) ? .6 : .42); WEAP.vmW = w.id; VM.add(WEAP.vm);
   WEAP.swapT = .3; WEAP.scope = 0; WEAP.holding = false; WEAP.spin = 0; WEAP.charge = 0; WEAP.burstQ = 0;
   if (WEAP.ammo[w.id] == null) WEAP.ammo[w.id] = w.mag;
@@ -211,10 +211,10 @@ function fireShot(owner, w, org, dir, mz, spread, power) {
   for (let i = 0; i < n; i++) {
     const d = n > 1 ? spreadDir(dir.clone(), spread) : dir;
     const h = hitscan(org, d, 300, owner, w.pen || 0);
-    if (n === 1 || i % 2 === 0) {
-      tracer(mz, h.point, w.beam || (w.rail ? 0x7cf7ff : w.chain ? 0x8fb4ff : 0xfff2a8), w.beam ? .12 : w.rail ? .5 : n > 1 ? .1 : .2);
-      M.netFx({ k:'tr', w:w.id, a:[r2(mz.x), r2(mz.y), r2(mz.z)], b:[r2(h.point.x), r2(h.point.y), r2(h.point.z)], by:owner === 'me' ? undefined : owner });
-    }
+    if (n === 1 || i % 2 === 0) tracer(mz, h.point, w.beam || (w.rail ? 0x7cf7ff : w.chain ? 0x8fb4ff : 0xfff2a8), w.beam ? .12 : w.rail ? .5 : n > 1 ? .1 : .2);
+    // online: one tracer per pull carries the sound; fast guns send every other shot, shotguns three pellets
+    if ((n === 1 && (w.cycle >= .08 || (NET.trN = (NET.trN || 0) + 1) % 2)) || (n > 1 && i % 3 === 0))
+      M.netFx({ k:'tr', w:w.id, s:i === 0 ? 1 : undefined, a:[r2(mz.x), r2(mz.y), r2(mz.z)], b:[r2(h.point.x), r2(h.point.y), r2(h.point.z)], by:owner === 'me' ? undefined : owner });
     if (h.ent) {
       let dmg = (h.head ? w.head : w.body) * falloff(w, h.d) * dmgBoost(owner); if (h.walls) dmg *= Math.pow(.72, h.walls);
       const a = acc.get(h.ent) || { dmg:0, head:false, d:h.d, walls:h.walls, p:h.point }; a.dmg += dmg; a.head = a.head || h.head; acc.set(h.ent, a);
@@ -400,7 +400,6 @@ function playerShot(w, spread, power) {
   sfx(w.snd, w.silent ? .35 : 1);
   CAMK.kick += w.kick || (w.bolt ? .045 : w.id === 'cannon' ? .08 : w.fire === 'auto' || w.fire === 'spin' ? .006 : .02); WEAP.recoil = w.fire === 'spin' ? .35 : 1;
   FLASH.visible = !w.silent && !w.proj; FLASH.material.rotation = Math.random() * 6;
-  if (!w.proj) M.netFx({ k:'shot', w:w.id, o:[r2(mz.x), r2(mz.y), r2(mz.z)] });
   fireShot('me', w, w.proj ? org : org, dir, mz, spread, power);
   HUD.ammo(); return true;
 }

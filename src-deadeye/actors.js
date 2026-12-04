@@ -23,7 +23,7 @@ function buildOperator(col, name, wid, camo) {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const key = new THREE.Color(col).getHexString();
   const shirt = opMat('shirt' + key, col, .55), pants = opMat('pants', 0x34405a, .7), skin = opMat('skin', 0xffd447, .5), shoe = opMat('shoe', 0x24272d, .6);
-  const shadow = SET.q >= 1;
+  const shadow = SET.shadows;
   const add = (geo, mat, x, y, z, parent) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.castShadow = shadow; (parent || body).add(o); return o; };
   const legs = [];
   for (const sd of [-1, 1]) {
@@ -57,7 +57,7 @@ function buildOperator(col, name, wid, camo) {
 const _ik = new V3(), _DN = new V3(0, -1, 0);
 // a block arm simply points its hand at a spot on the gun
 function armAim(arm, T) { arm.sh.quaternion.setFromUnitVectors(_DN, _ik.copy(T).sub(arm.sh.position).normalize()); }
-function disposeOp(A) { if (!A) return; A.root.removeFromParent(); if (A.tag) A.tag.material.map.dispose(); }
+function disposeOp(A) { if (!A) return; A.root.removeFromParent(); disposeTree(A.root); if (A.tag) A.tag.material.map.dispose(); }
 function animOp(e, dt) {
   const A = e.av; if (!A) return;
   A.root.visible = e.alive && !(e.isLocal);
@@ -80,7 +80,7 @@ function animOp(e, dt) {
 }
 function setOpGun(A, wid, camo) {
   if (A.gunId === wid + camo) return; A.gunId = wid + camo;
-  A.gunHolder.clear(); const w = WBY[wid] || WBY.scout; const g = gunMesh(w, camo || 'none', true); if (!ASSETS.guns) g.scale.setScalar(1.5); A.gunHolder.add(g);
+  for (const c of A.gunHolder.children) disposeTree(c); A.gunHolder.clear(); const w = WBY[wid] || WBY.scout; const g = gunMesh(w, camo || 'none', true); if (!ASSETS.guns) g.scale.setScalar(1.5); A.gunHolder.add(g);
   A.pistol = !!(w.pistol || w.melee);
   const gs = g.userData.s, gp = g.userData.grip, fp = g.userData.fore;
   if (gs && gp) { A.gripP = new V3(0, gp[1] * gs, -gp[0] * gs); A.foreP = fp ? new V3(0, fp[1] * gs, -fp[0] * gs) : A.gripP.clone().add(new V3(-.03, -.03, -.02)); }
@@ -91,9 +91,10 @@ function setOpGun(A, wid, camo) {
 const NAV = { nodes:[], edges:[] };
 function walkableHeights(x, z) {
   const hs = [];
-  const covered = SOLIDS.some(s => x > s.x0 - .45 && x < s.x1 + .45 && z > s.z0 - .45 && z < s.z1 + .45 && (s.t === 'box' ? s.y0 < 1.8 : s.thick ? rampH(s, clamp(x, s.x0, s.x1), clamp(z, s.z0, s.z1)) - s.thick < 1.9 : rampH(s, clamp(x, s.x0, s.x1), clamp(z, s.z0, s.z1)) > .5));
+  const near = solidsNear(x, z);
+  const covered = near.some(s => x > s.x0 - .45 && x < s.x1 + .45 && z > s.z0 - .45 && z < s.z1 + .45 && (s.t === 'box' ? s.y0 < 1.8 : s.thick ? rampH(s, clamp(x, s.x0, s.x1), clamp(z, s.z0, s.z1)) - s.thick < 1.9 : rampH(s, clamp(x, s.x0, s.x1), clamp(z, s.z0, s.z1)) > .5));
   if (!covered && WORLD.floor) hs.push(0);
-  for (const s of SOLIDS) {
+  for (const s of near) {
     if (s.noWalk || s.off) continue;
     if (x < s.x0 || x > s.x1 || z < s.z0 || z > s.z1) continue;
     const h = s.t === 'box' ? s.y1 : rampH(s, x, z);
@@ -335,7 +336,6 @@ function botShoot(e, w, aimP, S) {
   if (!w.pellets) { dir.x += rnd(-err, err); dir.y += rnd(-err, err) * .7; dir.z += rnd(-err, err); dir.normalize(); }
   sfxAt(w.snd, e.pos, w.silent ? .25 : .9);
   const mz = eye.clone().add(new V3(.2, -.25, 0).applyAxisAngle(new V3(0, 1, 0), e.yaw)).addScaledVector(dir, .7);
-  if (!w.proj) M.netFx({ k:'shot', w:w.id, o:[r2(mz.x), r2(mz.y), r2(mz.z)], by:e.id });
   fireShot(e.id, w, eye, dir, mz, w.pellets ? w.hip * .8 : err, w.fire === 'charge' ? 1 : undefined);
 }
 // bots reload when their magazine runs dry

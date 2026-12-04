@@ -27,7 +27,7 @@ function coneV(cx, cz, r, y0, h, m, seg) { addGeo(new THREE.ConeGeometry(r, h, s
 function sphV(cx, y, cz, r, m) { addGeo(new THREE.SphereGeometry(r, 14, 10), m, S(cx), y, S(cz)); }
 function beam(a, b, r, m) { const A = new V3(S(a[0]), a[1], S(a[2])), B = new V3(S(b[0]), b[1], S(b[2])), d = B.clone().sub(A), g = new THREE.CylinderGeometry(r, r, d.length(), 6); const q = new THREE.Quaternion().setFromUnitVectors(new V3(0, 1, 0), d.clone().normalize()); g.applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(q)); addGeo(g, m, (A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2); }
 function plane(y, x0, x1, z0, z1, m) { const p = new THREE.Mesh(new THREE.PlaneGeometry(S(x1 - x0), S(z1 - z0)), m); p.rotation.x = -Math.PI / 2; p.position.set(S((x0 + x1) / 2), y, S((z0 + z1) / 2)); ARENA.add(p); return p; }
-function floorMesh(hx, hz, m) { plane(0, -hx - 2, hx + 2, -hz - 2, hz + 2, m || MAT.floor).receiveShadow = SET.q >= 1; }
+function floorMesh(hx, hz, m) { plane(0, -hx - 2, hx + 2, -hz - 2, hz + 2, m || MAT.floor).receiveShadow = SET.shadows; }
 function ground(x0, x1, z0, z1, y, m) { return bx(x0, x1, (y || 0) - 1.2, y || 0, z0, z1, m || MAT.floor, { curb:false, ao:false, bevel:.12 }); }
 function perim(hx, hz, h, m, cap) {
   bx(-hx - 1, hx + 1, 0, h, -hz - 1, -hz, m, { pen:0, cap }); bx(-hx - 1, hx + 1, 0, h, hz, hz + 1, m, { pen:0, cap });
@@ -67,13 +67,15 @@ function windows(x0, x1, z, y0, y1, step, m) { for (let x = x0; x + 1.4 <= x1; x
 function windowsZ(x, z0, z1, y0, y1, step, m) { for (let z = z0; z + 1.4 <= z1; z += step) vb(x - .04, x + .04, y0, y1, z, z + 1.4, m || mt(0x2c3e55, .2, .3), .01); }
 
 /* ---------- breakable tiles ---------- */
-const TILES = { list:[], mesh:null, dummy:new THREE.Object3D() };
+const TILES = { list:[], grid:{}, mesh:null, dummy:new THREE.Object3D() };
+function tilesUnder(p) { const out = []; const gx = Math.floor(p.x / 2), gz = Math.floor(p.z / 2); for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) { const g = TILES.grid[(gx + a) * 1000 + gz + b]; if (g) out.push(...g); } return out; }
 function tileGrid(x0, z0, n, m, size, y, cols) {
   for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
     const tx = x0 + i * size, tz = z0 + j * size;
     const s = box(S(tx) + .04, S(tx + size) - .04, y - .6, y, S(tz) + .04, S(tz + size) - .04, null, { hidden:true, curb:false, ao:false });
     s.tile = TILES.list.length; s.pen = 1;
-    TILES.list.push({ s, x:S(tx + size / 2), z:S(tz + size / 2), y, w:S(size) - .08, col:cols[(i + j * 3) % cols.length], t:0, back:0 });
+    const T_ = { i:TILES.list.length, s, x:S(tx + size / 2), z:S(tz + size / 2), y, w:S(size) - .08, col:cols[(i + j * 3) % cols.length], t:0, back:0 }; TILES.list.push(T_);
+    const k = Math.floor(T_.x / 2) * 1000 + Math.floor(T_.z / 2); (TILES.grid[k] = TILES.grid[k] || []).push(T_);
   }
 }
 function tilesFlush() {
@@ -93,11 +95,11 @@ function tileSet(i, on, fromNet) {
 }
 function tilesTick(dt) {
   if (!TILES.list.length) return;
-  for (const t of TILES.list) if (t.s.off) { t.back -= dt; if (t.back <= 0) tileSet(TILES.list.indexOf(t), true, true); }
+  TILES.list.forEach((t, i) => { if (t.s.off) { t.back -= dt; if (t.back <= 0) tileSet(i, true, true); } });
   // standing on a tile for half a second breaks it (only for things this device controls)
   for (const e of M.ents.values()) {
     if (!e.alive || !e.onGround || !M.owns(e.id)) continue;
-    for (const t of TILES.list) { if (t.s.off) continue; if (Math.abs(e.pos.x - t.x) < t.w / 2 && Math.abs(e.pos.z - t.z) < t.w / 2 && Math.abs(e.pos.y - t.y) < .1) { t.t += dt; if (e.bot && t.t > .35) { e.bot.holdT = 0; if (e.bot.state === 'hold') e.bot.state = 'roam'; } if (t.t > 1) tileSet(TILES.list.indexOf(t), false); } }
+    for (const t of tilesUnder(e.pos)) { if (t.s.off) continue; if (Math.abs(e.pos.x - t.x) < t.w / 2 && Math.abs(e.pos.z - t.z) < t.w / 2 && Math.abs(e.pos.y - t.y) < .1) { t.t += dt; if (e.bot && t.t > .35) { e.bot.holdT = 0; if (e.bot.state === 'hold') e.bot.state = 'roam'; } if (t.t > 1) tileSet(t.i, false); } }
   }
 }
 
@@ -899,12 +901,13 @@ const MAP_ORDER = ['foundry', 'arena', 'backrooms', 'battleground', 'brawl', 'br
 /* ---------- loading a map ---------- */
 function loadMap(id) {
   const Mp = MAPS[id] || MAPS.foundry;
-  ARENA.traverse(o => { if (o.geometry && o.geometry !== TILES.mesh?.geometry) o.geometry.dispose(); });
-  ARENA.clear(); SOLIDS.length = 0; PADS.length = 0; SPAWNS.length = 0; HILLS_.length = 0; STATIC.clear(); AO.pos = []; AO.uv = []; MAPFX.length = 0; TILES.list = []; TILES.mesh = null;
+  const keepM = new Set(Object.values(MAT));
+  ARENA.traverse(o => { if (o.geometry) o.geometry.dispose(); const m = o.material; if (m && !Array.isArray(m) && !keepM.has(m) && m.map && m.map.isCanvasTexture && m.map !== TEX.floor && m.map !== TEX.concrete && m.map !== TEX.slate) m.map.dispose(); });
+  ARENA.clear(); SOLIDS.length = 0; PADS.length = 0; SPAWNS.length = 0; HILLS_.length = 0; STATIC.clear(); AO.pos = []; AO.uv = []; MAPFX.length = 0; TILES.list = []; TILES.grid = {}; TILES.mesh = null;
   const k = Mp.w.big ? 1 : TIGHT[Mp.id] || 1;
   Object.assign(WORLD, { floor:true, killY:-20, teamAxis:'x', navStep:3, big:false }, Mp.w, { id:Mp.id, hx:Math.round(Mp.w.hx * k), hz:Math.round(Mp.w.hz * k), navStep:Math.max(2.5, (Mp.w.navStep || 3) * Math.min(1, k + .1)) });
   applyTheme(THEMES[Mp.theme] || THEMES.day);
-  K = k; try { Mp.build(); } finally { K = 1; }
+  SG.off = true; K = k; try { Mp.build(); } finally { K = 1; SG.off = false; SG.n = -1; }
   flushStatic(); flushAO(); tilesFlush();
   HILLS.length = 0; HILLS.push(...HILLS_);
   NAV.nodes.length = 0; try { buildNav(); } catch (e) { console.warn('nav', e); }

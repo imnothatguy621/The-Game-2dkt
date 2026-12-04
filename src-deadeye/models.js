@@ -95,7 +95,7 @@ async function loadAssets() {
   if (!THREE.GLTFLoader) return;
   const L = new THREE.GLTFLoader(), get = f => new Promise((res, rej) => L.load(ASSETS.base + f, res, null, rej));
   try {
-    const g = await get('guns.glb'); ASSETS.guns = {}; for (const n of g.scene.children) ASSETS.guns[n.name] = n;
+    const g = await get('guns.glb'); ASSETS.guns = {}; for (const n of g.scene.children) ASSETS.guns[n.name] = n; g.scene.traverse(o => { if (o.geometry) o.geometry.userData.keep = true; });
     for (const w of WDEF) { const c = GUNCFG[w.id]; if (c) w.len = c.muz * c.s; }
     if (G.state !== 'menu') equipVM();
     for (const e of M.ents.values()) if (e.av && e.av.gunId) { e.av.gunId = null; setOpGun(e.av, e.w, e.camo); }
