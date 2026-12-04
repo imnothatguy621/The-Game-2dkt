@@ -69,7 +69,8 @@ if (TOUCH) {
 /* ---------- gamepad ---------- */
 const PADP = {};
 function pollPad() {
-  const pads = navigator.getGamepads ? navigator.getGamepads() : []; const gp = pads && [...pads].find(Boolean); if (!gp) return null;
+  let pads = []; try { pads = navigator.getGamepads ? navigator.getGamepads() || [] : []; } catch (e) { return null; }   // some school/managed browsers forbid gamepads
+  const gp = [...pads].find(Boolean); if (!gp) return null;
   const b = i => gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > .35);
   const edge = (i, f) => { const now = b(i); if (now && !PADP[i]) f(); PADP[i] = now; };
   const rt = b(7);

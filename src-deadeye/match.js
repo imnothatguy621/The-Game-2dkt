@@ -280,10 +280,11 @@ let last = performance.now(), menuT = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   let dt = Math.min(.05, (now - last) / 1000); last = now;
-  simStep(dt, now);
-  dynTick(dt);
+  // a bug in one part must never freeze the picture: report it and keep drawing
+  try { simStep(dt, now); } catch (e) { reportErr(e, 'sim'); }
+  try { dynTick(dt); } catch (e) {}
   if (window.__noRender || (window.KR_GATE && KR_GATE.isOpen())) return;   // don't draw behind the sign-in screen
-  present();
+  try { present(); } catch (e) { reportErr(e, 'draw'); }
 }
 function simStep(dt, now) {
   if (G.state === 'play' || G.state === 'paused' || G.state === 'over') {
@@ -322,3 +323,18 @@ function simStep(dt, now) {
   tilesTick(dt); for (const f of MAPFX) f(now / 1000);
   partTick(dt); tracerTick(dt);
 }
+
+/* ---------- crash reports: unique errors are sent (no personal data) so they can be fixed ---------- */
+const ERRS = { seen:new Set(), n:0 };
+function reportErr(e, where) {
+  const msg = String((e && (e.message || e.reason && e.reason.message)) || e || 'error').slice(0, 300);
+  if (ERRS.seen.has(msg) || ERRS.n >= 6) return; ERRS.seen.add(msg); ERRS.n++;
+  console.error(where, e);
+  try {
+    fetch('https://drfazxushjlsmumphpkb.supabase.co/rest/v1/rpc/dp_log_error', { method:'POST', headers:{ 'Content-Type':'application/json', apikey:'sb_publishable_pX_ztQJ49PakWIihig4m1g_exzN71Ie' },
+      body:JSON.stringify({ m:msg, s:String((e && e.stack) || '').slice(0, 1400), u:navigator.userAgent, p:location.pathname, c:[where, G.state, G.mode, WORLD.id, 'q' + SET.q, WEAP.cur && WEAP.cur().id].join(' ') }) }).catch(() => {});
+  } catch (x) {}
+  try { UI.toast('Oops, a bug happened (' + msg.slice(0, 60) + '). A report was sent so it can be fixed.'); } catch (x) {}
+}
+addEventListener('error', ev => reportErr(ev.error || ev.message, 'window'));
+addEventListener('unhandledrejection', ev => reportErr(ev.reason, 'promise'));
