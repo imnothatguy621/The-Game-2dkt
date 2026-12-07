@@ -271,8 +271,8 @@
       const old = T === 'email-old';
       c.innerHTML = `<div class="hd"><h2>${old ? 'Use your ' + GAME_NAMES[OTHER] + ' account' : 'Make an account'}</h2>${x}</div>
         <p>${old ? `Type the <b>same email</b> you used in ${GAME_NAMES[OTHER]}. Your username and friends come with you.` : `We'll email you a link. Tap it and you're signed in. You can use the same account in ${GAME_NAMES[OTHER]} too.`}</p>
-        <form data-s="emailform"><input type="email" required autocomplete="email" placeholder="you@example.com" id="socEmail" aria-label="Email address" value="${esc(lastEmail())}">
-        <input type="password" autocomplete="current-password" placeholder="Password (only if you made one)" id="socPass" aria-label="Password">
+        <form data-s="emailform"><input type="text" required autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="Email or username" id="socEmail" aria-label="Email or username" value="${esc(lastEmail())}">
+        <input type="password" autocomplete="current-password" placeholder="Password or passcode" id="socPass" aria-label="Password or passcode">
         <div class="msg"></div><div class="big"><button class="pri" type="submit" data-s="send">SIGN IN</button><button type="button" data-s="back">Back</button></div>
         <p style="font-size:13px">No password yet? Leave it empty and we'll email you a sign-in link. Once you're in, you can make a password so any browser or device can sign in without email.</p></form>`;
       setTimeout(() => { const i = document.getElementById(lastEmail() ? 'socPass' : 'socEmail'); i && i.focus(); }, 30);
@@ -329,6 +329,8 @@
   box.addEventListener('submit', e => {
     e.preventDefault();
     const f = e.target.dataset.s;
+    // a username typed in the email box (no @) signs in with username + passcode instead
+    if (f === 'emailform' && !/@/.test((document.getElementById('socEmail').value || '')) && (document.getElementById('socEmail').value || '').trim()) { passcode('signin', document.getElementById('socEmail').value.trim(), (document.getElementById('socPass') || {}).value || ''); return; }
     if (f === 'emailform') { const v = (document.getElementById('socEmail').value || '').trim(), pw = (document.getElementById('socPass') || {}).value || ''; if (v) { rememberEmail(v); if (pw) passSignIn(v, pw); else sendLink(v); } }
     else if (f === 'pcform') passcode('signin', document.getElementById('socPcName').value, document.getElementById('socPcCode').value);
     else if (f === 'pcnewform') passcode('signup', document.getElementById('socPcName').value, document.getElementById('socPcCode').value, document.getElementById('socPcCode2').value);
