@@ -13,7 +13,7 @@ const GUNCFG = {
   bow:{ m:'stock', s:.19, grip:[-.1, -.3], fore:[1.2, -.1], muz:2.3, bow:true, add:[['scope3', .4, .2]] },
   revolver:{ m:'revolver', s:.13, grip:[-.1, -.3], fore:null, muz:1.7 },
   burstp:{ m:'burstp', s:.13, grip:[-.05, -.35], fore:null, muz:1.45 },
-  karambit:{ m:'karambit', s:.2, grip:[0, 0], fore:null, muz:.9, knife:true },
+  karambit:{ m:'karambit', s:.34, grip:[0, 0], fore:null, muz:.9, knife:true },
   ar:{ m:'ar', s:.19, grip:[-.25, -.3], fore:[1.8, -.1], muz:3.82 },
   burst:{ m:'burst', s:.19, grip:[-.2, -.35], fore:[1.4, -.05], muz:3.26 },
   shotgun:{ m:'shotgun', s:.19, grip:[-.2, -.3], fore:[1.6, -.2], muz:3.8 },
@@ -26,7 +26,7 @@ const GUNCFG = {
   flare:{ m:'flare', s:.13, grip:[-.05, -.35], fore:null, muz:2.11 },
   exogun:{ m:'exogun', s:.13, grip:[-.05, -.35], fore:null, muz:1.61 },
   permafrost:{ m:'permafrost', s:.19, grip:[-.25, -.3], fore:[1.8, -.1], muz:3.83, add:[['scope2', .8, .95]], tint:0x9fe6ff },
-  daggers:{ m:'dagger', s:.24, grip:[0, 0], fore:null, muz:.9, knife:true },
+  daggers:{ m:'dagger', s:.34, grip:[0, 0], fore:null, muz:.9, knife:true },
 };
 const _gunMeshProc = gunMesh;
 // two or three bold paint colours per gun, semi-gloss paint against matte gunmetal
@@ -51,14 +51,17 @@ function prepGunMats(root, w, camo, cfg) {
     o.material = m; o.castShadow = false;
   });
 }
+const srgb = m => { m.color.convertSRGBToLinear(); return m; };
 // blocky first-person arms: a sleeve block and a hand block gripping the gun
 const ARMM = {};
 function fpArms(g, cfg) {
-  ARMM.sleeve = ARMM.sleeve || gmat('sleeve', { color:0xf2f2ee, roughness:.75, metalness:0 });
-  ARMM.hand = ARMM.hand || gmat('hand', { color:0xffd447, roughness:.5, metalness:0 });
+  // tactical look: dark sleeves, black gloves, a bright cuff band so the arms read against any map
+  ARMM.sleeve = ARMM.sleeve || srgb(gmat('sleeve', { color:0x34404f, roughness:.8, metalness:0 }));
+  ARMM.hand = ARMM.hand || srgb(gmat('hand', { color:0x1e2228, roughness:.55, metalness:.05 }));
+  ARMM.cuff = ARMM.cuff || srgb(gmat('cuff', { color:0xff8a1e, roughness:.5, metalness:0 }));
   const s = cfg.s;
   const block = (a, b, w, m) => { const d = b.clone().sub(a), o = new THREE.Mesh(chamferBox(w, d.length(), w, .012), m); o.position.copy(a).add(b).multiplyScalar(.5); o.quaternion.setFromUnitVectors(new V3(0, 1, 0), d.normalize()); g.add(o); };
-  const arm = (H, dir) => { const wr = H.clone().addScaledVector(dir, .07); block(H.clone().addScaledVector(dir, -.03), wr, .085, ARMM.hand); block(wr, wr.clone().addScaledVector(dir, .6), .1, ARMM.sleeve); };
+  const arm = (H, dir) => { const wr = H.clone().addScaledVector(dir, .07); block(H.clone().addScaledVector(dir, -.035), wr, .088, ARMM.hand); block(wr, wr.clone().addScaledVector(dir, .035), .108, ARMM.cuff); block(wr.clone().addScaledVector(dir, .035), wr.clone().addScaledVector(dir, .62), .104, ARMM.sleeve); };
   const R = new V3(0, cfg.grip[1] * s, -cfg.grip[0] * s);
   arm(R, new V3(.25, -.35, .9).normalize());
   if (cfg.knife) return;

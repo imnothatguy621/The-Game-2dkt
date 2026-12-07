@@ -137,12 +137,18 @@ const WEAP = {
 };
 const VM = new THREE.Group(); vmScene.add(VM); vmScene.add(vmCam);
 const FLASH = new THREE.Sprite(new THREE.SpriteMaterial({ map:(() => { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const g = cv.getContext('2d'); const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,250,220,1)'); gr.addColorStop(.3, 'rgba(255,190,80,.8)'); gr.addColorStop(1, 'rgba(255,120,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(cv); })(), transparent:true, blending:THREE.AdditiveBlending, depthWrite:false }));
-FLASH.scale.setScalar(.25); FLASH.visible = false; vmScene.add(FLASH);
+FLASH.scale.setScalar(.25); FLASH.visible = false; vmScene.add(FLASH); FLASH.material.blending = THREE.AdditiveBlending; FLASH.material.depthWrite = false; FLASH.material.depthTest = false;
+// a star-shaped flash on top of the round glow, and a short light that lights the gun and hands
+const FLASH2 = new THREE.Sprite(new THREE.SpriteMaterial({ map:(() => { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d'); g.translate(64, 64);
+  for (let i = 0; i < 6; i++) { g.rotate(Math.PI / 3); const gr = g.createLinearGradient(0, 0, 60, 0); gr.addColorStop(0, 'rgba(255,250,220,1)'); gr.addColorStop(.5, 'rgba(255,190,80,.7)'); gr.addColorStop(1, 'rgba(255,120,30,0)'); g.fillStyle = gr; g.beginPath(); g.moveTo(0, -7); g.lineTo(62, 0); g.lineTo(0, 7); g.fill(); }
+  return new THREE.CanvasTexture(cv); })(), transparent:true, depthWrite:false, depthTest:false, blending:THREE.AdditiveBlending }));
+FLASH2.visible = false; vmScene.add(FLASH2); FLASH.renderOrder = FLASH2.renderOrder = 20;
+const VMLIGHT = new THREE.PointLight(0xffb85c, 0, 1.6, 2); vmScene.add(VMLIGHT);
 const vmSmall = w => w.pistol || w.fire === 'melee' || w.fire === 'util';
 function equipVM() {
   const w = WEAP.cur(); if (WEAP.vm) { VM.remove(WEAP.vm); disposeTree(WEAP.vm); }
   WEAP.vm = gunMesh(w, PROG.camoFor(w.id)); WEAP.vm.scale.setScalar(vmSmall(w) ? .6 : .42); WEAP.vmW = w.id; VM.add(WEAP.vm);
-  WEAP.swapT = .3; WEAP.scope = 0; WEAP.holding = false; WEAP.spin = 0; WEAP.charge = 0; WEAP.burstQ = 0;
+  WEAP.swapT = .2; WEAP.scope = 0; WEAP.holding = false; WEAP.spin = 0; WEAP.charge = 0; WEAP.burstQ = 0;
   if (WEAP.ammo[w.id] == null) WEAP.ammo[w.id] = w.mag;
   HUD.weapon();
 }
@@ -159,12 +165,12 @@ function resetWeapons(oitc) {
   if (oitc) WEAP.ammo[pri] = 1;
   equipVM(); HUD.util && HUD.util();
 }
-function setSlot(i) { if (i === WEAP.slot || i >= WEAP.slots.length) return; WEAP.slot = i; WEAP.reloadT = 0; equipVM(); }
+function setSlot(i) { if (i === WEAP.slot || i >= WEAP.slots.length) return; WEAP.lastSlot = WEAP.slot; WEAP.slot = i; WEAP.reloadT = 0; WEAP.bufT = 0; equipVM(); }
 
 /* ---------- shooting (shared by you and the bots) ---------- */
 const _dir = new V3(), _q = new THREE.Quaternion(), _eul = new THREE.Euler(0, 0, 0, 'YXZ');
 function aimDir(spread) {
-  _eul.set(ME.pitch + CAMK.kick, ME.yaw, 0); _dir.set(0, 0, -1).applyEuler(_eul);
+  _eul.set(ME.pitch + CAMK.kick, ME.yaw + CAMK.yawKick, 0); _dir.set(0, 0, -1).applyEuler(_eul);
   if (spread > 0) spreadDir(_dir, spread);
   return _dir.clone();
 }
@@ -174,12 +180,13 @@ function spreadDir(d, spread) {
   const up = new V3().crossVectors(right, d).normalize();
   return d.addScaledVector(right, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r).normalize();
 }
-function muzzleWorld() { const w = WEAP.cur(); _eul.set(ME.pitch, ME.yaw, 0); return camera.position.clone().add(new V3(.14, -.12, -.5 - (w.len || .5) * .4).applyEuler(_eul)); }
+// where the barrel tip is in the world (from the gun model's real muzzle, so tracers leave the barrel)
+function muzzleWorld() { const w = WEAP.cur(); if (WEAP.vm && _mz.lengthSq() > 0) return _mz.clone().multiplyScalar(1.15).applyQuaternion(camera.quaternion).add(camera.position); _eul.set(ME.pitch, ME.yaw, 0); return camera.position.clone().add(new V3(.14, -.12, -.5 - (w.len || .5) * .4).applyEuler(_eul)); }
 // generic hitscan: returns { ent, head, d, point, walls }
 function hitscan(org, dir, maxD, shooterId, pen) {
   const wallHits = rayWorld(org, dir, maxD, true);
   let wallsPassed = 0, limit = maxD;
-  for (const h of wallHits) { if (pen && wallsPassed < pen && h.s.pen !== 0 && !h.s.floor) { wallsPassed++; continue; } limit = h.d; break; }
+  for (const h of wallHits) { if (pen && wallsPassed < pen && h.s.pen && !h.inside && !h.s.floor) { wallsPassed++; continue; } limit = h.d; break; }
   let best = null;
   for (const e of M.ents.values()) {
     if (!e.alive || e.id === shooterId || (G.rules.teams && shooterId && M.sameTeam(e.id, shooterId))) continue;
@@ -190,7 +197,7 @@ function hitscan(org, dir, maxD, shooterId, pen) {
     if (th >= 0 && (tb < 0 || th <= tb + .05)) { t = th; head = true; } else if (tb >= 0) t = tb;
     if (t >= 0 && (!best || t < best.d)) best = { ent:e, head, d:t };
   }
-  const walls = best ? wallHits.filter(h => h.d < best.d && h.s.pen !== 0 && !h.s.floor).length : wallsPassed;
+  const walls = best ? wallHits.filter(h => h.d < best.d && h.s.pen && !h.s.floor).length : wallsPassed;
   if (best) { best.point = org.clone().addScaledVector(dir, best.d); best.walls = walls; return best; }
   const end = limit < maxD ? limit : maxD;
   const wh = wallHits.find(h => h.d >= limit - 1e-4);
@@ -200,6 +207,7 @@ const falloff = (w, d) => !w.fall ? 1 : d <= w.fall[0] ? 1 : d >= w.fall[1] ? w.
 const dmgBoost = id => { const e = id === 'me' ? ME : M.ents.get(id); return e && e.boostT > 0 ? 1.5 : 1; };
 // fires one trigger pull of weapon w from org along dir (spread already applied for single shots)
 function fireShot(owner, w, org, dir, mz, spread, power) {
+  if (owner !== 'me' && !w.silent) { const fe = M.ents.get(owner); if (fe) fe.firedAt = performance.now(); }
   const air = owner === 'me' ? !ME.onGround : !(M.ents.get(owner) || {}).onGround;
   if (w.proj) {
     const sp = w.proj.speed * (power == null ? 1 : lerp(.35, 1, power));
@@ -218,7 +226,7 @@ function fireShot(owner, w, org, dir, mz, spread, power) {
     if (h.ent) {
       let dmg = (h.head ? w.head : w.body) * falloff(w, h.d) * dmgBoost(owner); if (h.walls) dmg *= Math.pow(.72, h.walls);
       const a = acc.get(h.ent) || { dmg:0, head:false, d:h.d, walls:h.walls, p:h.point }; a.dmg += dmg; a.head = a.head || h.head; acc.set(h.ent, a);
-    } else if (n === 1 || i % 3 === 0) burst(h.point, 0xfff2a8, n > 1 ? 2 : 5, 3.5, .3, .6);
+    } else { if (h.d < 299 && (n === 1 || i % 2 === 0)) bulletHole(h.point, h.n); if (n === 1 || i % 3 === 0) { burst(h.point, 0xfff2a8, n > 1 ? 3 : 7, 4.5, .3, .6); burst(h.point, 0x8a8f99, n > 1 ? 1 : 3, 1.5, .5, 1.2); } }
   }
   for (const [e, a] of acc) {
     M.damage(owner, e.id, Math.round(a.dmg), { head:a.head, dist:a.d, w:w.id, air, walls:a.walls });
@@ -278,6 +286,8 @@ function projMesh(kind, parent) {
   return o;
 }
 function spawnProj(owner, w, pos, vel, power) {
+  // if the muzzle is poking through a wall, start the projectile on the near side of it
+  const L = vel.length(); if (L > 0) { const dn = vel.clone().divideScalar(L), back = pos.clone().addScaledVector(dn, -.6), wh = rayWorld(back, dn, .6); if (wh) pos.copy(back).addScaledVector(dn, Math.max(0, wh.d - .08)); }
   const p = { pos, vel, w, owner, t:0, power:power == null ? 1 : power, bounces:0, mesh:projMesh(w.proj.kind) };
   p.mesh.position.copy(pos); PROJ.push(p); return p;
 }
@@ -318,7 +328,7 @@ function projTick(dt) {
       if (P.kind === 'rocket' && Math.random() < .7) burst(p.pos, 0xd8dde6, 1, .6, .5, 1.4);
       if (P.kind === 'flare' && Math.random() < .5) burst(p.pos, 0xff8a1a, 1, .5, .3, .7);
       if (P.fuse && p.t >= P.fuse) done = projEnd(p, new V3(0, 1, 0));
-      if (p.t > 8 || p.pos.y < WORLD.killY - 5) done = true;
+      if (p.t > 8 || p.pos.y < WORLD.killY - 5 || Math.abs(p.pos.x) > WORLD.hx + 4 || Math.abs(p.pos.z) > WORLD.hz + 4) done = true;   // never leaves the arena
     }
     if (done) { if (p.mesh) p.mesh.removeFromParent(); PROJ.splice(i, 1); }
   }
@@ -341,7 +351,7 @@ function explode(pos, owner, w, mine) {
   for (const e of M.ents.values()) {
     if (!e.alive) continue;
     const c = e.pos.clone().setY(e.pos.y + .9), d = c.distanceTo(pos); if (d > S.r) continue;
-    if (!lineOfSight(pos.clone().setY(pos.y + .2), c) && d > 1.2) continue;
+    if (!lineOfSight(pos.clone().setY(pos.y + .2), c) && !lineOfSight(pos.clone().setY(pos.y + 1), c)) continue;
     const k = 1 - d / S.r * .65, push = c.clone().sub(pos).setY(0).normalize().multiplyScalar(S.kb * k); push.y = S.kb * .7 * k + 2;
     const self = e.id === owner;
     if (self) { e.vel.add(push); if (e === ME) ME.onGround = false; }
@@ -360,7 +370,7 @@ function meleeSwing(w, quick) {
   for (const e of M.ents.values()) {
     if (!e.alive || e.id === 'me' || (G.rules.teams && M.sameTeam(e.id, 'me'))) continue;
     const c = e.pos.clone().setY(e.pos.y + 1), to = c.clone().sub(org), d = to.length();
-    if (d < bd + .4 && to.normalize().dot(dir) > M_.arc) { bd = d; best = e; }
+    if (d < bd + .4 && to.normalize().dot(dir) > M_.arc && (lineOfSight(org, c) || lineOfSight(org, c.clone().setY(e.pos.y + e.eyeH)))) { bd = d; best = e; }
   }
   if (best) {
     const back = new V3(Math.sin(best.yaw), 0, Math.cos(best.yaw)).dot(new V3(Math.sin(ME.yaw), 0, Math.cos(ME.yaw))) > .4;
@@ -398,8 +408,11 @@ function playerShot(w, spread, power) {
   useAmmo(w);
   const org = camera.position.clone(), mz = muzzleWorld(), dir = aimDir(w.pellets ? 0 : spread);
   sfx(w.snd, w.silent ? .35 : 1);
-  CAMK.kick += w.kick || (w.bolt ? .045 : w.id === 'cannon' ? .08 : w.fire === 'auto' || w.fire === 'spin' ? .006 : .02); WEAP.recoil = w.fire === 'spin' ? .35 : 1;
-  FLASH.visible = !w.silent && !w.proj; FLASH.material.rotation = Math.random() * 6;
+  const kick = w.kick || (w.bolt ? .055 : w.id === 'cannon' ? .1 : w.fire === 'auto' || w.fire === 'spin' ? .009 : w.pellets ? .05 : .03);
+  CAMK.kick += kick * (WEAP.scope > .5 ? .7 : 1); CAMK.yawKick += rnd(-.4, .4) * kick; CAMK.punch = Math.min(1, CAMK.punch + kick * 9);
+  WEAP.recoil = w.fire === 'spin' ? .35 : 1; vmKick(w);
+  if (!w.silent && !w.proj) { WEAP.flashT = .045; const fs = w.pellets ? 1.5 : w.id === 'cannon' || w.bolt ? 1.4 : w.fire === 'auto' ? .85 : 1;
+    FLASH.material.rotation = Math.random() * 6; FLASH.scale.setScalar(rnd(.17, .23) * fs); FLASH2.material.rotation = Math.random() * 6; FLASH2.scale.setScalar(rnd(.2, .3) * fs); VMLIGHT.intensity = 3.2 * fs; }
   fireShot('me', w, w.proj ? org : org, dir, mz, spread, power);
   HUD.ammo(); return true;
 }
@@ -465,7 +478,8 @@ function weaponTick(dt) {
     if (WEAP.holding) WEAP.holdT += dt;
     if (IN.fireRelease) { IN.fireRelease = false; if (WEAP.holding) { WEAP.holding = false; fireWeapon(WEAP.holdT >= .11); } }
   } else if (F === 'semi' || F === 'melee') {
-    if (IN.firePress) { IN.firePress = false; fireWeapon(false); }
+    if (IN.firePress) { IN.firePress = false; if (!fireWeapon(false)) WEAP.bufT = .16; }
+    else if (WEAP.bufT > 0) { WEAP.bufT -= dt; if (fireWeapon(false)) WEAP.bufT = 0; }
     if (w.auto && IN.fire) fireWeapon(false);
     IN.fireRelease = false;
   } else if (F === 'auto') {
@@ -503,21 +517,65 @@ function weaponTick(dt) {
   else wantScope = F !== 'melee' && F !== 'util' && F !== 'flame' && WEAP.reloadT <= 0 && WEAP.swapT <= 0 && (IN.aim || (F === 'charge' && WEAP.holding));
   const rate = 1 / Math.max(.05, w.scopeT || .12);
   WEAP.scope = clamp(WEAP.scope + (wantScope ? dt * rate : -dt * 9), 0, 1);
-  // viewmodel motion
-  const vm = WEAP.vm; if (!vm) return;
+  // viewmodel motion: springs for recoil/landing/swaps, look sway, figure-eight run bob, strafe tilt
+  const vm = WEAP.vm; if (!vm) { HUD.scope(WEAP.scope, w); return; }
   WEAP.recoil = Math.max(0, WEAP.recoil - dt * 6);
-  const hs = Math.hypot(ME.vel.x, ME.vel.z), t = performance.now() / 1000;
-  const bobX = ME.onGround ? Math.sin(ME.bob) * .012 * Math.min(1, hs / 7) : 0, bobY = ME.onGround ? Math.abs(Math.cos(ME.bob)) * .014 * Math.min(1, hs / 7) : .01;
-  const swap = WEAP.swapT / .3, rel = WEAP.reloadT > 0 && !w.energy ? Math.sin(Math.min(1, (w.reload - WEAP.reloadT) / w.reload) * Math.PI) : 0;
+  vmMotion(vm, w, F, dt);
+  HUD.scope(WEAP.scope, w);
+}
+
+/* ---------- viewmodel feel ---------- */
+const VMS = { p:new V3(), pv:new V3(), r:new V3(), rv:new V3(), sw:new V3(), ly:null, lp:0, wasG:true, t:0 };
+// one shot's punch on the gun model (springs bring it back)
+function vmKick(w) {
+  const k = w.vmKick || (w.fire === 'auto' || w.fire === 'spin' ? .55 : w.pellets ? 1.7 : w.bolt || w.id === 'cannon' ? 2.1 : w.proj ? 1.5 : 1.1);
+  VMS.pv.z += 2.4 * k; VMS.pv.y += .45 * k; VMS.pv.x += rnd(-.15, .15) * k;
+  VMS.rv.x += 13 * k; VMS.rv.y += rnd(-2.5, 2.5) * k; VMS.rv.z += rnd(-4, 4) * k;
+}
+function vmImpulse(py, rx) { VMS.pv.y += py; VMS.rv.x += rx; }
+function vmSpring(x, v, dt, K, D) { v.addScaledVector(x, -K * dt).multiplyScalar(Math.max(0, 1 - D * dt)); x.addScaledVector(v, dt); }
+const _mz = new V3();
+function vmMotion(vm, w, F, dt) {
+  dt = Math.min(dt, 1 / 30); VMS.t += dt;
+  // springs (stiff and slightly bouncy: snappy, not floaty)
+  vmSpring(VMS.p, VMS.pv, dt, 260, 17); vmSpring(VMS.r, VMS.rv, dt, 300, 18);
+  // landing / jumping punches
+  if (ME.onGround && !VMS.wasG) vmImpulse(-Math.min(1.4, .25 + VMS.fallV * .04), -6);
+  if (!ME.onGround && VMS.wasG && ME.vel.y > 2) vmImpulse(.5, 3);
+  VMS.wasG = ME.onGround; VMS.fallV = ME.onGround ? 0 : Math.max(VMS.fallV || 0, -ME.vel.y);
+  // look sway: the gun lags behind fast turns
+  if (VMS.ly == null) { VMS.ly = ME.yaw; VMS.lp = ME.pitch; }
+  let dy = ME.yaw - VMS.ly; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); const dp = ME.pitch - VMS.lp; VMS.ly = ME.yaw; VMS.lp = ME.pitch;
+  const ads = F !== 'scope' ? WEAP.scope : 0, swayK = 1 - ads * .75;
+  VMS.sw.x = lerp(VMS.sw.x, clamp(-dp / dt * .012, -.07, .07) * swayK, Math.min(1, dt * 12));
+  VMS.sw.y = lerp(VMS.sw.y, clamp(dy / dt * .014, -.09, .09) * swayK, Math.min(1, dt * 12));
+  // movement
+  const hs = Math.hypot(ME.vel.x, ME.vel.z), run = ME.onGround && ME.slide <= 0 ? Math.min(1, hs / 7) : 0, bk = (1 - ads * .8) * run;
+  const bobX = Math.sin(ME.bob) * .016 * bk, bobY = -Math.abs(Math.cos(ME.bob)) * .018 * bk;
+  const side = ME.vel.x * Math.cos(ME.yaw) - ME.vel.z * Math.sin(ME.yaw);
+  const air = ME.onGround ? 0 : clamp(-ME.vel.y * .004, -.035, .035);
+  const swap = WEAP.swapT / .2, rel = WEAP.reloadT > 0 && !w.energy ? Math.sin(Math.min(1, (w.reload - WEAP.reloadT) / w.reload) * Math.PI) : 0;
   const mel = WEAP.meleeT > 0 ? Math.sin((1 - WEAP.meleeT / .3) * Math.PI) : 0;
-  const breathe = Math.sin(t * 1.6) * .004, ads = F !== 'scope' ? WEAP.scope : 0;
+  const breathe = Math.sin(VMS.t * 1.6) * .003 * (1 - ads), small = vmSmall(w);
   const shake = F === 'spin' && IN.fire && WEAP.spin >= 1 ? rnd(-.004, .004) : 0;
-  vm.position.set(lerp(.15, 0, ads) + bobX - mel * .12 + shake, lerp(-.14, -.1, ads) - bobY - swap * .25 - rel * .12 + breathe + (ME.slide > 0 ? -.03 : 0) + shake, -.3 - (vmSmall(w) ? -.04 : 0) + WEAP.recoil * .06 - WEAP.charge * .05);
-  vm.rotation.set(WEAP.recoil * (w.fire === 'auto' ? .05 : .18) - rel * .5 - swap * .6 + mel * .2 + (WEAP.block > 0 ? .9 : 0), .05 + mel * .9 + (WEAP.block > 0 ? -.9 : 0) - ads * .05, ME.slide > 0 ? .15 : rel * .3);
+  const sl = ME.slide > 0 ? 1 : 0, knife = w.fire === 'melee';
+  // base pose: big and clear in the lower right (centred when aiming)
+  const bx = knife ? .13 : small ? .13 : .12, by = knife ? -.1 : small ? -.12 : -.115, bz = knife ? -.26 : small ? -.27 : -.25;
+  const kr = knife && !(w.melee && w.melee.big) ? 1 : 0;   // short blades are held angled forward so you can see them
+  vm.position.set(
+    lerp(bx, 0, ads) + bobX - mel * .1 + shake + VMS.p.x * .02 - sl * .03 + VMS.sw.y * .25,
+    lerp(by, -.085, ads) + bobY + air - swap * .25 - rel * .1 + breathe - sl * .035 + shake - VMS.p.y * .012 - VMS.sw.x * .2,
+    bz + VMS.p.z * .022 - WEAP.charge * .05);
+  vm.rotation.set(
+    VMS.r.x * .012 + kr * .3 - rel * .55 - swap * .7 + mel * .25 + (WEAP.block > 0 ? .9 : 0) + VMS.sw.x + Math.abs(Math.cos(ME.bob)) * .015 * bk,
+    .04 + mel * .9 + (WEAP.block > 0 ? -.9 : 0) - ads * .04 + VMS.r.y * .01 + VMS.sw.y - kr * .35,
+    VMS.r.z * .01 + kr * .2 + sl * .28 + rel * .35 - side * .006 * (1 - ads) + Math.sin(ME.bob) * .025 * bk);
   vm.visible = F === 'scope' ? WEAP.scope < .6 : true;
   if (vm.userData.spin) for (const b of vm.userData.spin) { const a = Math.atan2(b.position.y - .02, b.position.x) + WEAP.spin * dt * 40; const r = .055; b.position.x = Math.cos(a) * r; b.position.y = .02 + Math.sin(a) * r; }
   if (vm.userData.string) vm.userData.string.position.z = .1 + WEAP.charge * .22;
-  FLASH.position.set(lerp(.15, 0, ads), -.12, -.3 - w.len * (vmSmall(w) ? .6 : .42));
-  if (FLASH.visible && WEAP.recoil < .6) FLASH.visible = false;
-  HUD.scope(WEAP.scope, w);
+  // muzzle flash sits at the end of the barrel and follows the gun
+  vm.updateMatrix(); _mz.set(0, 0, -(vm.userData.muz || .9) * 1.02).applyMatrix4(vm.matrix);
+  FLASH.position.copy(_mz); FLASH2.position.copy(_mz); VMLIGHT.position.copy(_mz);
+  FLASH.visible = FLASH2.visible = WEAP.flashT > 0; WEAP.flashT = Math.max(0, (WEAP.flashT || 0) - dt);
+  VMLIGHT.intensity = Math.max(0, VMLIGHT.intensity - dt * 40);
 }

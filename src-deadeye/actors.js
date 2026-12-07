@@ -76,7 +76,15 @@ function animOp(e, dt) {
   if (A.gripP) { A.gunHolder.updateMatrix(); armAim(A.arms[1], _ik.copy(A.gripP).applyMatrix4(A.gunHolder.matrix).clone()); armAim(A.arms[0], _ik.copy(A.foreP).applyMatrix4(A.gunHolder.matrix).clone()); }
   if (e.crouch) { A.body.position.y = -.3; A.legs[0].rotation.x = 1.1; A.legs[1].rotation.x = -.2; }
   if (slide) { A.body.position.y = -.45; A.body.rotation.x = .55; A.legs[0].rotation.x = 1.4; A.legs[1].rotation.x = 1.0; }
-  A.tag.visible = !G.rules.teams || M.sameTeam(e.id, 'me') || e.tagVisible;
+  // enemy name tags only show when you can actually see them: walls hide the tag (checked ~6 times a second)
+  const mate = G.rules.teams && M.sameTeam(e.id, 'me');
+  if (mate) A.tag.visible = true;
+  else {
+    const now = performance.now();
+    if (!(e._losAt > now)) { e._losAt = now + 140 + Math.random() * 60; const hp = A.root.position.clone().setY(A.root.position.y + 1.7), dd = camera.position.distanceTo(hp); e._los = dd < 60 && (lineOfSight(camera.position, hp) || lineOfSight(camera.position, hp.setY(hp.y - .8))); }
+    A.tag.visible = !!e._los;
+  }
+  A.tag.material.depthTest = true; A.tag.renderOrder = 0;
 }
 function setOpGun(A, wid, camo) {
   if (A.gunId === wid + camo) return; A.gunId = wid + camo;
@@ -252,7 +260,7 @@ function botThink(e, dt) {
       if (ab === 'dash' && dist > 5 && dist < 14 && (B.abT || 0) <= 0 && Math.random() < dt * 2) { B.abT = 3; e.vel.copy(d.clone().normalize().multiplyScalar(18)); e.vel.y = Math.max(e.vel.y, 3); e.onGround = false; }
       B.abT = (B.abT || 0) - dt;
       const reach = w.melee ? w.melee.range : 2.3;
-      if (dist < reach && B.cd <= 0 && !frozen) {
+      if (dist < reach && B.cd <= 0 && !frozen && lineOfSight(e.pos.clone().setY(e.pos.y + 1.2), T.pos.clone().setY(T.pos.y + 1.2))) {
         B.cd = w.fire === 'melee' ? w.cycle + rnd(0, .15) : .55;
         const dmg = w.fire === 'melee' ? w.body : 100, kb = w.melee && w.melee.kb ? flat.clone().multiplyScalar(w.melee.kb).setY(w.melee.kb * .6) : null;
         M.damage(e.id, T.id, Math.round(dmg * dmgBoost(e.id)), { head:false, dist, w:w.fire === 'melee' ? w.id : 'karambit', melee:true, fx:kb ? { kb:[r2(kb.x), r2(kb.y), r2(kb.z)] } : undefined });

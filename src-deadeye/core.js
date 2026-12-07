@@ -11,7 +11,10 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 const lerp = (a, b, k) => a + (b - a) * k;
 const MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
 const SET = (() => { const d = { sens:1, tsens:1, fov:90, q:MOBILE ? 1 : 2, vol:.8, invert:false, dyn:true, showFps:false, botSkill:1, map:'random' }; try { return Object.assign(d, JSON.parse(localStorage.getItem('dp_set') || '{}')); } catch (e) { return d; } })();
-if (SET.shadows == null) SET.shadows = SET.q >= 2;   // sun shadows cost a second render pass: on for Sharp, a choice elsewhere
+// graphics v3 defaults: sun shadows and the effects chain on unless the player picked Fast (tablets fall back automatically if slow)
+if (SET.gfxV !== 3) { SET.gfxV = 3; SET.shadows = SET.q >= 1; SET.post = SET.q >= 1; }
+if (SET.shadows == null) SET.shadows = SET.q >= 1;
+if (SET.post == null) SET.post = SET.q >= 1;
 const saveSet = () => { try { localStorage.setItem('dp_set', JSON.stringify(SET)); } catch (e) {} };
 
 const canvas = $('c');
@@ -27,46 +30,110 @@ scene.fog = new THREE.Fog(0xc9dcef, 70, 220);
 const camera = new THREE.PerspectiveCamera(SET.fov, 1, .05, 600);
 scene.add(camera);
 const vmScene = new THREE.Scene(), vmCam = new THREE.PerspectiveCamera(62, 1, .01, 10);
-vmScene.add(new THREE.HemisphereLight(0xf2f7ff, 0x6a6258, .6)); { const d = new THREE.DirectionalLight(0xffffff, .85); d.position.set(.5, 1, .4); vmScene.add(d); }
+// gun lighting: soft fill, a strong key from the upper right and a cool rim from behind so edges pop
+vmScene.add(new THREE.HemisphereLight(0xeaf2ff, 0x4a4540, .55)); { const d = new THREE.DirectionalLight(0xfff4e6, 1.5); d.position.set(.6, 1, .5); vmScene.add(d); const r = new THREE.DirectionalLight(0x9cc8ff, .9); r.position.set(-.8, .4, -1); vmScene.add(r); }
 
-/* ---------- post-processing ---------- */
-const POST = { on:false };
-const GradeShader = {
-  uniforms:{ tDiffuse:{ value:null }, uExp:{ value:.95 }, uVig:{ value:.34 }, uHurt:{ value:0 } },
-  vertexShader:'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader:`uniform sampler2D tDiffuse; uniform float uExp, uVig, uHurt; varying vec2 vUv;
-    vec3 aces(vec3 x){ return clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.); }
-    vec3 toSRGB(vec3 c){ return mix(c * 12.92, 1.055 * pow(max(c, vec3(0.)), vec3(1. / 2.4)) - .055, step(.0031308, c)); }
-    void main(){ vec3 c = texture2D(tDiffuse, vUv).rgb; c = toSRGB(aces(c * uExp));
-      float d = distance(vUv, vec2(.5)); c *= 1. - uVig * smoothstep(.35, .9, d);
-      c = mix(c, vec3(.9, .1, .15), uHurt * smoothstep(.25, .8, d) * .65);
-      gl_FragColor = vec4(c, 1.); }`,
-};
+/* ---------- post-processing: one light-weight chain built for tablets ----------
+   scene → colour + depth target → (quarter-res glow) → final pass: depth-based ambient occlusion,
+   glow, filmic tone curve, punchier colour, vignette and edge smoothing → the gun is drawn on top */
+const POST = { on:false, ao:true };
+const FSQ = (() => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2)); return g; })();
+const FSV = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
+const postMat = (frag, uni) => new THREE.ShaderMaterial({ uniforms:uni, vertexShader:FSV, fragmentShader:frag, depthTest:false, depthWrite:false });
+const BrightFrag = `uniform sampler2D tSrc; uniform vec2 px; uniform float thr; varying vec2 vUv;
+  void main(){ vec3 c = vec3(0.); for (int i = 0; i < 4; i++) { vec2 o = vec2(i == 1 || i == 3 ? 1. : -1., i >= 2 ? 1. : -1.) * px; c += texture2D(tSrc, vUv + o).rgb; } c *= .25;
+    float l = max(c.r, max(c.g, c.b)); gl_FragColor = vec4(c * smoothstep(thr, thr + .6, l), 1.); }`;
+const BlurFrag = `uniform sampler2D tSrc; uniform vec2 dir; varying vec2 vUv;
+  void main(){ vec3 c = texture2D(tSrc, vUv).rgb * .227; c += (texture2D(tSrc, vUv + dir * 1.385).rgb + texture2D(tSrc, vUv - dir * 1.385).rgb) * .316; c += (texture2D(tSrc, vUv + dir * 3.23).rgb + texture2D(tSrc, vUv - dir * 3.23).rgb) * .07; gl_FragColor = vec4(c, 1.); }`;
+const FinalFrag = `uniform sampler2D tCol, tDep, tGlow; uniform vec2 px; uniform float near, far, uExp, uVig, uSat, uAO, uGlow, uAOr, uProjY;
+  varying vec2 vUv;
+  float lin(float d){ float z = d * 2. - 1.; return 2. * near * far / (far + near - z * (far - near)); }
+  vec3 aces(vec3 x){ return clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.); }
+  vec3 toSRGB(vec3 c){ return mix(c * 12.92, 1.055 * pow(max(c, vec3(0.)), vec3(1. / 2.4)) - .055, step(.0031308, c)); }
+  float luma(vec3 c){ return dot(c, vec3(.299, .587, .114)); }
+  void main(){
+    vec3 c = texture2D(tCol, vUv).rgb;
+    // edge smoothing (FXAA-lite): blend along strong luma edges
+    float lC = luma(c), lN = luma(texture2D(tCol, vUv + vec2(0., px.y)).rgb), lS = luma(texture2D(tCol, vUv - vec2(0., px.y)).rgb), lE = luma(texture2D(tCol, vUv + vec2(px.x, 0.)).rgb), lW = luma(texture2D(tCol, vUv - vec2(px.x, 0.)).rgb);
+    float rng = max(max(lN, lS), max(max(lE, lW), lC)) - min(min(lN, lS), min(min(lE, lW), lC));
+    if (rng > max(.04, max(max(lN, lS), max(lE, lW)) * .15)) { vec2 dirv = normalize(vec2(-(lN - lS), lE - lW) + 1e-5) * px * .75; c = mix(c, .5 * (texture2D(tCol, vUv + dirv).rgb + texture2D(tCol, vUv - dirv).rgb), .65); }
+    float dRaw = texture2D(tDep, vUv).x;
+    // ambient occlusion from the depth buffer: corners, contact under cover and crevices get darker
+    float zc = lin(dRaw);
+    if (uAO > 0. && zc < 90.) {
+      float z = zc, r = min(.05, uAOr * uProjY / z);   // ~half a metre on screen (in uv units of height)
+      // surface slope in screen space, so flat floors seen at a low angle don't darken themselves
+      // the surface's slope (inverse depth is linear across the screen for flat surfaces), so floors seen at a low angle don't darken themselves
+      float iz = 1. / z;
+      float ir = 1. / lin(texture2D(tDep, vUv + vec2(px.x, 0.)).x) - iz, il = iz - 1. / lin(texture2D(tDep, vUv - vec2(px.x, 0.)).x);
+      float iu = 1. / lin(texture2D(tDep, vUv + vec2(0., px.y)).x) - iz, idn = iz - 1. / lin(texture2D(tDep, vUv - vec2(0., px.y)).x);
+      vec2 grad = vec2(abs(ir) < abs(il) ? ir : il, abs(iu) < abs(idn) ? iu : idn);
+      float occ = 0., th = .05 + z * .006;
+      for (int i = 0; i < 8; i++) {
+        float a = float(i) * 2.399 + fract(dot(mod(floor(gl_FragCoord.xy), 4.), vec2(.25, .0625)) + .03) * 6.283, t = (float(i) + .5) / 8.;
+        vec2 o = vec2(cos(a), sin(a)) * r * sqrt(t) * vec2(px.x / px.y, 1.);
+        float zs = lin(texture2D(tDep, vUv + o).x), zp = 1. / max(1e-4, iz + dot(o / px, grad)), dz = zp - zs;
+        occ += smoothstep(th, th * 2.5, dz) * (1. - smoothstep(.5, 1.5, dz));
+      }
+      c *= 1. - uAO * clamp(occ / 8. * 1.5, 0., .75) * (1. - smoothstep(50., 90., z));
+    }
+    c += texture2D(tGlow, vUv).rgb * uGlow;
+    c = aces(c * uExp);
+    float l = luma(c); c = mix(vec3(l), c, uSat);                 // richer colour
+    c = mix(c, c * c * (3. - 2. * c), .22 * smoothstep(.12, .45, l));   // gentle S-curve for contrast (keeps shadows readable)
+    c += (1. - smoothstep(0., .12, l)) * .012;                     // lift the deepest shadows a touch
+    c = toSRGB(c);
+    float d = distance(vUv, vec2(.5)); c *= 1. - uVig * smoothstep(.4, .95, d);
+    gl_FragColor = vec4(c, 1.);
+  }`;
 function setupPost() {
-  POST.on = false;
-  if (!SET.bloom || !THREE.EffectComposer) { renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05; return; }   // simple look: no glow pass, more frames
-  const w = innerWidth, h = innerHeight, gl2 = renderer.capabilities.isWebGL2;
+  if (POST.rt) { POST.rt.dispose(); POST.ga.dispose(); POST.gb.dispose(); }
+  POST.on = !!SET.post && SET.q >= 1;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+  if (!POST.on) return;
+  const gl2 = renderer.capabilities.isWebGL2;
   const half = gl2 && (renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float'));
-  const o = { minFilter:THREE.LinearFilter, magFilter:THREE.LinearFilter, format:THREE.RGBAFormat, type:half ? THREE.HalfFloatType : THREE.UnsignedByteType };
-  const pr = renderer.getPixelRatio();
-  let rt; if (gl2 && THREE.WebGLMultisampleRenderTarget) { rt = new THREE.WebGLMultisampleRenderTarget(w * pr, h * pr, o); rt.samples = SET.q >= 2 ? 4 : 2; } else rt = new THREE.WebGLRenderTarget(w * pr, h * pr, o);
-  const comp = new THREE.EffectComposer(renderer, rt); comp.setPixelRatio(pr); comp.setSize(w, h);
-  const rp = new THREE.RenderPass(scene, camera); comp.addPass(rp);
-  const vp = new THREE.RenderPass(vmScene, vmCam); vp.clear = false; vp.clearDepth = true; comp.addPass(vp);
-  const bloom = new THREE.UnrealBloomPass(new THREE.Vector2(w * (SET.q >= 2 ? .75 : .5), h * (SET.q >= 2 ? .75 : .5)), .75, .55, half ? 1.0 : .82); comp.addPass(bloom);
-  const grade = new THREE.ShaderPass(GradeShader); comp.addPass(grade);
-  renderer.toneMapping = THREE.NoToneMapping;
-  Object.assign(POST, { on:true, comp, rp, vp, bloom, grade });
+  if (!gl2 && !renderer.extensions.has('WEBGL_depth_texture')) { POST.on = false; return; }
+  const o = { minFilter:THREE.LinearFilter, magFilter:THREE.LinearFilter, format:THREE.RGBAFormat, type:half ? THREE.HalfFloatType : THREE.UnsignedByteType, depthBuffer:true };
+  const rt = new THREE.WebGLRenderTarget(4, 4, o); rt.depthTexture = new THREE.DepthTexture(4, 4); rt.depthTexture.type = THREE.UnsignedIntType;
+  const ga = new THREE.WebGLRenderTarget(4, 4, { minFilter:THREE.LinearFilter, magFilter:THREE.LinearFilter, type:o.type, depthBuffer:false }), gb = ga.clone();
+  const bright = postMat(BrightFrag, { tSrc:{ value:rt.texture }, px:{ value:new THREE.Vector2() }, thr:{ value:half ? .95 : .82 } });
+  const blur = postMat(BlurFrag, { tSrc:{ value:null }, dir:{ value:new THREE.Vector2() } });
+  const fin = postMat(FinalFrag, { tCol:{ value:rt.texture }, tDep:{ value:rt.depthTexture }, tGlow:{ value:ga.texture }, px:{ value:new THREE.Vector2() }, near:{ value:camera.near }, far:{ value:camera.far },
+    uExp:{ value:.92 }, uVig:{ value:.3 }, uSat:{ value:1.22 }, uAO:{ value:.85 }, uGlow:{ value:.55 }, uAOr:{ value:.5 }, uProjY:{ value:1 } });
+  const quad = new THREE.Mesh(FSQ, fin); quad.frustumCulled = false; const pScene = new THREE.Scene(); pScene.add(quad); const pCam = new THREE.Camera();
+  Object.assign(POST, { rt, ga, gb, bright, blur, fin, quad, pScene, pCam, half });
+  postSize();
 }
+function postSize() {
+  if (!POST.on) return;
+  const pr = renderer.getPixelRatio(), w = Math.max(4, Math.round(innerWidth * pr)), h = Math.max(4, Math.round(innerHeight * pr));
+  POST.rt.setSize(w, h); const qw = Math.max(4, w >> 2), qh = Math.max(4, h >> 2); POST.ga.setSize(qw, qh); POST.gb.setSize(qw, qh);
+  POST.fin.uniforms.px.value.set(1 / w, 1 / h); POST.bright.uniforms.px.value.set(1 / w, 1 / h);
+  POST.qpx = [1 / qw, 1 / qh];
+}
+function postPass(mat, target) { POST.quad.material = mat; renderer.setRenderTarget(target); renderer.render(POST.pScene, POST.pCam); }
 function present() {
-  if (POST.on) { POST.comp.render(); return; }
+  if (POST.on) {
+    const F = POST.fin.uniforms;
+    F.near.value = camera.near; F.far.value = camera.far; F.uProjY.value = .5 / Math.tan(camera.fov * Math.PI / 360); F.uAO.value = POST.ao ? .85 : 0;
+    renderer.toneMapping = THREE.NoToneMapping;
+    renderer.setRenderTarget(POST.rt); renderer.clear(); renderer.render(scene, camera);
+    postPass(POST.bright, POST.ga);
+    POST.blur.uniforms.tSrc.value = POST.ga.texture; POST.blur.uniforms.dir.value.set(POST.qpx[0], 0); postPass(POST.blur, POST.gb);
+    POST.blur.uniforms.tSrc.value = POST.gb.texture; POST.blur.uniforms.dir.value.set(0, POST.qpx[1]); postPass(POST.blur, POST.ga);
+    postPass(POST.fin, null);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.autoClear = false; renderer.clearDepth(); renderer.render(vmScene, vmCam); renderer.autoClear = true;
+    return;
+  }
   renderer.autoClear = true; renderer.render(scene, camera);
   renderer.autoClear = false; renderer.clearDepth(); renderer.render(vmScene, vmCam); renderer.autoClear = true;
 }
 function resize() {
   const w = innerWidth, h = innerHeight;
   renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); vmCam.aspect = w / h; vmCam.updateProjectionMatrix();
-  if (POST.on) { POST.comp.setPixelRatio(renderer.getPixelRatio()); POST.comp.setSize(w, h); }
+  postSize();
 }
 addEventListener('resize', resize);
 
@@ -110,7 +177,23 @@ function panelTex(base, line, n) {
 // real surface textures (CC0, Poly Haven) stored as grey detail + normal maps, tinted per map like Roblox materials
 const TEXLIB = { base:'/models/deadeye/tex/', size:{ concrete:4, plaster:3, tiles:3, planks:2.6, grass:3, sand:3, snow:4, metal:2, brick:2.6, cobble:2.6, stone:3, marble:3, carpet:2.2, asphalt:4, rock:4, dirt:3, granite:3, rubber:3 }, cache:{} };
 const TEXL = new THREE.TextureLoader();
-const NOTEX = true;   // image textures switched off (they were slow to load and looked noisy)
+const NOTEX = true;
+// real surfaces are never pure white: cap how bright a flat colour can be so strong sunlight reads as light, not glare
+function capAlbedo(c) { const l = .2126 * c.r + .7152 * c.g + .0722 * c.b; if (l > .5) c.multiplyScalar(.5 / l + (1 - .5 / l) * .25); return c; }
+// procedural surface detail (no downloads): tiled floors with grooves and per-tile tint, panel seams on walls,
+// and soft large-scale variation so big surfaces never look like one flat colour
+const PROC_DETAIL = `
+      { float h1 = fract(sin(dot(floor(vW.xz / 2.), vec2(127.1, 311.7))) * 43758.5453);
+        float nz = fract(sin(dot(floor(vW.xz * .35 + vW.y * .2), vec2(12.99, 78.23))) * 43758.5) * .5 + fract(sin(dot(floor(vW.zx * .9 + 3.7), vec2(39.3, 11.1))) * 1731.7) * .5;
+        if (an.y >= .5) {
+          vec2 gq = abs(fract(vW.xz / 2.) - .5); float groove = smoothstep(.475, .492, max(gq.x, gq.y));
+          vec2 g8 = abs(fract(vW.xz / 8.) - .5); float big = smoothstep(.494, .499, max(g8.x, g8.y));
+          float fd = 1. - smoothstep(12., 38., length(vW - cameraPosition)); diffuseColor.rgb *= (1. - (.1 * groove + .06 * big) * fd - .04 * big) * (.955 + .09 * h1) * (.97 + .06 * nz);
+        } else {
+          vec2 wq = vec2(an.x > .5 ? vW.z : vW.x, vW.y); vec2 sq = abs(fract(wq / vec2(3., 1.5)) - .5);
+          float seam = max(smoothstep(.488, .497, sq.x), smoothstep(.482, .495, sq.y));
+          diffuseColor.rgb *= (1. - .08 * seam * (1. - smoothstep(14., 40., length(vW - cameraPosition)))) * (.97 + .06 * nz);
+        } }`;   // image textures switched off (they were slow to load and looked noisy)
 function texLib(name, nrm) {
   const k = name + (nrm ? '_n' : ''); if (TEXLIB.cache[k]) return TEXLIB.cache[k];
   const t = TEXL.load(TEXLIB.base + k + '.jpg'); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = Math.min(SET.q >= 2 ? 8 : 4, renderer.capabilities.getMaxAnisotropy());
@@ -125,7 +208,8 @@ function worldMat(tex, size, color, rough, metal, nScale) {
   else if (lib) { size = size && size > 1 ? size : TEXLIB.size[lib] || 3; tex = texLib(lib); }
   const C = SET.q >= 1 ? THREE.MeshStandardMaterial : THREE.MeshLambertMaterial;
   const o = { color:color == null ? 0xffffff : color }; if (tex) o.map = tex; if (SET.q >= 1) { o.roughness = rough == null ? .85 : rough; o.metalness = metal || 0; o.envMapIntensity = .55; }
-  const m = new C(o); if (lib || flat) m.color.convertSRGBToLinear(); if (NOTEX && lib) m.color.multiplyScalar(.82);   // flat colours read brighter than textured ones   // texture-tinted colours are picked in sRGB
+  const m = new C(o); if (lib || flat) m.color.convertSRGBToLinear(); if (NOTEX && lib) m.color.multiplyScalar(.82);   // flat colours read brighter than textured ones
+  if (NOTEX) capAlbedo(m.color);   // texture-tinted colours are picked in sRGB
   const U = { triS:{ value:size || 1 }, nrmMap:{ value:useN ? texLib(lib, true) : null }, nrmK:{ value:nScale == null ? 1 : nScale }, detK:{ value:lib ? 1.28 : 1 } };
   m.userData.tri = U; m.userData.lib = lib;
   m.onBeforeCompile = sh => {
@@ -137,7 +221,7 @@ function worldMat(tex, size, color, rough, metal, nScale) {
       ${lib ? 'texelColor.rgb *= mix(.86, 1.12, texture2D(map, tuv * .173 + .31).r);' : ''}
       texelColor = mapTexelToLinear(texelColor); diffuseColor *= texelColor;` : ''}
       if (an.y < .5) diffuseColor.rgb *= mix(.6, 1., smoothstep(0., 1.2, vW.y));
-      ${NOTEX ? 'else { vec2 gq = abs(fract(vW.xz / 4.) - .5); diffuseColor.rgb *= 1. - .07 * smoothstep(.485, .497, max(gq.x, gq.y)); }' : ''}`);
+      ${NOTEX ? PROC_DETAIL : ''}`);
     if (useN) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       { vec3 tn = texture2D(nrmMap, tuv).xyz * 2. - 1.; tn.xy *= nrmK;
         vec3 wn = normalize(vN); vec3 T = an.x > .5 && an.y <= .5 ? vec3(0., 0., 1.) : vec3(1., 0., 0.);
@@ -217,7 +301,8 @@ function flushAO() {
 function neonStrip(x, y, z) { const m = new THREE.Object3D(); m.position.set(x, y, z); return m; }
 function box(x0, x1, y0, y1, z0, z1, mat, opts) {
   opts = opts || {};
-  const s = { t:'box', x0, x1, y0, y1, z0, z1, pen:opts.pen != null ? opts.pen : 1, noWalk:!!opts.noWalk }; SOLIDS.push(s);
+  const thin = Math.min(x1 - x0, z1 - z0) <= .6 && y1 - y0 <= 2.2;   // only thin cover (fences, low panels) can be shot through
+  const s = { t:'box', x0, x1, y0, y1, z0, z1, pen:opts.pen != null ? opts.pen : thin ? 1 : 0, noWalk:!!opts.noWalk }; SOLIDS.push(s);
   if (opts.hidden) return s;
   const h = y1 - y0, b = opts.bevel != null ? opts.bevel : Math.min(.08, h * .2);
   vbox(x0, x1, y0, y1, z0, z1, mat || MAT.wall, b);
@@ -393,6 +478,9 @@ function floorAt(x, z, maxY, r) {
 }
 // push a cylinder (feet y, height hgt, radius r) out of walls; returns true if hit
 function pushOut(p, hgt, r, step) {
+  const a = pushOut1(p, hgt, r, step); return pushOut1(p, hgt, r, step) || a;
+}
+function pushOut1(p, hgt, r, step) {
   let hit = false;
   for (const s of solidsNear(p.x, p.z)) {
     if (s.off) continue;
@@ -447,7 +535,7 @@ function rayWorld(o, dir, maxD, all) {
       if (found < 0) continue;
       hits.push({ d:found, s, n:new V3(0, 1, 0) }); continue;
     }
-    if (tmin <= 0) continue;
+    if (tmin <= 0) { if (tmax > 0) hits.push({ d:0, s, n:new V3(-D[0], -D[1], -D[2]), inside:true }); continue; }
     const n = new V3(); n.setComponent(nAxis, nSign); hits.push({ d:tmin, s, n });
   }
   // floor plane
@@ -510,9 +598,44 @@ const TRC = { max:96, list:[], geo:new THREE.BufferGeometry() };
 const TRACERS = TRC.list, _tc = new THREE.Color();
 function tracer(a, b, col, w) {
   if (TRC.list.length >= TRC.max) TRC.list.shift();
-  TRC.list.push({ a:a.clone(), b:b.clone(), c:col || 0xfff2a8, t:0, life:w || .22 });
+  TRC.list.push({ a:a.clone(), b:b.clone(), c:col || 0xfff2a8, t:0, life:(w || .22) * .7 });
+  if (a.distanceToSquared(b) > 9 && (w || .22) < .4) streak(a, b, col || 0xfff2a8);
 }
+/* bullet streaks: bright glowing slugs that fly from the barrel to the hit point (one draw call) */
+const STK = { max:48, list:[], mesh:null, d:new THREE.Object3D(), c:new THREE.Color() };
+{
+  const g = new THREE.BoxGeometry(1, 1, 1); g.translate(0, 0, -.5);
+  STK.mesh = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color:0xffffff, transparent:true, blending:THREE.AdditiveBlending, depthWrite:false, fog:false }), STK.max);
+  STK.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); STK.mesh.count = 0; STK.mesh.frustumCulled = false;
+  STK.mesh.setColorAt(0, STK.c); scene.add(STK.mesh);
+}
+function streak(a, b, col) { if (STK.list.length >= STK.max) STK.list.shift(); const L = a.distanceTo(b); STK.list.push({ a:a.clone(), d:b.clone().sub(a).divideScalar(L), L, t:0, c:col }); }
+function streakTick(dt) {
+  const S = STK.list, sp = 320; let n = 0;
+  for (let i = 0; i < S.length; i++) {
+    const s = S[i]; s.t += dt; const head = s.t * sp; if (head - 4 > s.L) continue;
+    const h = Math.min(head, s.L), tl = Math.max(0, head - 4.5), len = h - tl; if (len <= .01) { S[n++] = s; continue; }
+    STK.d.position.copy(s.a).addScaledVector(s.d, h); STK.d.lookAt(STK.d.position.x + s.d.x, STK.d.position.y + s.d.y, STK.d.position.z + s.d.z);
+    STK.d.scale.set(.035, .035, len);   // box spans local -z: trails behind the head STK.d.updateMatrix(); STK.mesh.setMatrixAt(n, STK.d.matrix);
+    STK.c.setHex(s.c).multiplyScalar(1.6); STK.mesh.setColorAt(n, STK.c); S[n++] = s;
+  }
+  S.length = n; STK.mesh.count = n; STK.mesh.instanceMatrix.needsUpdate = true; if (STK.mesh.instanceColor) STK.mesh.instanceColor.needsUpdate = true;
+}
+/* bullet marks on walls and floors (ring buffer, one draw call) */
+const HOLES = { max:120, i:0, n:0, mesh:null, d:new THREE.Object3D() };
+{
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64; const g = cv.getContext('2d');
+  const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(10,10,12,1)'); gr.addColorStop(.32, 'rgba(25,25,28,.95)'); gr.addColorStop(.5, 'rgba(40,40,44,.45)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  HOLES.mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(.16, .16), new THREE.MeshBasicMaterial({ map:new THREE.CanvasTexture(cv), transparent:true, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-4 }), HOLES.max);
+  HOLES.mesh.count = 0; HOLES.mesh.frustumCulled = false; HOLES.mesh.renderOrder = 2; scene.add(HOLES.mesh);
+}
+function bulletHole(p, n) {
+  if (!n) return; const d = HOLES.d; d.position.copy(p).addScaledVector(n, .01); d.lookAt(d.position.x + n.x, d.position.y + n.y, d.position.z + n.z); d.rotateZ(Math.random() * 6.28); d.scale.setScalar(rnd(.8, 1.2)); d.updateMatrix();
+  HOLES.mesh.setMatrixAt(HOLES.i, d.matrix); HOLES.i = (HOLES.i + 1) % HOLES.max; HOLES.n = Math.min(HOLES.max, HOLES.n + 1); HOLES.mesh.count = HOLES.n; HOLES.mesh.instanceMatrix.needsUpdate = true;
+}
+function clearHoles() { HOLES.i = HOLES.n = 0; HOLES.mesh.count = 0; STK.list.length = 0; STK.mesh.count = 0; }
 function tracerTick(dt) {
+  streakTick(dt);
   const L = TRC.list; let n = 0;
   for (let i = 0; i < L.length; i++) {
     const t = L[i]; t.t += dt; if (t.t > t.life) continue;

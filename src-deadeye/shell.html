@@ -186,6 +186,40 @@ body.touch #buffs{bottom:auto;top:calc(92px + env(safe-area-inset-top))}
 #modp .mrow small{display:block;color:var(--dim);font-size:12px}
 #modp .mrowb{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 @media (max-width:520px){#modp .mgrid{grid-template-columns:1fr}}
+
+/* ===== HUD v3: clean layout, nothing overlaps ===== */
+#radar{position:absolute;left:calc(12px + env(safe-area-inset-left));top:calc(12px + env(safe-area-inset-top));width:118px;height:118px;pointer-events:none}
+body.touch #radar{top:calc(58px + env(safe-area-inset-top));width:100px;height:100px}
+body.tr #radar{display:none}
+#hpBox{background:linear-gradient(90deg,rgba(6,10,22,.62),rgba(6,10,22,0));padding:6px 14px 6px 10px;border-radius:12px}
+#wBox{background:linear-gradient(270deg,rgba(6,10,22,.62),rgba(6,10,22,0));padding:6px 10px 6px 18px;border-radius:12px}
+#ammo{line-height:1}
+/* touch: one tidy arc of buttons around FIRE (sizes and gaps scale on short screens) */
+body.touch{--u:1px}
+@media (max-height:600px){body.touch{--u:.8px}}
+@media (max-height:430px){body.touch{--u:.68px}}
+body.touch .tb{right:auto;bottom:auto;font-size:calc(12 * var(--u))}
+body.touch .tb[data-k=fire]{width:calc(112 * var(--u));height:calc(112 * var(--u));right:calc(154 * var(--u) + env(safe-area-inset-right));bottom:calc(119 * var(--u) + env(safe-area-inset-bottom));font-size:calc(16 * var(--u))}
+body.touch .tb[data-k=jump]{width:calc(86 * var(--u));height:calc(86 * var(--u));right:calc(35 * var(--u) + env(safe-area-inset-right));bottom:calc(107 * var(--u) + env(safe-area-inset-bottom))}
+body.touch .tb[data-k=slide]{width:calc(72 * var(--u));height:calc(72 * var(--u));right:calc(56 * var(--u) + env(safe-area-inset-right));bottom:calc(16 * var(--u) + env(safe-area-inset-bottom))}
+body.touch .tb[data-k=swap]{width:calc(64 * var(--u));height:calc(64 * var(--u));right:calc(178 * var(--u) + env(safe-area-inset-right));bottom:calc(16 * var(--u) + env(safe-area-inset-bottom));font-size:calc(22 * var(--u))}
+body.touch .tb[data-k=aim]{width:calc(74 * var(--u));height:calc(74 * var(--u));right:calc(303 * var(--u) + env(safe-area-inset-right));bottom:calc(113 * var(--u) + env(safe-area-inset-bottom));font-size:calc(24 * var(--u))}
+body.touch .tb[data-k=reload]{width:calc(58 * var(--u));height:calc(58 * var(--u));right:calc(291 * var(--u) + env(safe-area-inset-right));bottom:calc(233 * var(--u) + env(safe-area-inset-bottom));font-size:calc(22 * var(--u))}
+body.touch .tb[data-k=melee]{width:calc(58 * var(--u));height:calc(58 * var(--u));right:calc(199 * var(--u) + env(safe-area-inset-right));bottom:calc(271 * var(--u) + env(safe-area-inset-bottom));font-size:calc(20 * var(--u))}
+body.touch .tb[data-k=zoom]{width:calc(58 * var(--u));height:calc(58 * var(--u));right:calc(107 * var(--u) + env(safe-area-inset-right));bottom:calc(257 * var(--u) + env(safe-area-inset-bottom));font-size:calc(20 * var(--u))}
+body.touch .tb[data-k=util]{width:calc(62 * var(--u));height:calc(62 * var(--u));right:calc(29 * var(--u) + env(safe-area-inset-right));bottom:calc(219 * var(--u) + env(safe-area-inset-bottom));font-size:calc(22 * var(--u))}
+body.touch .tb.fire2{width:calc(84 * var(--u))!important;height:calc(84 * var(--u))!important;left:calc(22px + env(safe-area-inset-left));top:auto!important;bottom:calc(300 * var(--u) + env(safe-area-inset-bottom))!important}
+body.touch #tKnob{width:calc(150 * var(--u));height:calc(150 * var(--u));left:calc(40 * var(--u) + env(safe-area-inset-left));bottom:calc(48 * var(--u) + env(safe-area-inset-bottom))}
+body.touch #tKnob i{width:calc(62 * var(--u));height:calc(62 * var(--u));margin:calc(-31 * var(--u))}
+/* touch: health and weapon sit together at the bottom centre, away from every button */
+body.touch #hpBox{top:auto;left:50%;right:auto;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(calc(-100% - 8px));background:rgba(6,10,22,.55)}
+body.touch #hpW{width:130px}
+body.touch #wBox{top:auto;right:auto;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));margin-left:8px;text-align:left;background:rgba(6,10,22,.55);padding:6px 12px}
+body.touch #ammo{font-size:28px} body.touch #wname{font-size:13px} body.touch #wslots{justify-content:flex-start}
+body.touch #utilH{display:none!important}
+body.touch #buffs{top:auto;left:50%;transform:translateX(-50%);bottom:calc(74px + env(safe-area-inset-bottom))}
+@media (max-height:430px){body.touch #radar{width:76px;height:76px;top:calc(54px + env(safe-area-inset-top))} body.touch .tb.fire2{bottom:calc(228 * var(--u) + env(safe-area-inset-bottom))!important}
+  body.touch #hpW{width:70px} body.touch #hpN{font-size:22px;min-width:36px} body.touch #ammo{font-size:22px} body.touch #wslots{display:none} body.touch #wname{font-size:11px} body.touch #hpBox,body.touch #wBox{bottom:calc(6px + env(safe-area-inset-bottom));padding:4px 8px}}
 </style>
 </head>
 <body>
@@ -207,6 +241,7 @@ body.touch #buffs{bottom:auto;top:calc(92px + env(safe-area-inset-top))}
   <div id="topbar"><div id="timer">5:00</div><div id="score"></div><div id="modeN"></div></div>
   <div id="hillI" hidden><span id="hillA"></span><span id="hillD"></span></div>
   <div id="feed"></div>
+  <canvas id="radar" width="132" height="132" hidden></canvas>
   <div id="hpBox"><div id="hpN">100</div><div id="hpW"><div id="hpBar"></div></div></div>
   <div id="wBox"><div id="ammo"></div><div id="wname"></div><div id="wslots"></div><div id="utilH" hidden></div></div>
   <div id="buffs"></div><div id="medal"></div><div id="fxO"></div>

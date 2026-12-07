@@ -270,8 +270,12 @@ function dynTick(dt) {
   if (avg > 1 / 50) pr = Math.max(.55, pr - (avg > 1 / 35 ? .2 : .1));
   else if (avg < 1 / 58 && pr < DYN.max) pr = Math.min(DYN.max, pr + .05);
   if (Math.abs(pr - DYN.pr) > .01) { DYN.pr = pr; renderer.setPixelRatio(pr); resize(); }
-  // still slow at the lowest resolution: switch shadows off for this session
-  if (pr <= .56 && avg > 1 / 40 && renderer.shadowMap.enabled) { DYN.slow = (DYN.slow || 0) + 1; if (DYN.slow >= 3) { renderer.shadowMap.enabled = false; MOON.castShadow = false; scene.traverse(o => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; for (const m of ms) m.needsUpdate = true; } }); DYN.slow = 0; } }
+  // still slow at a low resolution: drop the costly extras one at a time for this session (shading → shadows → effects)
+  if (pr <= .72 && avg > 1 / 42) { DYN.slow = (DYN.slow || 0) + 1; if (DYN.slow >= 2) { DYN.slow = 0;
+    if (POST.on && POST.ao) POST.ao = false;
+    else if (renderer.shadowMap.enabled) { renderer.shadowMap.enabled = false; MOON.castShadow = false; scene.traverse(o => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; for (const m of ms) m.needsUpdate = true; } }); }
+    else if (POST.on) { SET.post = false; setupPost(); SET.post = true; }
+  } }
   $('fps').textContent = SET.showFps ? Math.round(1 / avg) + ' fps · ' + Math.round(pr * 100) + '%' : '';
 }
 

@@ -46,6 +46,7 @@ function upsertEnt(m) {
 function renderFx(m) {
   const by = M.lid(m.by); if (by === 'me') return;
   const w = WBY[m.w];
+  if (m.k === 'shot' || m.k === 'tr') { const fe = M.ents.get(by); if (fe && w && !w.silent) fe.firedAt = performance.now(); }
   if (m.k === 'shot' && w) {
     const o = new V3(m.o[0], m.o[1], m.o[2]); sfxAt(w.snd, o, w.silent ? .25 : .9);
     if (!w.silent && !w.melee) burst(o, 0xffc860, 3, 1.5, .08, .7);

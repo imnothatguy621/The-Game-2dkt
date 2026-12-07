@@ -108,7 +108,8 @@ function movePlayer(dt, pad) {
   const hs = Math.hypot(V.x, V.z);
   if (ME.onGround) {
     // start a slide at speed
-    if (wantSlide && !ME.slide && hs > 5.2 && ME.slideCd <= 0) { ME.slide = 1.1; const k = (hs + MOVE.slideBoost) / hs; V.x *= k; V.z *= k; ME.slideCd = .6; sfx('slide', .6); }
+    const justLanded = performance.now() - ME.lastGround < 90;
+    if (wantSlide && !ME.slide && hs > 4.4 && (ME.slideCd <= 0 || justLanded)) { ME.slide = 1.15; const boost = ME.slideCd <= 0 ? MOVE.slideBoost : 1.2, k = (hs + boost) / hs; V.x *= k; V.z *= k; ME.slideCd = .55; sfx('slide', .6); if (typeof vmImpulse === 'function') vmImpulse(-.6, -3); }
     if (ME.slide > 0) {
       ME.slide -= dt;
       // slopes speed you up going down and slow you going up
@@ -130,7 +131,7 @@ function movePlayer(dt, pad) {
     // air strafing: small wish speed but strong accel = classic strafe-jump gain
     accelerate(V, wn, MOVE.air * Math.min(1, wl), MOVE.airAccel, dt);
     const sp = Math.hypot(V.x, V.z); if (sp > MOVE.maxAir) { V.x *= MOVE.maxAir / sp; V.z *= MOVE.maxAir / sp; }
-    V.y -= GRAV.v * (ccfg.gravity || 1) * dt;
+    V.y -= GRAV.v * (ccfg.gravity || 1) * (V.y < 0 && !ME.padAir ? 1.28 : 1) * dt;   // fall faster than you rise: jumps feel snappy, not floaty
   }
   // integrate with wall collision
   const steps = Math.max(1, Math.ceil(Math.hypot(V.x, V.y, V.z) * dt / .25));
@@ -143,7 +144,7 @@ function movePlayer(dt, pad) {
     const fl = floorAt(P.x, P.z, P.y + MOVE.stepUp, MOVE.r * .55);
     if (P.y <= fl && V.y <= 0) {
       if (!ME.onGround && V.y < -9) { ME.landKick = Math.min(.22, -V.y * .012); sfx('land', .5); }
-      P.y = fl; V.y = 0; if (!ME.onGround) ME.lastGround = performance.now(); ME.onGround = true; ME.coyote = .1; ME.airT = 0;
+      P.y = fl; V.y = 0; if (!ME.onGround) ME.lastGround = performance.now(); ME.onGround = true; ME.padAir = false; ME.coyote = .1; ME.airT = 0;
     } else {
       if (ME.onGround && P.y - fl > .05 && V.y <= 0 && P.y - fl < MOVE.stepUp + .05 && !ME.slide) { P.y = fl; }
       else if (P.y > fl + .02) { if (ME.onGround) ME.coyote = .1; ME.onGround = false; }
@@ -153,7 +154,7 @@ function movePlayer(dt, pad) {
   }
   if (!ME.onGround) ME.airT += dt;
   // jump pads
-  for (const pd of PADS) if (ME.padCd <= 0 && Math.hypot(P.x - pd.x, P.z - pd.z) < pd.r && Math.abs(P.y - pd.y) < .5) { padUse(ME, pd); ME.padCd = .6; ME.slide = 0; sfx('pad', .7); }
+  for (const pd of PADS) if (ME.padCd <= 0 && Math.hypot(P.x - pd.x, P.z - pd.z) < pd.r && Math.abs(P.y - pd.y) < .5) { padUse(ME, pd); ME.padAir = true; ME.padCd = .6; ME.slide = 0; sfx('pad', .7); }
   // out of the arena
   if (P.y < WORLD.killY || Math.abs(P.x) > WORLD.hx + 8 || Math.abs(P.z) > WORLD.hz + 8) { if (ME.alive) M.selfKO(null, 'fell'); }
   // camera eye height
@@ -175,20 +176,22 @@ function lookUpdate(dt, pad) {
   ME.yaw -= dx * zoomSens; ME.pitch -= dy * zoomSens * inv;
   ME.pitch = clamp(ME.pitch, -1.5, 1.5);
 }
-const CAMK = { kick:0, shake:0, roll:0 };
+const CAMK = { kick:0, shake:0, roll:0, yawKick:0, punch:0 };
 function cameraUpdate(dt) {
   const hs = Math.hypot(ME.vel.x, ME.vel.z);
   if (ME.onGround && !ME.slide) ME.bob += dt * hs * 1.25;
   const bob = ME.onGround && !WEAP.scoped() ? Math.sin(ME.bob) * .035 * Math.min(1, hs / 7) : 0;
   camera.position.set(ME.pos.x, ME.pos.y + ME.eyeCur + bob - ME.landKick, ME.pos.z);
-  CAMK.kick = lerp(CAMK.kick, 0, Math.min(1, dt * 9));
+  // recoil: an instant kick that recovers quickly (snappy), a little sideways jitter and a brief FOV punch
+  CAMK.kick = lerp(CAMK.kick, 0, Math.min(1, dt * 11)); CAMK.yawKick = lerp(CAMK.yawKick, 0, Math.min(1, dt * 13)); CAMK.punch = Math.max(0, CAMK.punch - dt * 7);
   const side = (ME.vel.x * Math.cos(ME.yaw) - ME.vel.z * Math.sin(ME.yaw));
   CAMK.roll = lerp(CAMK.roll, (ME.slide > 0 ? .06 : 0) - side * .0035, Math.min(1, dt * 8));
   CAMK.shake = Math.max(0, (CAMK.shake || 0) - dt * 1.8); if (CAMK.shake > 0) camera.position.add(new V3(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).multiplyScalar(CAMK.shake * .12));
-  camera.rotation.order = 'YXZ'; camera.rotation.set(ME.pitch + CAMK.kick, ME.yaw, CAMK.roll);
+  camera.rotation.order = 'YXZ'; camera.rotation.set(ME.pitch + CAMK.kick, ME.yaw + CAMK.yawKick, CAMK.roll);
   // zoom
   const W = WEAP.cur(), sc = WEAP.scopeK();
   const fovT = lerp(SET.fov + (ME.slide > 0 ? 6 : 0) + Math.min(8, Math.max(0, hs - 8) * .8), W ? W.zoom[WEAP.zoomLvl % W.zoom.length] : 30, sc);
-  if (Math.abs(camera.fov - fovT) > .05) { camera.fov = fovT; camera.updateProjectionMatrix(); }
+  const fovP = fovT - CAMK.punch * 2.2 * (1 - sc);
+  if (Math.abs(camera.fov - fovP) > .05) { camera.fov = fovP; camera.updateProjectionMatrix(); }
   const sd = MOON.userData.dir || [-30, 60, 25]; MOON.position.set(ME.pos.x + sd[0], sd[1], ME.pos.z + sd[2]); MOON.target.position.set(ME.pos.x, 0, ME.pos.z);
 }

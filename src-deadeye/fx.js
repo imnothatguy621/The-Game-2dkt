@@ -213,6 +213,7 @@ function tempTick(dt) {
   }
 }
 function clearFx() {
+  clearHoles();
   for (const A of AREAS) for (const o of A.objs) o.removeFromParent(); AREAS.length = 0;
   for (const f of FLAMES) f.s.removeFromParent(); FLAMES.length = 0; FP.list.length = 0;
   SPL.n = 0; SPL.mesh.count = 0;
@@ -301,7 +302,7 @@ function medal(t, c) {
     if (info.splash && !ME.onGround) medal('AIRSTRIKE', 40);
     if (info.deflect) medal('DEFLECTED!', 60);
     if (ME.hp < 15 && ME.alive) medal('CLOSE CALL', 30);
-    if (streak === 5 && !G.rules.gungame) { MEDAL.uavT = 12; HUD.big('UAV ONLINE', 'Enemies show through walls'); }
+    if (streak === 5 && !G.rules.gungame) { MEDAL.uavT = 12; HUD.big('UAV ONLINE', 'Enemies show on your radar'); }
   };
   const _onKO = onKO;
   onKO = function (ev) {
@@ -318,9 +319,30 @@ function medal(t, c) {
   };
 }
 let uavWas = false;
+// radar: a small top-left map. Always shows you + teammates; a UAV adds enemies (pinged, not through walls)
+const RADAR = { cv:null, t:0 };
+function radarTick(dt) {
+  RADAR.t -= dt; if (RADAR.t > 0) return; RADAR.t = .1;
+  const cv = RADAR.cv || (RADAR.cv = document.getElementById('radar')); if (!cv) return;
+  const on = (G.state === 'play' || G.state === 'dead') && !G.rules.test; cv.hidden = !on; if (!on) return;
+  const g = cv.getContext('2d'), W = cv.width, R = W / 2, range = 38, k = (R - 6) / range, cy = Math.cos(ME.yaw), sy = Math.sin(ME.yaw);
+  g.clearRect(0, 0, W, W);
+  g.fillStyle = 'rgba(12,16,24,.55)'; g.beginPath(); g.arc(R, R, R - 1, 0, 7); g.fill();
+  g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 1; g.beginPath(); g.arc(R, R, (R - 6) / 2, 0, 7); g.stroke();
+  g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 2; g.beginPath(); g.arc(R, R, R - 2, 0, 7); g.stroke();
+  const dot = (e, col, sz) => { const dx = e.pos.x - ME.pos.x, dz = e.pos.z - ME.pos.z; let x = dx * cy - dz * sy, y = dx * sy + dz * cy; const L = Math.hypot(x, y) * k; if (L > R - 6) { x *= (R - 6) / L; y *= (R - 6) / L; } else { x *= k; y *= k; } g.fillStyle = col; g.beginPath(); g.arc(R + x, R + y, sz, 0, 7); g.fill(); };
+  for (const e of M.ents.values()) {
+    if (e === ME || !e.alive) continue;
+    const mate = G.rules.teams && M.sameTeam(e.id, 'me');
+    if (mate) dot(e, '#4fc3ff', 3.5);
+    else if (MEDAL.uavT > 0 || (performance.now() - (e.firedAt || 0) < 1200)) dot(e, '#ff4d4d', 3.5);   // enemies only while a UAV is up or right after they fire
+  }
+  g.fillStyle = '#fff'; g.beginPath(); g.moveTo(R, R - 7); g.lineTo(R - 5, R + 5); g.lineTo(R + 5, R + 5); g.closePath(); g.fill();
+}
 function uavTick(dt) {
   MEDAL.uavT = Math.max(0, MEDAL.uavT - dt);
-  const on = MEDAL.uavT > 0 || (typeof MOD !== 'undefined' && MOD.fight('walls'));
+  radarTick(dt);
+  const on = typeof MOD !== 'undefined' && MOD.fight('walls');   // only the admin practice mod (alone vs bots) shows players through walls
   if (on === uavWas && !(on && Math.random() < dt * 2)) return; uavWas = on;
   for (const e of M.ents.values()) if (e.av && e !== ME && !(G.rules.teams && e.team === ME.team)) e.av.root.traverse(o => { if (o.isMesh && o.material && o !== e.av.ice) { o.material.depthTest = !on; o.renderOrder = on ? 5 : 0; } });
 }
