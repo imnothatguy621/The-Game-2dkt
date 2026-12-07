@@ -142,6 +142,7 @@ function applyTheme(T) {
   const tx = T.tex || ['concrete', 'plaster', 'metal'];
   const set = (m, a, lib) => {
     const U = m.userData.tri;
+    if (NOTEX) { m.color.set(a[0]).convertSRGBToLinear().multiplyScalar(lib === 'panel' ? 1 : .82); m.needsUpdate = true; return; }
     if (lib === 'panel') { if (m.map && m.map.isCanvasTexture) m.map.dispose(); m.map = panelTex(a[0], a[1], a[2]); U.detK.value = 1; U.nrmK.value = 0; U.triS.value = 4; m.color.set(0xffffff); }
     else { if (m.map && m.map.isCanvasTexture) m.map.dispose(); m.map = texLib(lib); U.detK.value = 1.28; U.nrmK.value = m.userData.nk0 == null ? (m.userData.nk0 = U.nrmK.value || 1) : m.userData.nk0; U.triS.value = TEXLIB.size[lib] || 3; if (U.nrmMap.value) U.nrmMap.value = texLib(lib, true); m.color.set(a[0]).convertSRGBToLinear(); }
     m.needsUpdate = true;

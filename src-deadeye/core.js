@@ -105,11 +105,12 @@ function panelTex(base, line, n) {
   g.fillStyle = base; g.fillRect(0, 0, 256, 256);
   g.strokeStyle = line; g.lineWidth = 3; g.strokeRect(1.5, 1.5, 253, 253);
   if (n > 1) { g.lineWidth = 1.5; for (let i = 1; i < n; i++) { const p = i * 256 / n; g.beginPath(); g.moveTo(p, 0); g.lineTo(p, 256); g.moveTo(0, p); g.lineTo(256, p); g.stroke(); } }
-  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); t.encoding = THREE.sRGBEncoding; return t;
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); t.encoding = THREE.sRGBEncoding; t._base = base; return t;
 }
 // real surface textures (CC0, Poly Haven) stored as grey detail + normal maps, tinted per map like Roblox materials
 const TEXLIB = { base:'/models/deadeye/tex/', size:{ concrete:4, plaster:3, tiles:3, planks:2.6, grass:3, sand:3, snow:4, metal:2, brick:2.6, cobble:2.6, stone:3, marble:3, carpet:2.2, asphalt:4, rock:4, dirt:3, granite:3, rubber:3 }, cache:{} };
 const TEXL = new THREE.TextureLoader();
+const NOTEX = true;   // image textures switched off (they were slow to load and looked noisy)
 function texLib(name, nrm) {
   const k = name + (nrm ? '_n' : ''); if (TEXLIB.cache[k]) return TEXLIB.cache[k];
   const t = TEXL.load(TEXLIB.base + k + '.jpg'); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = Math.min(SET.q >= 2 ? 8 : 4, renderer.capabilities.getMaxAnisotropy());
@@ -118,11 +119,13 @@ function texLib(name, nrm) {
 // world-space (triplanar) texturing, normal maps, a large-scale variation that hides tiling,
 // and a soft darkening where walls meet the ground. tex can be a canvas texture or a TEXLIB name
 function worldMat(tex, size, color, rough, metal, nScale) {
-  const lib = typeof tex === 'string' ? tex : null, useN = !!lib && SET.q >= 1;
-  if (lib) { size = size && size > 1 ? size : TEXLIB.size[lib] || 3; tex = texLib(lib); }
+  const lib = typeof tex === 'string' ? tex : null, useN = !NOTEX && !!lib && SET.q >= 1;
+  let flat = false;
+  if (NOTEX) { if (!lib) size = 4; if (tex && tex._base && (color == null || color === 0xffffff)) { color = tex._base; tex.dispose(); flat = true; } tex = null; }   // clean flat colours: no image textures to download
+  else if (lib) { size = size && size > 1 ? size : TEXLIB.size[lib] || 3; tex = texLib(lib); }
   const C = SET.q >= 1 ? THREE.MeshStandardMaterial : THREE.MeshLambertMaterial;
   const o = { color:color == null ? 0xffffff : color }; if (tex) o.map = tex; if (SET.q >= 1) { o.roughness = rough == null ? .85 : rough; o.metalness = metal || 0; o.envMapIntensity = .55; }
-  const m = new C(o); if (lib) m.color.convertSRGBToLinear();   // texture-tinted colours are picked in sRGB
+  const m = new C(o); if (lib || flat) m.color.convertSRGBToLinear(); if (NOTEX && lib) m.color.multiplyScalar(.82);   // flat colours read brighter than textured ones   // texture-tinted colours are picked in sRGB
   const U = { triS:{ value:size || 1 }, nrmMap:{ value:useN ? texLib(lib, true) : null }, nrmK:{ value:nScale == null ? 1 : nScale }, detK:{ value:lib ? 1.28 : 1 } };
   m.userData.tri = U; m.userData.lib = lib;
   m.onBeforeCompile = sh => {
@@ -133,20 +136,21 @@ function worldMat(tex, size, color, rough, metal, nScale) {
       ${tex ? `vec4 texelColor = texture2D(map, tuv); texelColor.rgb *= detK;
       ${lib ? 'texelColor.rgb *= mix(.86, 1.12, texture2D(map, tuv * .173 + .31).r);' : ''}
       texelColor = mapTexelToLinear(texelColor); diffuseColor *= texelColor;` : ''}
-      if (an.y < .5) diffuseColor.rgb *= mix(.6, 1., smoothstep(0., 1.2, vW.y));`);
+      if (an.y < .5) diffuseColor.rgb *= mix(.6, 1., smoothstep(0., 1.2, vW.y));
+      ${NOTEX ? 'else { vec2 gq = abs(fract(vW.xz / 4.) - .5); diffuseColor.rgb *= 1. - .07 * smoothstep(.485, .497, max(gq.x, gq.y)); }' : ''}`);
     if (useN) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       { vec3 tn = texture2D(nrmMap, tuv).xyz * 2. - 1.; tn.xy *= nrmK;
         vec3 wn = normalize(vN); vec3 T = an.x > .5 && an.y <= .5 ? vec3(0., 0., 1.) : vec3(1., 0., 0.);
         vec3 B = normalize(cross(wn, T)); T = normalize(cross(B, wn));
         normal = normalize((viewMatrix * vec4(normalize(T * tn.x + B * tn.y + wn * tn.z), 0.)).xyz); }`);
   };
-  m.customProgramCacheKey = () => 'tri' + !!tex + !!lib + useN;
+  m.customProgramCacheKey = () => 'tri' + !!tex + !!lib + useN + NOTEX;
   return m;
 }
 // swap a material's texture (used when a map changes theme)
 function setLib(m, lib, color, size) {
   const U = m.userData.tri; if (!U) return;
-  if (lib && m.userData.lib) { m.map = texLib(lib); U.triS.value = size || TEXLIB.size[lib] || 3; if (U.nrmMap.value) U.nrmMap.value = texLib(lib, true); m.userData.lib = lib; }
+  if (lib && m.userData.lib && !NOTEX) { m.map = texLib(lib); U.triS.value = size || TEXLIB.size[lib] || 3; if (U.nrmMap.value) U.nrmMap.value = texLib(lib, true); m.userData.lib = lib; }
   if (color != null) m.color.set(color);
   m.needsUpdate = true;
 }
