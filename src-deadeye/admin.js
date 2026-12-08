@@ -1,8 +1,10 @@
 /* ================= admin mod menu (only for accounts on the server's admin list: window.KR_ADMIN) =================
    Combat hacks only work in matches against bots (not online), so other players are never affected. */
 const MOD = (() => {
-  let S = {}; try { S = JSON.parse(localStorage.getItem('dp_mod') || '{}') || {}; } catch (e) {}
-  const save = () => { try { localStorage.setItem('dp_mod', JSON.stringify(S)); } catch (e) {} };
+  // combat mods (god mode, see-through-walls…) last only until the page is closed, so they are never left on by accident;
+  // only "Unlock everything" is remembered
+  let S = {}; try { const o = JSON.parse(localStorage.getItem('dp_mod') || '{}') || {}; if (o.unlock) S.unlock = true; } catch (e) {}
+  const save = () => { try { localStorage.setItem('dp_mod', JSON.stringify({ unlock:!!S.unlock })); } catch (e) {} };
   const admin = () => !!window.KR_ADMIN;
   // combat hacks are fine whenever no other real person is in your match (bots only), online or not
   const offline = () => ![...M.ents.values()].some(e => e !== ME && !e.bot && !e.isBot);
@@ -89,7 +91,10 @@ function modPanel(open) {
   const b = document.createElement('button'); b.id = 'modBtn'; b.type = 'button'; b.textContent = '🛠 Mods (M)'; b.hidden = true;
   b.addEventListener('click', e => { e.stopPropagation(); if (G.state === 'play' && !G.online) openPause(); if (document.pointerLockElement) document.exitPointerLock(); modPanel(true); });
   document.body.appendChild(b);
-  const show = () => { b.hidden = !MOD.admin(); if (!MOD.admin()) modPanel(false); };
-  addEventListener('kr-admin', show); setInterval(show, 3000); show();
+  // the button lights up and lists the mods that are on, so you always know when hacks are active
+  const show = () => { b.hidden = !MOD.admin(); if (!MOD.admin()) modPanel(false);
+    const on = MOD_LIST.filter(m => m[3] && MOD.S[m[0]]).map(m => m[1]);
+    b.textContent = on.length ? '🛠 Mods ON: ' + (on.length > 2 ? on.length + ' active' : on.join(', ')) : '🛠 Mods (M)'; b.classList.toggle('modOn', on.length > 0); };
+  addEventListener('kr-admin', show); setInterval(show, 1000); show();
   addEventListener('keydown', e => { if (e.code === 'KeyM' && MOD.admin() && !/INPUT|SELECT|TEXTAREA/.test((document.activeElement || {}).tagName || '')) { if (document.getElementById('modp')) modPanel(false); else { if (document.pointerLockElement) document.exitPointerLock(); modPanel(true); } } });
 }
