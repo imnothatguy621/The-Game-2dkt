@@ -1,11 +1,11 @@
 /* ================= match: modes, entities, damage, KOs, scoring, HUD, main loop ================= */
 const MODES = {
-  ffa:{ n:'Free-for-All', s:'First to 25 KOs', rules:{ score:25, time:300, size:8 } },
+  ffa:{ n:'Free-for-All', s:'First to 20 KOs', rules:{ score:20, time:240, size:8 } },
   oitc:{ n:'One in the Chamber', s:'1 bullet, 3 lives. A KO refills your bullet', rules:{ oitc:true, lives:3, score:99, time:300, size:6 } },
   koth:{ n:'Team · King of the Hill', s:'4v4. Hold the glowing hill', rules:{ teams:true, koth:true, score:75, time:300, size:8 } },
 };
-const BASE_RULES = { teams:false, oitc:false, koth:false, gravity:1, speed:1, infinite:false, only:null, score:25, time:300, size:8, lives:0, bots:true };
-const G = { state:'menu', mode:'ffa', rules:Object.assign({}, BASE_RULES), botSkill:SET.botSkill == null ? 1 : SET.botSkill, timeLeft:300, t:0, online:false };
+const BASE_RULES = { teams:false, oitc:false, koth:false, gravity:1, speed:1, infinite:false, only:null, score:20, time:240, size:8, lives:0, bots:true };
+const G = { state:'menu', mode:'ffa', rules:Object.assign({}, BASE_RULES), botSkill:SET.botSkill == null || SET.botV !== 2 ? 4 : SET.botSkill, timeLeft:300, t:0, online:false };
 const HILLS = [];   // filled by loadMap()
 const BOT_GUNS = ['scout', 'scout', 'apex', 'rail', 'viper', 'phantom', 'bow', 'tesla', 'pulse', 'cannon', 'ar', 'ar', 'burst', 'shotgun', 'shotgun', 'minigun', 'rpg', 'glauncher', 'flamer', 'energy', 'paint', 'longbow', 'permafrost'];
 
@@ -53,6 +53,12 @@ function spawnPoint(e) {
   let list = SPAWNS;
   if (G.rules.teams) { const ax = WORLD.teamAxis === 'z' ? 2 : 0, side = (e.team || 0) ? 1 : -1, mine = SPAWNS.filter(s => s[ax] * side > 2); if (mine.length >= 3) list = mine; }
   const sc = list.map(s => { const p = new V3(s[0], s[1], s[2]); let md = 99; for (const o of foes) md = Math.min(md, o.pos.distanceTo(p)); if (G.rules.teams) { for (const o of M.ents.values()) if (o !== e && o.team === e.team && o.alive) md += Math.max(0, 25 - o.pos.distanceTo(p)) * .15; } return { p, md:md + Math.random() * 6 }; });
+  // free-for-all: spawn close to the action (about 15-28 m from the nearest enemy) but out of their sight, so you're never jogging for ages
+  if (!G.rules.teams && foes.length) {
+    for (const c of sc) { const eye = c.p.clone().setY(c.p.y + 1.5), m = c.md - Math.random() * 6; let seen = false;
+      for (const o of foes) if (o.pos.distanceTo(c.p) < 45 && lineOfSight(eye, o.pos.clone().setY(o.pos.y + 1.5))) { seen = true; break; }
+      c.md = (m < 10 ? -50 : -Math.abs(m - 21)) - (seen ? 30 : 0) + Math.random() * 4; }
+  }
   sc.sort((a, b) => b.md - a.md);
   return sc[(Math.random() * Math.min(3, sc.length)) | 0].p;
 }
@@ -70,7 +76,7 @@ function spawnEnt(e) {
 /* ---------- damage & KOs (the owner of the victim decides, everyone hears about the KO) ---------- */
 M.damage = function (attacker, target, dmg, info) {
   const T = M.ents.get(target); if (!T || !T.alive) return;
-  if (attacker === 'me' && dmg > 0) HUD.hit(info.head, dmg >= T.hp);
+  if (attacker === 'me' && dmg > 0) { HUD.hit(info.head, dmg >= T.hp); dmgNum(T, Math.min(dmg, T.hp), info.head); }
   if (M.owns(target)) applyDamage(T, attacker, dmg, info);
   else NET.send({ t:'dmg', to:M.gid(target), from:M.gid(attacker), dmg, i:info });
 };
@@ -91,12 +97,13 @@ M.ko = function (victim, attacker, info) {
 function onKO(ev) {
   const v = M.lid(ev.v), a = M.lid(ev.a), V = M.ents.get(v), info = ev.i || {};
   if (V) {
-    V.alive = false; V.respawnT = 1.6;
+    V.alive = false; V.respawnT = 1.2;   // quick respawn keeps the action going
     // KOs burst into neon cubes, never anything gory
     burst(V.pos.clone().setY(V.pos.y + 1), G.rules.teams ? TEAM_COLS[V.team] : V.col, 26, 6, .9, 1.4);
     burst(V.pos.clone().setY(V.pos.y + 1.5), 0xffffff, 8, 4, .6, 1);
     if (V.av) V.av.root.visible = false;
   }
+  if (v === 'me' && a && a !== 'me') adaptNudge(-.14); else if (a === 'me' && v !== 'me') adaptNudge(.07);
   const sv = M.score(v); sv.d++; sv.st = 0;
   if (a && a !== v) {
     const sa = M.score(a); sa.k++; sa.st++; if (info.head) sa.hs++;
@@ -126,7 +133,31 @@ function myKO(V, info, streak) {
   sfx('ko', .8);
   const msgs = { 3:'TRIPLE THREAT', 5:'ON FIRE', 8:'UNSTOPPABLE', 12:'DEADEYE!' };
   HUD.pop(`${tag}${info.dist > 20 ? ' · ' + Math.round(info.dist) + 'm' : ''}${info.air ? ' · MID-AIR' : ''}${info.walls ? ' · WALLBANG' : ''}`, '+' + c);
-  if (msgs[streak]) HUD.big(msgs[streak]);
+  if (msgs[streak]) { HUD.big(msgs[streak]); sfx('streak', .7); }
+  PROG.chal('streak', { n:streak });
+  // KO punch: a shockwave ring where they fell and a quick screen kick
+  if (V) koRing(V.pos.clone().setY(V.pos.y + 1), info.head ? 0xffd23f : 0xffffff);
+  CAMK.punch = Math.min(1, CAMK.punch + .5); const kr = $('koRing'); if (kr) { kr.classList.remove('on'); void kr.offsetWidth; kr.classList.add('on', info.head ? 'hd' : 'nb'); kr.classList.toggle('hd', !!info.head); }
+}
+/* floating damage numbers (yellow for headshots) */
+const DMGN = { pool:[], i:0 };
+function dmgNum(T, dmg, head) {
+  if (!T || dmg <= 0) return; const p = T.pos.clone().setY(T.pos.y + (head ? 2.1 : 1.6)); p.project(camera); if (p.z > 1) return;
+  let el = DMGN.pool[DMGN.i]; if (!el) { el = DMGN.pool[DMGN.i] = document.createElement('div'); el.className = 'dmgn'; $('hud').appendChild(el); }
+  DMGN.i = (DMGN.i + 1) % 10;
+  el.textContent = Math.round(dmg); el.className = 'dmgn' + (head ? ' hd' : '');
+  el.style.left = ((p.x * .5 + .5) * innerWidth + rnd(-18, 18)) + 'px'; el.style.top = ((-p.y * .5 + .5) * innerHeight) + 'px';
+  void el.offsetWidth; el.classList.add('go');
+}
+/* expanding ring in the world where a KO happens */
+const KORINGS = [];
+function koRing(pos, col) {
+  const m = new THREE.Mesh(new THREE.RingGeometry(.6, .85, 32), new THREE.MeshBasicMaterial({ color:col, transparent:true, opacity:.9, side:THREE.DoubleSide, depthWrite:false, blending:THREE.AdditiveBlending, fog:false }));
+  m.position.copy(pos); m.lookAt(camera.position); scene.add(m); KORINGS.push({ m, t:0 });
+}
+function koRingTick(dt) {
+  for (let i = KORINGS.length - 1; i >= 0; i--) { const r = KORINGS[i]; r.t += dt; const k = r.t / .45; r.m.scale.setScalar(1 + k * 2.6); r.m.material.opacity = .9 * (1 - k); r.m.lookAt(camera.position);
+    if (k >= 1) { scene.remove(r.m); r.m.geometry.dispose(); r.m.material.dispose(); KORINGS.splice(i, 1); } }
 }
 
 /* ---------- match flow ---------- */
@@ -161,6 +192,14 @@ function endMatch(win) {
   const iWon = G.rules.teams ? win === ME.team : winId === 'me';
   const S = M.myStats; S.win = iWon; if (iWon) S.credits += 250; S.credits += 50;
   PROG.endMatch(S);
+  // rank points: any normal match against bots or online (not custom lobbies, the Test Range, or with mods on)
+  S.rank = null;
+  const modsOn = window.MOD && MOD.admin && MOD.admin() && Object.keys(MOD.S).some(k => k !== 'unlock' && MOD.S[k]);
+  if (!G.rules.test && !G.rules.custom && !modsOn && G.t > 45) {
+    const all = [...M.ents.values()], mine = M.score('me');
+    const place = G.rules.teams ? (iWon ? 1 : all.length) : 1 + all.filter(e => e !== ME && (G.rules.duel || G.rules.koth ? M.score(e.id).s > mine.s : M.score(e.id).k > mine.k)).length;
+    S.rank = PROG.rankMatch(S, place, G.rules.teams ? 2 : all.length);
+  }
   UI.results(win, winId, iWon);
 }
 function matchTick(dt) {
@@ -325,7 +364,7 @@ function simStep(dt, now) {
   if (G.state !== 'menu') VM.visible = ME.alive && G.state !== 'over';
   for (const p of PADS) if (p.arrow) { p.arrow.position.y = p.y + .9 + Math.sin(now / 300) * .15; p.arrow.rotation.y += dt * 2; }
   tilesTick(dt); for (const f of MAPFX) f(now / 1000);
-  partTick(dt); tracerTick(dt);
+  partTick(dt); tracerTick(dt); koRingTick(dt);
 }
 
 /* ---------- crash reports: unique errors are sent (no personal data) so they can be fixed ---------- */

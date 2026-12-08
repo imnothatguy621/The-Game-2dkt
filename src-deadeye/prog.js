@@ -23,12 +23,12 @@ const PROG = (() => {
     reticle() { return D.ret; },
     setRet(k, v) { D.ret[k] = v; P.save(); },
     onKill(w, info) {
-      if (!WBY[w]) return; const s = P.ws(w); s.k++; if (info.head) s.hs++; if (info.air) s.air++;
+      if (!WBY[w]) return; P.chal('kill', Object.assign({ w:WBY[w] }, info)); const s = P.ws(w); s.k++; if (info.head) s.hs++; if (info.air) s.air++;
       // announce a camo the moment it unlocks
       for (const C of CAMOS) if (C.need) { const n = C.need.kills ? s.k === C.need.kills : C.need.hs ? info.head && s.hs === C.need.hs : info.air && s.air === C.need.air; if (n) HUD.big(C.n.toUpperCase() + ' UNLOCKED', WBY[w].n + ' mastery camo'); }
     },
     endMatch(S) {
-      D.credits += S.credits; const T = D.tot;
+      D.credits += S.credits; P.chal('match', { win:S.win, kills:S.kills }); const T = D.tot;
       T.kills += S.kills; T.deaths += S.deaths; T.hs += S.hs; T.air += S.air; T.matches++; if (S.win) T.wins++; T.longest = Math.max(T.longest, S.longest); T.best = Math.max(T.best, S.best);
       P.save();
       if (window.SOC && SOC.sb && SOC.user && (performance.now() - S.t0) > 50000)
@@ -57,6 +57,39 @@ const PROG = (() => {
       const { data, error } = await c.rpc('dp_leaderboard', { metric, period, scope });
       return error ? { err:error.message } : { rows:data || [] };
     },
+    /* ---------- daily challenges: 3 new ones every day, credits when done ---------- */
+    daily() {
+      const day = new Date().toISOString().slice(0, 10);
+      if (!D.daily || D.daily.day !== day) {
+        let h = 0; for (const ch of day) h = (h * 31 + ch.charCodeAt(0)) >>> 0; const rng = () => (h = (h * 1103515245 + 12345) >>> 0) / 4294967296;
+        const pool = CHALLENGES.slice(), list = [];
+        while (list.length < 3 && pool.length) { const c = pool.splice(Math.floor(rng() * pool.length), 1)[0]; if (!list.some(x => x.k === c.k)) list.push({ id:c.id, k:c.k, n:c.n, goal:c.goal, r:c.r, p:0, done:false }); }
+        D.daily = { day, list }; P.save();
+      }
+      return D.daily.list;
+    },
+    chal(kind, x) {
+      if (window.MOD && MOD.S && Object.keys(MOD.S).some(k => k !== 'unlock' && MOD.S[k]) && MOD.admin && MOD.admin()) return;   // no challenge progress with hacks on
+      let changed = false;
+      for (const c of P.daily()) {
+        if (c.done) continue; const def = CHALLENGES.find(d => d.id === c.id); if (!def) continue;
+        const add = def.test(kind, x || {}); if (!add) continue;
+        c.p = def.max ? Math.max(c.p, add) : c.p + add; changed = true;
+        if (c.p >= c.goal) { c.p = c.goal; c.done = true; D.credits += c.r; if (window.HUD && HUD.big) HUD.big('CHALLENGE DONE', c.n + ' · +' + c.r + ' credits'); if (typeof sfx === 'function') sfx('streak', .7); }
+      }
+      if (changed) P.save();
+    },
+    /* ---------- rank: points from every bot or online match (not custom lobbies, Test Range or with mods on) ---------- */
+    rank(rp) { rp = rp == null ? (D.rp || 0) : rp; let t = RANKS[0]; for (const r of RANKS) if (rp >= r.at) t = r; const nx = RANKS[RANKS.indexOf(t) + 1]; return { t, nx, rp }; },
+    rankMatch(S, place, n) {
+      const before = D.rp || 0;
+      let d = place === 1 ? 28 : place <= Math.ceil(n / 3) ? 12 : place <= Math.ceil(n * 2 / 3) ? -4 : -12;
+      d += Math.min(10, S.kills) - Math.min(8, S.deaths) / 2; d = Math.round(d);
+      if (before + d < 0) d = -before;
+      D.rp = before + d; P.save();
+      const a = P.rank(before), b = P.rank(D.rp);
+      return { d, rp:D.rp, up:b.t !== a.t && D.rp > before, down:b.t !== a.t && D.rp < before, rank:b };
+    },
     reticleSVG(shape, col, scope) {
       const sw = scope ? .55 : 2.5;
       const L = (x1, y1, x2, y2, w) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="${w || sw}" stroke-linecap="round"/>`;
@@ -71,3 +104,24 @@ const PROG = (() => {
   };
   return P;
 })();
+
+const CHALLENGES = [
+  { id:'k10', k:'kills', n:'Get 10 KOs', goal:10, r:200, test:(k) => k === 'kill' ? 1 : 0 },
+  { id:'k25', k:'kills', n:'Get 25 KOs', goal:25, r:400, test:(k) => k === 'kill' ? 1 : 0 },
+  { id:'hs5', k:'hs', n:'Land 5 headshot KOs', goal:5, r:250, test:(k, x) => k === 'kill' && x.head ? 1 : 0 },
+  { id:'hs12', k:'hs', n:'Land 12 headshot KOs', goal:12, r:450, test:(k, x) => k === 'kill' && x.head ? 1 : 0 },
+  { id:'win1', k:'win', n:'Win a match', goal:1, r:300, test:(k, x) => k === 'match' && x.win ? 1 : 0 },
+  { id:'win2', k:'win', n:'Win 2 matches', goal:2, r:500, test:(k, x) => k === 'match' && x.win ? 1 : 0 },
+  { id:'play3', k:'play', n:'Finish 3 matches', goal:3, r:200, test:(k) => k === 'match' ? 1 : 0 },
+  { id:'snip', k:'cat', n:'5 KOs with a sniper', goal:5, r:250, test:(k, x) => k === 'kill' && x.w && x.w.cat === 'sniper' ? 1 : 0 },
+  { id:'shot', k:'cat', n:'5 KOs with a shotgun', goal:5, r:250, test:(k, x) => k === 'kill' && x.w && x.w.pellets ? 1 : 0 },
+  { id:'auto', k:'cat', n:'8 KOs with an automatic gun', goal:8, r:250, test:(k, x) => k === 'kill' && x.w && (x.w.fire === 'auto' || x.w.fire === 'spin') ? 1 : 0 },
+  { id:'mel', k:'mel', n:'3 melee KOs', goal:3, r:300, test:(k, x) => k === 'kill' && x.w && x.w.fire === 'melee' ? 1 : 0 },
+  { id:'air', k:'air', n:'2 mid-air KOs', goal:2, r:300, test:(k, x) => k === 'kill' && x.air ? 1 : 0 },
+  { id:'far', k:'far', n:'A KO from 40 m or further', goal:1, r:250, test:(k, x) => k === 'kill' && x.dist >= 40 ? 1 : 0 },
+  { id:'st5', k:'streak', n:'Get a 5 KO streak', goal:5, r:350, max:true, test:(k, x) => k === 'streak' ? x.n : 0 },
+  { id:'m15', k:'match', n:'10 KOs in one match', goal:10, r:350, max:true, test:(k, x) => k === 'match' ? x.kills : 0 },
+];
+const RANKS = [
+  { n:'Bronze', at:0, c:'#c98a52', i:'🥉' }, { n:'Silver', at:150, c:'#c9d3de', i:'🥈' }, { n:'Gold', at:400, c:'#ffc83d', i:'🥇' },
+  { n:'Platinum', at:750, c:'#5fe0d0', i:'💠' }, { n:'Diamond', at:1200, c:'#6fa8ff', i:'💎' }, { n:'Deadeye', at:1800, c:'#ff5a7a', i:'🎯' } ];

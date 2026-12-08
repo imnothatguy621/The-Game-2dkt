@@ -221,6 +221,21 @@ body.touch #utilH{display:none!important}
 body.touch #buffs{top:auto;left:50%;transform:translateX(-50%);bottom:calc(74px + env(safe-area-inset-bottom))}
 @media (max-height:430px){body.touch #radar{width:76px;height:76px;top:calc(54px + env(safe-area-inset-top))} body.touch .tb.fire2{bottom:calc(228 * var(--u) + env(safe-area-inset-bottom))!important}
   body.touch #hpW{width:70px} body.touch #hpN{font-size:22px;min-width:36px} body.touch #ammo{font-size:22px} body.touch #wslots{display:none} body.touch #wname{font-size:11px} body.touch #hpBox,body.touch #wBox{bottom:calc(6px + env(safe-area-inset-bottom));padding:4px 8px}}
+.dmgn{position:absolute;transform:translate(-50%,-50%);font:900 22px/1 system-ui,sans-serif;color:#fff;text-shadow:0 2px 0 #000,0 0 6px rgba(0,0,0,.8);pointer-events:none;opacity:0;z-index:5}
+.dmgn.hd{color:#ffd23f;font-size:27px}
+.dmgn.go{animation:dmgUp .7s ease-out forwards}
+@keyframes dmgUp{0%{opacity:1;transform:translate(-50%,-50%) scale(1.35)}15%{transform:translate(-50%,-60%) scale(1)}100%{opacity:0;transform:translate(-50%,-260%)}}
+#koRing{position:absolute;left:50%;top:50%;width:70px;height:70px;margin:-35px 0 0 -35px;border-radius:50%;border:4px solid #fff;opacity:0;pointer-events:none;box-shadow:0 0 12px rgba(255,255,255,.6)}
+#koRing.hd{border-color:#ffd23f;box-shadow:0 0 14px rgba(255,210,63,.7)}
+#koRing.on{animation:koR .38s ease-out}
+@keyframes koR{0%{opacity:1;transform:scale(.4)}100%{opacity:0;transform:scale(1.9)}}
+.rankb{display:flex;align-items:center;gap:8px;margin:2px 0 10px;padding:6px 12px;border-radius:12px;background:rgba(255,255,255,.06);border:1px solid var(--rc);font-size:14px;box-sizing:border-box;width:100%}
+.rankb .ri{font-size:20px} .rankb b{color:var(--rc)} .rankb i{flex:1;min-width:60px;height:7px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden} .rankb s{display:block;height:100%;background:var(--rc)} .rankb small{opacity:.75;white-space:nowrap}
+.daily{margin:12px 0 4px;box-sizing:border-box;width:100%;text-align:left;background:rgba(255,255,255,.05);border-radius:14px;padding:10px 14px}
+.daily h4{margin:0 0 6px;font-size:15px} .daily h4 small{opacity:.6;font-weight:500;margin-left:6px}
+.dc{display:grid;grid-template-columns:1fr 90px auto;gap:10px;align-items:center;font-size:13px;padding:4px 0}
+.dc i{height:6px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden} .dc s{display:block;height:100%;background:#4ea1ff} .dc.done s{background:#4ade80} .dc b{opacity:.85;font-size:12px;white-space:nowrap} .dc.done span{opacity:.65}
+.rankr{margin:6px auto;font-size:16px;color:var(--rc)} .rankr.dn b{color:#ff7a7a} .rankr.up b{color:#4ade80}
 </style>
 </head>
 <body>
@@ -243,6 +258,7 @@ body.touch #buffs{top:auto;left:50%;transform:translateX(-50%);bottom:calc(74px 
   <div id="hillI" hidden><span id="hillA"></span><span id="hillD"></span></div>
   <div id="feed"></div>
   <canvas id="radar" width="132" height="132" hidden></canvas>
+  <div id="koRing"></div>
   <div id="hpBox"><div id="hpN">100</div><div id="hpW"><div id="hpBar"></div></div></div>
   <div id="wBox"><div id="ammo"></div><div id="wname"></div><div id="wslots"></div><div id="utilH" hidden></div></div>
   <div id="buffs"></div><div id="medal"></div><div id="fxO"></div>
@@ -5336,6 +5352,7 @@ const lerp = (a, b, k) => a + (b - a) * k;
 const MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
 const SET = (() => { const d = { sens:1, tsens:1, fov:90, q:MOBILE ? 1 : 2, vol:.8, invert:false, dyn:true, showFps:false, botSkill:1, map:'random' }; try { return Object.assign(d, JSON.parse(localStorage.getItem('dp_set') || '{}')); } catch (e) { return d; } })();
 // graphics v3 defaults: sun shadows and the effects chain on unless the player picked Fast (tablets fall back automatically if slow)
+if (SET.botV !== 2) { SET.botV = 2; SET.botSkill = 4; }   // new default: bots that match your skill
 if (SET.gfxV !== 3) { SET.gfxV = 3; SET.shadows = SET.q >= 1; SET.post = SET.q >= 1; }
 if (SET.shadows == null) SET.shadows = SET.q >= 1;
 if (SET.post == null) SET.post = SET.q >= 1;
@@ -5994,9 +6011,11 @@ function sfx(kind, vol, pan) {
   else if (kind === 'knife') { noise(.12, 5000, 2, .4); }
   else if (kind === 'bolt') { tone(900, 700, .04, .25, 'square'); setTimeout(() => sfx('click', vol * .8), 180); }
   else if (kind === 'click') tone(1400, 1100, .03, .2, 'square');
-  else if (kind === 'hit') tone(1500, 1500, .06, .25, 'sine');
-  else if (kind === 'head') { tone(2200, 2200, .07, .3); setTimeout(() => sfx('hit', vol * .6), 60); }
-  else if (kind === 'ko') { tone(660, 990, .18, .3, 'triangle'); setTimeout(() => tone(990, 1320, .2, .3, 'triangle'), 90); }
+  else if (kind === 'hit') { tone(1500, 1350, .05, .28, 'sine'); noise(.03, 3500, 3, .15); }
+  else if (kind === 'head') { tone(2600, 2400, .09, .35, 'triangle'); tone(3900, 3600, .05, .12); setTimeout(() => sfx('hit', vol * .5), 45); }
+  // KO: a punchy thump plus a rising two-note chime
+  else if (kind === 'ko') { tone(160, 50, .22, .7); noise(.12, 900, .8, .4); tone(660, 990, .16, .32, 'triangle'); setTimeout(() => { tone(990, 1480, .22, .32, 'triangle'); tone(1480, 1980, .22, .12); }, 80); }
+  else if (kind === 'streak') { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, f * 1.01, .18, .28, 'triangle'), i * 70)); }
   else if (kind === 'pad') { tone(200, 900, .35, .35, 'sine'); noise(.3, 1200, .7, .25); }
   else if (kind === 'step') noise(.05, 600, 1.2, .12);
   else if (kind === 'land') noise(.1, 300, 1, .3);
@@ -6110,7 +6129,7 @@ function pollPad() {
 }
 
 /* ---------- movement ---------- */
-const MOVE = { ground:7.4, accel:80, air:1.6, airAccel:30, friction:8.5, jump:7.6, maxAir:17, slideBoost:3.2, slideFric:.9, stepUp:.55, r:.36, hgt:1.8 };
+const MOVE = { ground:8, accel:80, air:1.6, airAccel:30, friction:8.5, jump:7.6, maxAir:17, slideBoost:3.2, slideFric:.9, stepUp:.55, r:.36, hgt:1.8 };
 function wishDir(pad) {
   let x = 0, z = 0;
   if (IN.keys.KeyW || IN.keys.ArrowUp) z -= 1; if (IN.keys.KeyS || IN.keys.ArrowDown) z += 1; if (IN.keys.KeyA || IN.keys.ArrowLeft) x -= 1; if (IN.keys.KeyD || IN.keys.ArrowRight) x += 1;
@@ -6982,7 +7001,20 @@ const BOT_SKILL = [
   { n:'Easy', react:[1.0, 1.6], err:.085, scope:[.75, 1.15], head:.05, aim:5, see:50, rest:.7, fov:.6 },
   { n:'Normal', react:[.7, 1.1], err:.055, scope:[.5, .8], head:.12, aim:7, see:70, rest:.4, fov:.5 },
   { n:'Hard', react:[.45, .75], err:.032, scope:[.32, .5], head:.22, aim:10, see:90, rest:.2, fov:.45 },
-  { n:'Deadeye', react:[.28, .48], err:.018, scope:[.22, .35], head:.38, aim:13, see:95, rest:.1, fov:.4 } ];
+  { n:'Deadeye', react:[.28, .48], err:.018, scope:[.22, .35], head:.38, aim:13, see:95, rest:.1, fov:.4 },
+  { n:'Auto (matches you)', auto:true } ];
+// Auto difficulty: bots get sharper while you're winning fights and ease off while you're losing,
+// so matches stay close. ADAPT.lvl runs from 0 (Easy) to 3 (Deadeye).
+const ADAPT = { lvl:1.2, cache:null, at:-1 };
+function adaptOn() { return !!(BOT_SKILL[G.botSkill] || {}).auto; }
+function adaptNudge(dv) { if (!adaptOn()) return; ADAPT.lvl = clamp(ADAPT.lvl + dv, 0, 3); ADAPT.at = -1; }
+function botSkillNow() {
+  const B = BOT_SKILL[G.botSkill] || BOT_SKILL[1]; if (!B.auto) return B;
+  if (ADAPT.at === ADAPT.lvl && ADAPT.cache) return ADAPT.cache;
+  const i = Math.min(2, Math.floor(ADAPT.lvl)), f = ADAPT.lvl - i, a = BOT_SKILL[i], b = BOT_SKILL[i + 1], L = (x, y) => x + (y - x) * f;
+  ADAPT.cache = { n:'Auto', react:[L(a.react[0], b.react[0]), L(a.react[1], b.react[1])], err:L(a.err, b.err), scope:[L(a.scope[0], b.scope[0]), L(a.scope[1], b.scope[1])], head:L(a.head, b.head), aim:L(a.aim, b.aim), see:L(a.see, b.see), rest:L(a.rest, b.rest), fov:L(a.fov, b.fov) };
+  ADAPT.at = ADAPT.lvl; return ADAPT.cache;
+}
 const BOT_STYLES = ['sniper', 'roamer', 'rusher'];
 function botInit(e) {
   const B = e.bot;
@@ -7023,7 +7055,7 @@ function botGoal(e) {
   return pick(pool.length ? pool : NAV.nodes);
 }
 function botThink(e, dt) {
-  const B = e.bot, S = BOT_SKILL[G.botSkill] || BOT_SKILL[1];
+  const B = e.bot, S = botSkillNow();
   e.bot.S = S;
   if (!B.style) botInit(e);
   const w = WBY[e.w] || WBY.scout;
@@ -8336,12 +8368,12 @@ const PROG = (() => {
     reticle() { return D.ret; },
     setRet(k, v) { D.ret[k] = v; P.save(); },
     onKill(w, info) {
-      if (!WBY[w]) return; const s = P.ws(w); s.k++; if (info.head) s.hs++; if (info.air) s.air++;
+      if (!WBY[w]) return; P.chal('kill', Object.assign({ w:WBY[w] }, info)); const s = P.ws(w); s.k++; if (info.head) s.hs++; if (info.air) s.air++;
       // announce a camo the moment it unlocks
       for (const C of CAMOS) if (C.need) { const n = C.need.kills ? s.k === C.need.kills : C.need.hs ? info.head && s.hs === C.need.hs : info.air && s.air === C.need.air; if (n) HUD.big(C.n.toUpperCase() + ' UNLOCKED', WBY[w].n + ' mastery camo'); }
     },
     endMatch(S) {
-      D.credits += S.credits; const T = D.tot;
+      D.credits += S.credits; P.chal('match', { win:S.win, kills:S.kills }); const T = D.tot;
       T.kills += S.kills; T.deaths += S.deaths; T.hs += S.hs; T.air += S.air; T.matches++; if (S.win) T.wins++; T.longest = Math.max(T.longest, S.longest); T.best = Math.max(T.best, S.best);
       P.save();
       if (window.SOC && SOC.sb && SOC.user && (performance.now() - S.t0) > 50000)
@@ -8370,6 +8402,39 @@ const PROG = (() => {
       const { data, error } = await c.rpc('dp_leaderboard', { metric, period, scope });
       return error ? { err:error.message } : { rows:data || [] };
     },
+    /* ---------- daily challenges: 3 new ones every day, credits when done ---------- */
+    daily() {
+      const day = new Date().toISOString().slice(0, 10);
+      if (!D.daily || D.daily.day !== day) {
+        let h = 0; for (const ch of day) h = (h * 31 + ch.charCodeAt(0)) >>> 0; const rng = () => (h = (h * 1103515245 + 12345) >>> 0) / 4294967296;
+        const pool = CHALLENGES.slice(), list = [];
+        while (list.length < 3 && pool.length) { const c = pool.splice(Math.floor(rng() * pool.length), 1)[0]; if (!list.some(x => x.k === c.k)) list.push({ id:c.id, k:c.k, n:c.n, goal:c.goal, r:c.r, p:0, done:false }); }
+        D.daily = { day, list }; P.save();
+      }
+      return D.daily.list;
+    },
+    chal(kind, x) {
+      if (window.MOD && MOD.S && Object.keys(MOD.S).some(k => k !== 'unlock' && MOD.S[k]) && MOD.admin && MOD.admin()) return;   // no challenge progress with hacks on
+      let changed = false;
+      for (const c of P.daily()) {
+        if (c.done) continue; const def = CHALLENGES.find(d => d.id === c.id); if (!def) continue;
+        const add = def.test(kind, x || {}); if (!add) continue;
+        c.p = def.max ? Math.max(c.p, add) : c.p + add; changed = true;
+        if (c.p >= c.goal) { c.p = c.goal; c.done = true; D.credits += c.r; if (window.HUD && HUD.big) HUD.big('CHALLENGE DONE', c.n + ' · +' + c.r + ' credits'); if (typeof sfx === 'function') sfx('streak', .7); }
+      }
+      if (changed) P.save();
+    },
+    /* ---------- rank: points from every bot or online match (not custom lobbies, Test Range or with mods on) ---------- */
+    rank(rp) { rp = rp == null ? (D.rp || 0) : rp; let t = RANKS[0]; for (const r of RANKS) if (rp >= r.at) t = r; const nx = RANKS[RANKS.indexOf(t) + 1]; return { t, nx, rp }; },
+    rankMatch(S, place, n) {
+      const before = D.rp || 0;
+      let d = place === 1 ? 28 : place <= Math.ceil(n / 3) ? 12 : place <= Math.ceil(n * 2 / 3) ? -4 : -12;
+      d += Math.min(10, S.kills) - Math.min(8, S.deaths) / 2; d = Math.round(d);
+      if (before + d < 0) d = -before;
+      D.rp = before + d; P.save();
+      const a = P.rank(before), b = P.rank(D.rp);
+      return { d, rp:D.rp, up:b.t !== a.t && D.rp > before, down:b.t !== a.t && D.rp < before, rank:b };
+    },
     reticleSVG(shape, col, scope) {
       const sw = scope ? .55 : 2.5;
       const L = (x1, y1, x2, y2, w) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="${w || sw}" stroke-linecap="round"/>`;
@@ -8385,14 +8450,35 @@ const PROG = (() => {
   return P;
 })();
 
+const CHALLENGES = [
+  { id:'k10', k:'kills', n:'Get 10 KOs', goal:10, r:200, test:(k) => k === 'kill' ? 1 : 0 },
+  { id:'k25', k:'kills', n:'Get 25 KOs', goal:25, r:400, test:(k) => k === 'kill' ? 1 : 0 },
+  { id:'hs5', k:'hs', n:'Land 5 headshot KOs', goal:5, r:250, test:(k, x) => k === 'kill' && x.head ? 1 : 0 },
+  { id:'hs12', k:'hs', n:'Land 12 headshot KOs', goal:12, r:450, test:(k, x) => k === 'kill' && x.head ? 1 : 0 },
+  { id:'win1', k:'win', n:'Win a match', goal:1, r:300, test:(k, x) => k === 'match' && x.win ? 1 : 0 },
+  { id:'win2', k:'win', n:'Win 2 matches', goal:2, r:500, test:(k, x) => k === 'match' && x.win ? 1 : 0 },
+  { id:'play3', k:'play', n:'Finish 3 matches', goal:3, r:200, test:(k) => k === 'match' ? 1 : 0 },
+  { id:'snip', k:'cat', n:'5 KOs with a sniper', goal:5, r:250, test:(k, x) => k === 'kill' && x.w && x.w.cat === 'sniper' ? 1 : 0 },
+  { id:'shot', k:'cat', n:'5 KOs with a shotgun', goal:5, r:250, test:(k, x) => k === 'kill' && x.w && x.w.pellets ? 1 : 0 },
+  { id:'auto', k:'cat', n:'8 KOs with an automatic gun', goal:8, r:250, test:(k, x) => k === 'kill' && x.w && (x.w.fire === 'auto' || x.w.fire === 'spin') ? 1 : 0 },
+  { id:'mel', k:'mel', n:'3 melee KOs', goal:3, r:300, test:(k, x) => k === 'kill' && x.w && x.w.fire === 'melee' ? 1 : 0 },
+  { id:'air', k:'air', n:'2 mid-air KOs', goal:2, r:300, test:(k, x) => k === 'kill' && x.air ? 1 : 0 },
+  { id:'far', k:'far', n:'A KO from 40 m or further', goal:1, r:250, test:(k, x) => k === 'kill' && x.dist >= 40 ? 1 : 0 },
+  { id:'st5', k:'streak', n:'Get a 5 KO streak', goal:5, r:350, max:true, test:(k, x) => k === 'streak' ? x.n : 0 },
+  { id:'m15', k:'match', n:'10 KOs in one match', goal:10, r:350, max:true, test:(k, x) => k === 'match' ? x.kills : 0 },
+];
+const RANKS = [
+  { n:'Bronze', at:0, c:'#c98a52', i:'🥉' }, { n:'Silver', at:150, c:'#c9d3de', i:'🥈' }, { n:'Gold', at:400, c:'#ffc83d', i:'🥇' },
+  { n:'Platinum', at:750, c:'#5fe0d0', i:'💠' }, { n:'Diamond', at:1200, c:'#6fa8ff', i:'💎' }, { n:'Deadeye', at:1800, c:'#ff5a7a', i:'🎯' } ];
+
 /* ================= match: modes, entities, damage, KOs, scoring, HUD, main loop ================= */
 const MODES = {
-  ffa:{ n:'Free-for-All', s:'First to 25 KOs', rules:{ score:25, time:300, size:8 } },
+  ffa:{ n:'Free-for-All', s:'First to 20 KOs', rules:{ score:20, time:240, size:8 } },
   oitc:{ n:'One in the Chamber', s:'1 bullet, 3 lives. A KO refills your bullet', rules:{ oitc:true, lives:3, score:99, time:300, size:6 } },
   koth:{ n:'Team · King of the Hill', s:'4v4. Hold the glowing hill', rules:{ teams:true, koth:true, score:75, time:300, size:8 } },
 };
-const BASE_RULES = { teams:false, oitc:false, koth:false, gravity:1, speed:1, infinite:false, only:null, score:25, time:300, size:8, lives:0, bots:true };
-const G = { state:'menu', mode:'ffa', rules:Object.assign({}, BASE_RULES), botSkill:SET.botSkill == null ? 1 : SET.botSkill, timeLeft:300, t:0, online:false };
+const BASE_RULES = { teams:false, oitc:false, koth:false, gravity:1, speed:1, infinite:false, only:null, score:20, time:240, size:8, lives:0, bots:true };
+const G = { state:'menu', mode:'ffa', rules:Object.assign({}, BASE_RULES), botSkill:SET.botSkill == null || SET.botV !== 2 ? 4 : SET.botSkill, timeLeft:300, t:0, online:false };
 const HILLS = [];   // filled by loadMap()
 const BOT_GUNS = ['scout', 'scout', 'apex', 'rail', 'viper', 'phantom', 'bow', 'tesla', 'pulse', 'cannon', 'ar', 'ar', 'burst', 'shotgun', 'shotgun', 'minigun', 'rpg', 'glauncher', 'flamer', 'energy', 'paint', 'longbow', 'permafrost'];
 
@@ -8440,6 +8526,12 @@ function spawnPoint(e) {
   let list = SPAWNS;
   if (G.rules.teams) { const ax = WORLD.teamAxis === 'z' ? 2 : 0, side = (e.team || 0) ? 1 : -1, mine = SPAWNS.filter(s => s[ax] * side > 2); if (mine.length >= 3) list = mine; }
   const sc = list.map(s => { const p = new V3(s[0], s[1], s[2]); let md = 99; for (const o of foes) md = Math.min(md, o.pos.distanceTo(p)); if (G.rules.teams) { for (const o of M.ents.values()) if (o !== e && o.team === e.team && o.alive) md += Math.max(0, 25 - o.pos.distanceTo(p)) * .15; } return { p, md:md + Math.random() * 6 }; });
+  // free-for-all: spawn close to the action (about 15-28 m from the nearest enemy) but out of their sight, so you're never jogging for ages
+  if (!G.rules.teams && foes.length) {
+    for (const c of sc) { const eye = c.p.clone().setY(c.p.y + 1.5), m = c.md - Math.random() * 6; let seen = false;
+      for (const o of foes) if (o.pos.distanceTo(c.p) < 45 && lineOfSight(eye, o.pos.clone().setY(o.pos.y + 1.5))) { seen = true; break; }
+      c.md = (m < 10 ? -50 : -Math.abs(m - 21)) - (seen ? 30 : 0) + Math.random() * 4; }
+  }
   sc.sort((a, b) => b.md - a.md);
   return sc[(Math.random() * Math.min(3, sc.length)) | 0].p;
 }
@@ -8457,7 +8549,7 @@ function spawnEnt(e) {
 /* ---------- damage & KOs (the owner of the victim decides, everyone hears about the KO) ---------- */
 M.damage = function (attacker, target, dmg, info) {
   const T = M.ents.get(target); if (!T || !T.alive) return;
-  if (attacker === 'me' && dmg > 0) HUD.hit(info.head, dmg >= T.hp);
+  if (attacker === 'me' && dmg > 0) { HUD.hit(info.head, dmg >= T.hp); dmgNum(T, Math.min(dmg, T.hp), info.head); }
   if (M.owns(target)) applyDamage(T, attacker, dmg, info);
   else NET.send({ t:'dmg', to:M.gid(target), from:M.gid(attacker), dmg, i:info });
 };
@@ -8478,12 +8570,13 @@ M.ko = function (victim, attacker, info) {
 function onKO(ev) {
   const v = M.lid(ev.v), a = M.lid(ev.a), V = M.ents.get(v), info = ev.i || {};
   if (V) {
-    V.alive = false; V.respawnT = 1.6;
+    V.alive = false; V.respawnT = 1.2;   // quick respawn keeps the action going
     // KOs burst into neon cubes, never anything gory
     burst(V.pos.clone().setY(V.pos.y + 1), G.rules.teams ? TEAM_COLS[V.team] : V.col, 26, 6, .9, 1.4);
     burst(V.pos.clone().setY(V.pos.y + 1.5), 0xffffff, 8, 4, .6, 1);
     if (V.av) V.av.root.visible = false;
   }
+  if (v === 'me' && a && a !== 'me') adaptNudge(-.14); else if (a === 'me' && v !== 'me') adaptNudge(.07);
   const sv = M.score(v); sv.d++; sv.st = 0;
   if (a && a !== v) {
     const sa = M.score(a); sa.k++; sa.st++; if (info.head) sa.hs++;
@@ -8513,7 +8606,31 @@ function myKO(V, info, streak) {
   sfx('ko', .8);
   const msgs = { 3:'TRIPLE THREAT', 5:'ON FIRE', 8:'UNSTOPPABLE', 12:'DEADEYE!' };
   HUD.pop(`${tag}${info.dist > 20 ? ' · ' + Math.round(info.dist) + 'm' : ''}${info.air ? ' · MID-AIR' : ''}${info.walls ? ' · WALLBANG' : ''}`, '+' + c);
-  if (msgs[streak]) HUD.big(msgs[streak]);
+  if (msgs[streak]) { HUD.big(msgs[streak]); sfx('streak', .7); }
+  PROG.chal('streak', { n:streak });
+  // KO punch: a shockwave ring where they fell and a quick screen kick
+  if (V) koRing(V.pos.clone().setY(V.pos.y + 1), info.head ? 0xffd23f : 0xffffff);
+  CAMK.punch = Math.min(1, CAMK.punch + .5); const kr = $('koRing'); if (kr) { kr.classList.remove('on'); void kr.offsetWidth; kr.classList.add('on', info.head ? 'hd' : 'nb'); kr.classList.toggle('hd', !!info.head); }
+}
+/* floating damage numbers (yellow for headshots) */
+const DMGN = { pool:[], i:0 };
+function dmgNum(T, dmg, head) {
+  if (!T || dmg <= 0) return; const p = T.pos.clone().setY(T.pos.y + (head ? 2.1 : 1.6)); p.project(camera); if (p.z > 1) return;
+  let el = DMGN.pool[DMGN.i]; if (!el) { el = DMGN.pool[DMGN.i] = document.createElement('div'); el.className = 'dmgn'; $('hud').appendChild(el); }
+  DMGN.i = (DMGN.i + 1) % 10;
+  el.textContent = Math.round(dmg); el.className = 'dmgn' + (head ? ' hd' : '');
+  el.style.left = ((p.x * .5 + .5) * innerWidth + rnd(-18, 18)) + 'px'; el.style.top = ((-p.y * .5 + .5) * innerHeight) + 'px';
+  void el.offsetWidth; el.classList.add('go');
+}
+/* expanding ring in the world where a KO happens */
+const KORINGS = [];
+function koRing(pos, col) {
+  const m = new THREE.Mesh(new THREE.RingGeometry(.6, .85, 32), new THREE.MeshBasicMaterial({ color:col, transparent:true, opacity:.9, side:THREE.DoubleSide, depthWrite:false, blending:THREE.AdditiveBlending, fog:false }));
+  m.position.copy(pos); m.lookAt(camera.position); scene.add(m); KORINGS.push({ m, t:0 });
+}
+function koRingTick(dt) {
+  for (let i = KORINGS.length - 1; i >= 0; i--) { const r = KORINGS[i]; r.t += dt; const k = r.t / .45; r.m.scale.setScalar(1 + k * 2.6); r.m.material.opacity = .9 * (1 - k); r.m.lookAt(camera.position);
+    if (k >= 1) { scene.remove(r.m); r.m.geometry.dispose(); r.m.material.dispose(); KORINGS.splice(i, 1); } }
 }
 
 /* ---------- match flow ---------- */
@@ -8548,6 +8665,14 @@ function endMatch(win) {
   const iWon = G.rules.teams ? win === ME.team : winId === 'me';
   const S = M.myStats; S.win = iWon; if (iWon) S.credits += 250; S.credits += 50;
   PROG.endMatch(S);
+  // rank points: any normal match against bots or online (not custom lobbies, the Test Range, or with mods on)
+  S.rank = null;
+  const modsOn = window.MOD && MOD.admin && MOD.admin() && Object.keys(MOD.S).some(k => k !== 'unlock' && MOD.S[k]);
+  if (!G.rules.test && !G.rules.custom && !modsOn && G.t > 45) {
+    const all = [...M.ents.values()], mine = M.score('me');
+    const place = G.rules.teams ? (iWon ? 1 : all.length) : 1 + all.filter(e => e !== ME && (G.rules.duel || G.rules.koth ? M.score(e.id).s > mine.s : M.score(e.id).k > mine.k)).length;
+    S.rank = PROG.rankMatch(S, place, G.rules.teams ? 2 : all.length);
+  }
   UI.results(win, winId, iWon);
 }
 function matchTick(dt) {
@@ -8712,7 +8837,7 @@ function simStep(dt, now) {
   if (G.state !== 'menu') VM.visible = ME.alive && G.state !== 'over';
   for (const p of PADS) if (p.arrow) { p.arrow.position.y = p.y + .9 + Math.sin(now / 300) * .15; p.arrow.rotation.y += dt * 2; }
   tilesTick(dt); for (const f of MAPFX) f(now / 1000);
-  partTick(dt); tracerTick(dt);
+  partTick(dt); tracerTick(dt); koRingTick(dt);
 }
 
 /* ---------- crash reports: unique errors are sent (no personal data) so they can be fixed ---------- */
@@ -9666,7 +9791,8 @@ const UI = {
     const room = new URLSearchParams(location.search).get('room');
     return `<div class="home">
       <div class="logo"><small>ARENA SHOOTER · 40+ WEAPONS</small><h1>DEADEYE<em>PROTOCOL</em></h1></div>
-      <div class="who">Playing as <b>${esc(PROG.name())}</b> · <span class="cr">◆ ${PROG.credits().toLocaleString()} credits</span></div>
+      ${(() => { const R = PROG.rank(); const pct = R.nx ? Math.round((R.rp - R.t.at) / (R.nx.at - R.t.at) * 100) : 100; return `<div class="who">Playing as <b>${esc(PROG.name())}</b> · <span class="cr">◆ ${PROG.credits().toLocaleString()} credits</span></div>
+      <div class="rankb" style="--rc:${R.t.c}"><span class="ri">${R.t.i}</span><b>${R.t.n}</b><i><s style="width:${pct}%"></s></i><small>${R.rp} RP${R.nx ? ' · ' + (R.nx.at - R.rp) + ' to ' + R.nx.n : ' · top rank'}</small></div>`; })()}
       ${room ? `<button class="big pink" data-a="join" data-v="${esc(room.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8))}">Join your friend's lobby ${esc(room.toUpperCase())}</button>` : ''}
       <button class="big pri" data-a="quick" data-v="ffa">▶ QUICK PLAY<small>Free-for-All online · bots fill empty spots</small></button>
       <div class="duelrow"><b>⚔ 1v1 DUEL</b><button data-a="quick" data-v="duel">Online</button><button data-a="duelBot">Vs a bot</button><button data-a="duelFriend">Vs a friend</button></div>
@@ -9677,11 +9803,12 @@ const UI = {
         <button class="card" data-a="go" data-v="lb"><b>Leaderboards</b><small>Global and friends</small></button>
         <button class="card trc" data-a="testRange"><b>🎯 Test Range</b><small>Try every weapon free, even ones you don't own</small></button>
       </div>
+      <div class="daily"><h4>📅 Daily challenges <small>new ones every day</small></h4>${PROG.daily().map(c => `<div class="dc ${c.done ? 'done' : ''}"><span>${c.done ? '✅' : '◻️'} ${esc(c.n)}</span><i><s style="width:${Math.round(c.p / c.goal * 100)}%"></s></i><b>${c.done ? 'Done' : c.p + '/' + c.goal} · ◆${c.r}</b></div>`).join('')}</div>
       <div class="row"><button data-a="go" data-v="maps">🗺 Map: <b>${SET.map === 'random' || !MAPS[SET.map] ? 'Random' : esc(MAPS[SET.map].n)}</b></button><button data-a="botcycle">🤖 Bots: <b>${BOT_SKILL[G.botSkill].n}</b></button><button data-a="go" data-v="settings">⚙ Settings</button><button data-a="go" data-v="help">? How to play</button><button data-a="go" data-v="credits">★ Credits</button><a class="btn" href="/">⚽ Kickoff Rivals</a><a class="btn" href="/skywarden">✈ Skywarden</a></div>
     </div>`;
   },
   s_modes() {
-    return this.top('Game modes') + `<div class="modes">${Object.entries(MODES).map(([k, m]) => `<div class="mode m-${k}"><h3>${m.n}</h3><p>${m.s}.</p><p class="d">${k === 'ffa' ? '8 to 12 players. Instant respawns. First to 25 KOs or most KOs when time runs out.' : k === 'duel' ? 'Just you and one opponent on a small map. Every round you both get the same random loadout and one life. Win 5 rounds to win the duel.' : k === 'gg' ? 'Everyone starts with an assault rifle. Each KO swaps you to the next weapon: rockets, minigun, flamethrower, snipers, bows… and finally the katana.' : k === 'oitc' ? 'Everyone gets a revolver with 1 bullet and a knife. Any hit is a KO. Last one standing wins.' : 'Two teams of 4. Stand on the glowing hill to score. The hill moves every minute.'}</p>
+    return this.top('Game modes') + `<div class="modes">${Object.entries(MODES).map(([k, m]) => `<div class="mode m-${k}"><h3>${m.n}</h3><p>${m.s}.</p><p class="d">${k === 'ffa' ? '8 to 12 players. Instant respawns. First to 20 KOs or most KOs when time runs out.' : k === 'duel' ? 'Just you and one opponent on a small map. Every round you both get the same random loadout and one life. Win 5 rounds to win the duel.' : k === 'gg' ? 'Everyone starts with an assault rifle. Each KO swaps you to the next weapon: rockets, minigun, flamethrower, snipers, bows… and finally the katana.' : k === 'oitc' ? 'Everyone gets a revolver with 1 bullet and a knife. Any hit is a KO. Last one standing wins.' : 'Two teams of 4. Stand on the glowing hill to score. The hill moves every minute.'}</p>
       <div class="row"><button class="pri" data-a="quick" data-v="${k}">Play online</button><button data-a="bots" data-v="${k}">Practice vs bots</button></div></div>`).join('')}</div>
       <div class="row center"><label>Bot skill <select data-k="skill">${BOT_SKILL.map((b, i) => `<option value="${i}" ${G.botSkill === i ? 'selected' : ''}>${b.n}</option>`).join('')}</select></label></div>`;
   },
@@ -9703,7 +9830,7 @@ const UI = {
     <div class="panel"><h3>Join a lobby</h3><p>Type the code your friend sees on their screen.</p>
       <div class="row"><input id="joinCode" maxlength="8" placeholder="CODE" autocomplete="off" style="text-transform:uppercase;max-width:200px"><button class="pri" data-a="joinTyped">Join</button></div></div>`;
   },
-  customRules() { const C = this.custom; return { gravity:+C.gravity, infinite:!!C.infinite, only:C.only || null, score:C.mode === 'koth' ? +C.score * 4 : +C.score, time:+C.time, bots:!!C.bots, custom:true, map:C.map === 'random' ? null : C.map, ...(C.mode === 'duel' ? { score:999, time:75, rounds:5, size:2 } : {}) }; },
+  customRules() { const C = this.custom; return { custom:true, gravity:+C.gravity, infinite:!!C.infinite, only:C.only || null, score:C.mode === 'koth' ? +C.score * 4 : +C.score, time:+C.time, bots:!!C.bots, custom:true, map:C.map === 'random' ? null : C.map, ...(C.mode === 'duel' ? { score:999, time:75, rounds:5, size:2 } : {}) }; },
   s_maps() {
     const card = id => id === 'random'
       ? `<div class="mapc${SET.map === id ? ' on' : ''}"><i style="background:conic-gradient(#ff5d73,#ffc83d,#4ade80,#4ea1ff,#b388ff,#ff5d73)"></i><b>🎲 Random</b><small>A different map every match</small><div class="mbtns"><button data-a="pickMap" data-v="random">${SET.map === 'random' ? '★ Your choice' : '☆ Use Random'}</button></div></div>`
@@ -9807,6 +9934,7 @@ const UI = {
       ${G.rules.koth ? `<p class="d">Blue ${Math.floor(M.ts[0])} · Red ${Math.floor(M.ts[1])}</p>` : ''}
       <div class="stats"><div><b>${S.kills}</b>KOs</div><div><b>${S.deaths}</b>Outs</div><div><b>${S.hs}</b>Headshots</div><div><b>${Math.round(S.longest)}m</b>Longest headshot</div><div><b>${S.best}</b>Best streak</div></div>
       <div class="earn">◆ +${S.credits.toLocaleString()} credits</div>
+      ${S.rank ? `<div class="rankr ${S.rank.d >= 0 ? 'up' : 'dn'}" style="--rc:${S.rank.rank.t.c}">${S.rank.rank.t.i} ${S.rank.rank.t.n} · <b>${S.rank.d >= 0 ? '+' : ''}${S.rank.d} RP</b>${S.rank.up ? ' · RANK UP!' : S.rank.down ? ' · rank down' : ''}</div>` : ''}
       <div id="vote" class="vote"></div>
       <table class="lbt">${rows.slice(0, 8).map(([e, s], i) => `<tr class="${e === ME ? 'me' : ''}"><td>${i + 1}</td><td>${esc(e.name)}</td><td>${s.k} KOs</td><td>${G.rules.koth ? Math.floor(s.s) + 's on hill' : G.rules.duel ? (s.s || 0) + ' rounds' : s.hs + ' HS'}</td></tr>`).join('')}</table>
       <div class="row center">${G.online ? '' : '<button data-a="voteNow">Start now</button>'}<button data-a="toMenu">Main menu</button></div></div>`;

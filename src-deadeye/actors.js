@@ -175,7 +175,20 @@ const BOT_SKILL = [
   { n:'Easy', react:[1.0, 1.6], err:.085, scope:[.75, 1.15], head:.05, aim:5, see:50, rest:.7, fov:.6 },
   { n:'Normal', react:[.7, 1.1], err:.055, scope:[.5, .8], head:.12, aim:7, see:70, rest:.4, fov:.5 },
   { n:'Hard', react:[.45, .75], err:.032, scope:[.32, .5], head:.22, aim:10, see:90, rest:.2, fov:.45 },
-  { n:'Deadeye', react:[.28, .48], err:.018, scope:[.22, .35], head:.38, aim:13, see:95, rest:.1, fov:.4 } ];
+  { n:'Deadeye', react:[.28, .48], err:.018, scope:[.22, .35], head:.38, aim:13, see:95, rest:.1, fov:.4 },
+  { n:'Auto (matches you)', auto:true } ];
+// Auto difficulty: bots get sharper while you're winning fights and ease off while you're losing,
+// so matches stay close. ADAPT.lvl runs from 0 (Easy) to 3 (Deadeye).
+const ADAPT = { lvl:1.2, cache:null, at:-1 };
+function adaptOn() { return !!(BOT_SKILL[G.botSkill] || {}).auto; }
+function adaptNudge(dv) { if (!adaptOn()) return; ADAPT.lvl = clamp(ADAPT.lvl + dv, 0, 3); ADAPT.at = -1; }
+function botSkillNow() {
+  const B = BOT_SKILL[G.botSkill] || BOT_SKILL[1]; if (!B.auto) return B;
+  if (ADAPT.at === ADAPT.lvl && ADAPT.cache) return ADAPT.cache;
+  const i = Math.min(2, Math.floor(ADAPT.lvl)), f = ADAPT.lvl - i, a = BOT_SKILL[i], b = BOT_SKILL[i + 1], L = (x, y) => x + (y - x) * f;
+  ADAPT.cache = { n:'Auto', react:[L(a.react[0], b.react[0]), L(a.react[1], b.react[1])], err:L(a.err, b.err), scope:[L(a.scope[0], b.scope[0]), L(a.scope[1], b.scope[1])], head:L(a.head, b.head), aim:L(a.aim, b.aim), see:L(a.see, b.see), rest:L(a.rest, b.rest), fov:L(a.fov, b.fov) };
+  ADAPT.at = ADAPT.lvl; return ADAPT.cache;
+}
 const BOT_STYLES = ['sniper', 'roamer', 'rusher'];
 function botInit(e) {
   const B = e.bot;
@@ -216,7 +229,7 @@ function botGoal(e) {
   return pick(pool.length ? pool : NAV.nodes);
 }
 function botThink(e, dt) {
-  const B = e.bot, S = BOT_SKILL[G.botSkill] || BOT_SKILL[1];
+  const B = e.bot, S = botSkillNow();
   e.bot.S = S;
   if (!B.style) botInit(e);
   const w = WBY[e.w] || WBY.scout;

@@ -12,6 +12,7 @@ const lerp = (a, b, k) => a + (b - a) * k;
 const MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
 const SET = (() => { const d = { sens:1, tsens:1, fov:90, q:MOBILE ? 1 : 2, vol:.8, invert:false, dyn:true, showFps:false, botSkill:1, map:'random' }; try { return Object.assign(d, JSON.parse(localStorage.getItem('dp_set') || '{}')); } catch (e) { return d; } })();
 // graphics v3 defaults: sun shadows and the effects chain on unless the player picked Fast (tablets fall back automatically if slow)
+if (SET.botV !== 2) { SET.botV = 2; SET.botSkill = 4; }   // new default: bots that match your skill
 if (SET.gfxV !== 3) { SET.gfxV = 3; SET.shadows = SET.q >= 1; SET.post = SET.q >= 1; }
 if (SET.shadows == null) SET.shadows = SET.q >= 1;
 if (SET.post == null) SET.post = SET.q >= 1;
@@ -670,9 +671,11 @@ function sfx(kind, vol, pan) {
   else if (kind === 'knife') { noise(.12, 5000, 2, .4); }
   else if (kind === 'bolt') { tone(900, 700, .04, .25, 'square'); setTimeout(() => sfx('click', vol * .8), 180); }
   else if (kind === 'click') tone(1400, 1100, .03, .2, 'square');
-  else if (kind === 'hit') tone(1500, 1500, .06, .25, 'sine');
-  else if (kind === 'head') { tone(2200, 2200, .07, .3); setTimeout(() => sfx('hit', vol * .6), 60); }
-  else if (kind === 'ko') { tone(660, 990, .18, .3, 'triangle'); setTimeout(() => tone(990, 1320, .2, .3, 'triangle'), 90); }
+  else if (kind === 'hit') { tone(1500, 1350, .05, .28, 'sine'); noise(.03, 3500, 3, .15); }
+  else if (kind === 'head') { tone(2600, 2400, .09, .35, 'triangle'); tone(3900, 3600, .05, .12); setTimeout(() => sfx('hit', vol * .5), 45); }
+  // KO: a punchy thump plus a rising two-note chime
+  else if (kind === 'ko') { tone(160, 50, .22, .7); noise(.12, 900, .8, .4); tone(660, 990, .16, .32, 'triangle'); setTimeout(() => { tone(990, 1480, .22, .32, 'triangle'); tone(1480, 1980, .22, .12); }, 80); }
+  else if (kind === 'streak') { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, f * 1.01, .18, .28, 'triangle'), i * 70)); }
   else if (kind === 'pad') { tone(200, 900, .35, .35, 'sine'); noise(.3, 1200, .7, .25); }
   else if (kind === 'step') noise(.05, 600, 1.2, .12);
   else if (kind === 'land') noise(.1, 300, 1, .3);

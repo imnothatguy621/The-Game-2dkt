@@ -83,7 +83,7 @@ function pollPad() {
 }
 
 /* ---------- movement ---------- */
-const MOVE = { ground:7.4, accel:80, air:1.6, airAccel:30, friction:8.5, jump:7.6, maxAir:17, slideBoost:3.2, slideFric:.9, stepUp:.55, r:.36, hgt:1.8 };
+const MOVE = { ground:8, accel:80, air:1.6, airAccel:30, friction:8.5, jump:7.6, maxAir:17, slideBoost:3.2, slideFric:.9, stepUp:.55, r:.36, hgt:1.8 };
 function wishDir(pad) {
   let x = 0, z = 0;
   if (IN.keys.KeyW || IN.keys.ArrowUp) z -= 1; if (IN.keys.KeyS || IN.keys.ArrowDown) z += 1; if (IN.keys.KeyA || IN.keys.ArrowLeft) x -= 1; if (IN.keys.KeyD || IN.keys.ArrowRight) x += 1;
