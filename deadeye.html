@@ -5350,7 +5350,10 @@ canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); const d =
 renderer.shadowMap.enabled = SET.shadows; renderer.shadowMap.type = SET.q >= 2 ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xc9dcef, 70, 220);
-const camera = new THREE.PerspectiveCamera(SET.fov, 1, .05, 600);
+const camera = new THREE.PerspectiveCamera(60, 1, .05, 600);
+// the FOV setting is horizontal (like most shooters): turn it into three.js's vertical FOV for this screen shape,
+// so wide screens are not stretched like a fish-eye lens
+function vfov(h) { const a = Math.max(.5, camera.aspect || 1.6); return clamp(2 * Math.atan(Math.tan(h * Math.PI / 360) / a) * 180 / Math.PI, 40, 78); }
 scene.add(camera);
 const vmScene = new THREE.Scene(), vmCam = new THREE.PerspectiveCamera(62, 1, .01, 10);
 // gun lighting: soft fill, a strong key from the upper right and a cool rim from behind so edges pop
@@ -5455,7 +5458,7 @@ function present() {
 }
 function resize() {
   const w = innerWidth, h = innerHeight;
-  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); vmCam.aspect = w / h; vmCam.updateProjectionMatrix();
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = vfov(SET.fov); camera.updateProjectionMatrix(); vmCam.aspect = w / h; vmCam.updateProjectionMatrix();
   postSize();
 }
 addEventListener('resize', resize);
@@ -6213,7 +6216,7 @@ function cameraUpdate(dt) {
   camera.rotation.order = 'YXZ'; camera.rotation.set(ME.pitch + CAMK.kick, ME.yaw + CAMK.yawKick, CAMK.roll);
   // zoom
   const W = WEAP.cur(), sc = WEAP.scopeK();
-  const fovT = lerp(SET.fov + (ME.slide > 0 ? 6 : 0) + Math.min(8, Math.max(0, hs - 8) * .8), W ? W.zoom[WEAP.zoomLvl % W.zoom.length] : 30, sc);
+  const fovT = lerp(vfov(SET.fov + (ME.slide > 0 ? 6 : 0) + Math.min(8, Math.max(0, hs - 8) * .8)), (W ? W.zoom[WEAP.zoomLvl % W.zoom.length] : 30) * vfov(SET.fov) / SET.fov, sc);   // aim zoom keeps the same magnification
   const fovP = fovT - CAMK.punch * 2.2 * (1 - sc);
   if (Math.abs(camera.fov - fovP) > .05) { camera.fov = fovP; camera.updateProjectionMatrix(); }
   const sd = MOON.userData.dir || [-30, 60, 25]; MOON.position.set(ME.pos.x + sd[0], sd[1], ME.pos.z + sd[2]); MOON.target.position.set(ME.pos.x, 0, ME.pos.z);
@@ -8699,7 +8702,7 @@ function simStep(dt, now) {
     // menu: slow fly-around of the arena
     menuT += dt * .08;
     const R = Math.min(70, Math.max(WORLD.hx, WORLD.hz) * .85); camera.position.set(Math.cos(menuT) * R, R * .45 + Math.sin(menuT * .7) * 3, Math.sin(menuT) * R); camera.lookAt(0, 2, 0);
-    if (camera.fov !== 70) { camera.fov = 70; camera.updateProjectionMatrix(); }
+    const mf = vfov(100); if (Math.abs(camera.fov - mf) > .01) { camera.fov = mf; camera.updateProjectionMatrix(); }
     VM.visible = false;
   }
   if (G.state !== 'menu') VM.visible = ME.alive && G.state !== 'over';
@@ -9815,7 +9818,7 @@ const UI = {
       if (k === 'shadows') this._qchg = true;
       if (k === 'post') setupPost();
       SET[k] = v; saveSet();
-      if (k === 'fov') { camera.fov = SET.fov; camera.updateProjectionMatrix(); }
+      if (k === 'fov') { camera.fov = vfov(SET.fov); camera.updateProjectionMatrix(); }
       if (k === 'vol' && AU.out) AU.out.gain.value = SET.vol;
       if (k === 'dyn' && !v) dynInit();
       if (k === 'showFps' && !v) $('fps').textContent = '';

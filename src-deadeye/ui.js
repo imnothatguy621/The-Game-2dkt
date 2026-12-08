@@ -175,7 +175,7 @@ const UI = {
       if (k === 'shadows') this._qchg = true;
       if (k === 'post') setupPost();
       SET[k] = v; saveSet();
-      if (k === 'fov') { camera.fov = SET.fov; camera.updateProjectionMatrix(); }
+      if (k === 'fov') { camera.fov = vfov(SET.fov); camera.updateProjectionMatrix(); }
       if (k === 'vol' && AU.out) AU.out.gain.value = SET.vol;
       if (k === 'dyn' && !v) dynInit();
       if (k === 'showFps' && !v) $('fps').textContent = '';

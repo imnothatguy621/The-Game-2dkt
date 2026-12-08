@@ -319,7 +319,7 @@ function simStep(dt, now) {
     // menu: slow fly-around of the arena
     menuT += dt * .08;
     const R = Math.min(70, Math.max(WORLD.hx, WORLD.hz) * .85); camera.position.set(Math.cos(menuT) * R, R * .45 + Math.sin(menuT * .7) * 3, Math.sin(menuT) * R); camera.lookAt(0, 2, 0);
-    if (camera.fov !== 70) { camera.fov = 70; camera.updateProjectionMatrix(); }
+    const mf = vfov(100); if (Math.abs(camera.fov - mf) > .01) { camera.fov = mf; camera.updateProjectionMatrix(); }
     VM.visible = false;
   }
   if (G.state !== 'menu') VM.visible = ME.alive && G.state !== 'over';

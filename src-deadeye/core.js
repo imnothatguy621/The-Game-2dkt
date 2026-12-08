@@ -27,7 +27,10 @@ canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); const d =
 renderer.shadowMap.enabled = SET.shadows; renderer.shadowMap.type = SET.q >= 2 ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xc9dcef, 70, 220);
-const camera = new THREE.PerspectiveCamera(SET.fov, 1, .05, 600);
+const camera = new THREE.PerspectiveCamera(60, 1, .05, 600);
+// the FOV setting is horizontal (like most shooters): turn it into three.js's vertical FOV for this screen shape,
+// so wide screens are not stretched like a fish-eye lens
+function vfov(h) { const a = Math.max(.5, camera.aspect || 1.6); return clamp(2 * Math.atan(Math.tan(h * Math.PI / 360) / a) * 180 / Math.PI, 40, 78); }
 scene.add(camera);
 const vmScene = new THREE.Scene(), vmCam = new THREE.PerspectiveCamera(62, 1, .01, 10);
 // gun lighting: soft fill, a strong key from the upper right and a cool rim from behind so edges pop
@@ -132,7 +135,7 @@ function present() {
 }
 function resize() {
   const w = innerWidth, h = innerHeight;
-  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); vmCam.aspect = w / h; vmCam.updateProjectionMatrix();
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = vfov(SET.fov); camera.updateProjectionMatrix(); vmCam.aspect = w / h; vmCam.updateProjectionMatrix();
   postSize();
 }
 addEventListener('resize', resize);

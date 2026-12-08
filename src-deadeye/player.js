@@ -190,7 +190,7 @@ function cameraUpdate(dt) {
   camera.rotation.order = 'YXZ'; camera.rotation.set(ME.pitch + CAMK.kick, ME.yaw + CAMK.yawKick, CAMK.roll);
   // zoom
   const W = WEAP.cur(), sc = WEAP.scopeK();
-  const fovT = lerp(SET.fov + (ME.slide > 0 ? 6 : 0) + Math.min(8, Math.max(0, hs - 8) * .8), W ? W.zoom[WEAP.zoomLvl % W.zoom.length] : 30, sc);
+  const fovT = lerp(vfov(SET.fov + (ME.slide > 0 ? 6 : 0) + Math.min(8, Math.max(0, hs - 8) * .8)), (W ? W.zoom[WEAP.zoomLvl % W.zoom.length] : 30) * vfov(SET.fov) / SET.fov, sc);   // aim zoom keeps the same magnification
   const fovP = fovT - CAMK.punch * 2.2 * (1 - sc);
   if (Math.abs(camera.fov - fovP) > .05) { camera.fov = fovP; camera.updateProjectionMatrix(); }
   const sd = MOON.userData.dir || [-30, 60, 25]; MOON.position.set(ME.pos.x + sd[0], sd[1], ME.pos.z + sd[2]); MOON.target.position.set(ME.pos.x, 0, ME.pos.z);
