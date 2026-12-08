@@ -335,7 +335,7 @@ function radarTick(dt) {
     if (e === ME || !e.alive) continue;
     const mate = G.rules.teams && M.sameTeam(e.id, 'me');
     if (mate) dot(e, '#4fc3ff', 3.5);
-    else if (MEDAL.uavT > 0 || (performance.now() - (e.firedAt || 0) < 1200)) dot(e, '#ff4d4d', 3.5);   // enemies only while a UAV is up or right after they fire
+    else if (MEDAL.uavT > 0) dot(e, '#ff4d4d', 3.5);   // enemies only while your UAV is up
   }
   g.fillStyle = '#fff'; g.beginPath(); g.moveTo(R, R - 7); g.lineTo(R - 5, R + 5); g.lineTo(R + 5, R + 5); g.closePath(); g.fill();
 }

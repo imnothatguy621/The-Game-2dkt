@@ -7031,7 +7031,9 @@ function botThink(e, dt) {
   if (B.scan <= 0) {
     B.scan = rnd(.18, .32);
     const seen = botSee(e, S);
-    B.vis = !!seen; if (seen) B.seenT = G.t;
+    // no wallhacks: a bot only knows where you were when it last saw you, and needs a moment to react when you pop back out
+    if (seen && seen === B.target && B.vis === false) B.react = Math.max(B.react, rnd(S.react[0], S.react[1]) * .6);
+    B.vis = !!seen; if (seen) { B.seenT = G.t; B.seenPos = (B.seenPos || new V3()).copy(seen.pos); }
     if (seen && seen !== B.target) { B.target = seen; B.react = rnd(S.react[0], S.react[1]) * B.aimJit; B.scopeT = 0; B.aimHead = Math.random() < S.head; B.state = 'fight'; B.cov = null; }
     // ducking behind cover on purpose: remember the enemy for a moment instead of forgetting them
     if (!seen && B.target && !(B.cov && B.target.alive && G.t - (B.seenT || 0) < 3.2)) { B.lastSeen = { pos:B.target.pos.clone(), t:G.t }; B.target = null; B.state = 'search'; B.path = null; B.cov = null; }
@@ -7042,9 +7044,10 @@ function botThink(e, dt) {
   e.crouch = B.crouchT > 0; e.slide = B.slideT > 0;
   if (T) {
     const eye = e.pos.clone().setY(e.pos.y + e.eyeH), P_ = w.proj, splash = P_ && P_.splash;
-    const aimP = T.pos.clone().setY(T.pos.y + (splash ? .3 : B.aimHead && !w.pellets ? T.eyeH : 1.05));
+    const known = B.vis !== false || !B.seenPos ? T.pos : B.seenPos;   // hidden target: aim where it was last seen
+    const aimP = known.clone().setY(known.y + (splash ? .3 : B.aimHead && !w.pellets ? T.eyeH : 1.05));
     const tof = P_ ? eye.distanceTo(aimP) / P_.speed : 0;
-    aimP.addScaledVector(T.vel, tof + .06);
+    if (known === T.pos) aimP.addScaledVector(T.vel, tof + .06);
     if (P_ && P_.grav) aimP.y += .5 * P_.grav * tof * tof;
     // a small wandering error that shrinks while the bot settles its aim
     B.noise += dt; const wob = (B.scopeT > .15 ? .35 : 1) * S.err * 1.4;
@@ -7058,7 +7061,7 @@ function botThink(e, dt) {
     const frozen = e.frozeT > 0;
     // gadgets: a grenade now and then, a medkit when hurt
     B.utilT = (B.utilT == null ? rnd(4, 12) : B.utilT) - dt;
-    if (!frozen && !G.rules.oitc && !G.rules.gungame && B.utilT <= 0 && dist > 8 && dist < 26 && B.react <= 0) { B.utilT = rnd(12, 24) * (S.rest + .7); botThrow(e, T); }
+    if (!frozen && !G.rules.oitc && !G.rules.gungame && B.utilT <= 0 && dist > 8 && dist < 26 && B.react <= 0) { B.utilT = rnd(12, 24) * (S.rest + .7); botThrow(e, B.vis === false && B.seenPos ? { pos:B.seenPos, vel:new V3() } : T); }
     B.medT = (B.medT || 0) - dt; if (e.hp < 40 && B.medT <= 0 && !G.rules.oitc) { B.medT = 28; e.healT = 1; }
     if (meleeMode) {
       wish.copy(flat); if (B.strafeT <= 0) { B.strafeT = rnd(.3, .7); B.strafeDir = -B.strafeDir; } wish.addScaledVector(side, B.strafeDir * .35);
@@ -9298,7 +9301,7 @@ function radarTick(dt) {
     if (e === ME || !e.alive) continue;
     const mate = G.rules.teams && M.sameTeam(e.id, 'me');
     if (mate) dot(e, '#4fc3ff', 3.5);
-    else if (MEDAL.uavT > 0 || (performance.now() - (e.firedAt || 0) < 1200)) dot(e, '#ff4d4d', 3.5);   // enemies only while a UAV is up or right after they fire
+    else if (MEDAL.uavT > 0) dot(e, '#ff4d4d', 3.5);   // enemies only while your UAV is up
   }
   g.fillStyle = '#fff'; g.beginPath(); g.moveTo(R, R - 7); g.lineTo(R - 5, R + 5); g.lineTo(R + 5, R + 5); g.closePath(); g.fill();
 }
