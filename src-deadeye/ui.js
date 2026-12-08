@@ -25,7 +25,7 @@ const UI = {
       <button class="big pri" data-a="quick" data-v="ffa">▶ QUICK PLAY<small>Free-for-All online · bots fill empty spots</small></button>
       <div class="duelrow"><b>⚔ 1v1 DUEL</b><button data-a="quick" data-v="duel">Online</button><button data-a="duelBot">Vs a bot</button><button data-a="duelFriend">Vs a friend</button></div>
       <div class="grid2">
-        <button class="card" data-a="go" data-v="modes"><b>Game modes</b><small>FFA · Gun Game · One in the Chamber · King of the Hill</small></button>
+        <button class="card" data-a="go" data-v="modes"><b>Game modes</b><small>FFA · Infected (new!) · Gun Game · One in the Chamber · King of the Hill</small></button>
         <button class="card" data-a="go" data-v="custom"><b>Custom lobby</b><small>Your rules, share a link with friends</small></button>
         <button class="card" data-a="go" data-v="armory"><b>Armory</b><small>Snipers, rifles, rockets, melee, gadgets</small></button>
         <button class="card" data-a="go" data-v="lb"><b>Leaderboards</b><small>Global and friends</small></button>
@@ -37,7 +37,7 @@ const UI = {
   },
   s_modes() {
     return this.top('Game modes') + `<div class="modes">${Object.entries(MODES).map(([k, m]) => `<div class="mode m-${k}"><h3>${m.n}</h3><p>${m.s}.</p><p class="d">${k === 'ffa' ? '8 to 12 players. Instant respawns. First to 20 KOs or most KOs when time runs out.' : k === 'duel' ? 'Just you and one opponent on a small map. Every round you both get the same random loadout and one life. Win 5 rounds to win the duel.' : k === 'gg' ? 'Everyone starts with an assault rifle. Each KO swaps you to the next weapon: rockets, minigun, flamethrower, snipers, bows… and finally the katana.' : k === 'oitc' ? 'Everyone gets a revolver with 1 bullet and a knife. Any hit is a KO. Last one standing wins.' : 'Two teams of 4. Stand on the glowing hill to score. The hill moves every minute.'}</p>
-      <div class="row"><button class="pri" data-a="quick" data-v="${k}">Play online</button><button data-a="bots" data-v="${k}">Practice vs bots</button></div></div>`).join('')}</div>
+      <div class="row">${m.offline ? '' : `<button class="pri" data-a="quick" data-v="${k}">Play online</button>`}<button class="${m.offline ? 'pri' : ''}" data-a="bots" data-v="${k}">${m.offline ? 'Play vs bots' : 'Practice vs bots'}</button></div></div>`).join('')}</div>
       <div class="row center"><label>Bot skill <select data-k="skill">${BOT_SKILL.map((b, i) => `<option value="${i}" ${G.botSkill === i ? 'selected' : ''}>${b.n}</option>`).join('')}</select></label></div>`;
   },
   s_custom() {
