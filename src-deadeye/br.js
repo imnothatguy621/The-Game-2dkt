@@ -163,7 +163,7 @@ function buildIsland() {
       }
     }
     // a few crates and a well in each town
-    for (let k = 0; k < 4; k++) { const cx = px + rr(-6, 6), cz = pz + rr(-6, 6); if (freeRect(cx - 1, cx + 1, cz - 1, cz + 1, 0)) { bc(cx, cz, 1.4, 1.4, 0, 1.3, mt(0x9a6a3a, .9), { bevel:.06 }); BR.spots.push({ x:cx + 1.6, y:0, z:cz }); } }
+    for (let k = 0; k < 4; k++) { const cx = px + rr(-6, 6), cz = pz + rr(-6, 6); if (freeRect(cx - 1, cx + 1, cz - 1, cz + 1, 0)) { if (!prop(k % 2 ? 'k-barrel' : 'k-box-large', cx, 0, cz, k % 2 ? 1.3 : 1.2, R() * 6, .9)) bc(cx, cz, 1.4, 1.4, 0, 1.3, mt(0x9a6a3a, .9), { bevel:.06 }); BR.spots.push({ x:cx + 1.6, y:0, z:cz }); } }
     sp(px + 3, 0, pz + 3);
   });
   // forests, rocks and hills of cover between the towns
@@ -205,14 +205,27 @@ function kitVar(i) {
 const SUBURB = 'abcdfhkmpt'.split('').map(c => 's-building-type-' + c), SHOPS = 'acegjl'.split('').map(c => 'c-building-' + c), TOWERS = ['c-building-skyscraper-a', 'c-building-skyscraper-c'];
 defMap('island', 'Battle Island', 'Battle Royale island: towns, forests and rocks', 'grass', { hx:240, hz:240, big:true, navStep:8 }, buildIsland);
 
+// a fresh copy of a Kenney model, sized so its biggest side (or height with byH) is `size`, sitting on y=0 and centred
+function kClone(name, size, byH) {
+  const src = ASSETS.props && ASSETS.props[name]; if (!src) return null;
+  const o = src.clone(true); o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.scale.set(1, 1, 1); o.updateMatrixWorld(true);
+  const bb = new THREE.Box3().setFromObject(o), sz = bb.getSize(new V3()), k = size / (byH ? sz.y : Math.max(sz.x, sz.y, sz.z));
+  const g = new THREE.Group(); o.scale.setScalar(k); o.position.set(-(bb.min.x + bb.max.x) / 2 * k, -bb.min.y * k, -(bb.min.z + bb.max.z) / 2 * k); g.add(o);
+  o.traverse(m => { if (m.isMesh) m.castShadow = m.receiveShadow = SET.shadows; }); return g;
+}
+const tintM = new Map();
+function kTint(g, hex) { g.traverse(m => { if (m.isMesh) { const key = m.material.uuid + hex; if (!tintM.has(key)) { const c = m.material.clone(); c.color.setHex(hex); tintM.set(key, c); } m.material = tintM.get(key); } }); return g; }
 /* ---------- loot on the ground ---------- */
 function brLootMesh(it) {
   const g = new THREE.Group(), col = it.kind === 'gun' ? RAR[it.r].c : it.kind === 'mats' ? 0xc8a06a : 0x4ade80;
   let core;
   if (it.kind === 'gun') { core = gunMesh(WBY[it.id], 'none', true); core.scale.multiplyScalar(1.3); }
-  else if (it.kind === 'mats') core = new THREE.Mesh(new THREE.BoxGeometry(.5, .3, .35), new THREE.MeshStandardMaterial({ color:0xb98a52, roughness:.8 }));
-  else core = new THREE.Mesh(new THREE.BoxGeometry(.32, .42, .32), new THREE.MeshStandardMaterial({ color:it.id.includes('shield') ? 0x3a8dff : 0xf2f2f2, emissive:it.id.includes('shield') ? 0x0a2a6a : 0x222222, roughness:.4 }));
-  core.position.y = .55; g.add(core);
+  else if (it.kind === 'mats') core = kClone('k-resource-planks', .7) || new THREE.Mesh(new THREE.BoxGeometry(.5, .3, .35), new THREE.MeshStandardMaterial({ color:0xb98a52, roughness:.8 }));
+  else if (it.id.includes('shield')) core = kClone(it.id === 'bshield' ? 'k-bottle-large' : 'k-bottle', it.id === 'bshield' ? .55 : .42, true);
+  else core = kClone(it.id === 'medkit' ? 'k-box' : 'k-bucket', it.id === 'medkit' ? .45 : .38);
+  if (core && it.kind === 'heal') kTint(core, it.id.includes('shield') ? 0x7fb4ff : it.id === 'medkit' ? 0xff9a9a : 0xffffff);
+  if (!core) core = new THREE.Mesh(new THREE.BoxGeometry(.32, .42, .32), new THREE.MeshStandardMaterial({ color:it.id.includes('shield') ? 0x3a8dff : 0xf2f2f2, roughness:.4 }));
+  core.position.y = it.kind === 'gun' ? .55 : .3; g.add(core);
   // a glowing beam in the rarity colour so you can spot good loot from far away
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(.05, .05, 3, 6, 1, true), new THREE.MeshBasicMaterial({ color:col, transparent:true, opacity:.45, blending:THREE.AdditiveBlending, depthWrite:false }));
   beam.position.y = 1.6; g.add(beam); beam.visible = it.kind === 'gun' && it.r >= 2; it.beam = beam;
@@ -229,15 +242,19 @@ function brRandomItem(x, y, z, bias) {
 }
 function brRemoveLoot(it) { const k = BR.loot.indexOf(it); if (k >= 0) BR.loot.splice(k, 1); if (it.g) { it.g.removeFromParent(); disposeTree(it.g); } }
 function brChest(x, y, z) {
-  const g = new THREE.Group();
-  const b = new THREE.Mesh(new THREE.BoxGeometry(1, .6, .6), new THREE.MeshStandardMaterial({ color:0xd9a12a, metalness:.4, roughness:.35, emissive:0x3a2600 }));
-  b.position.y = .3; g.add(b);
-  const lid = new THREE.Mesh(new THREE.BoxGeometry(1.04, .18, .64), new THREE.MeshStandardMaterial({ color:0xf2c040, metalness:.5, roughness:.3, emissive:0x4a3300 })); lid.position.y = .68; g.add(lid);
+  let g = kClone('k-chest', 1), lid = null;
+  if (g) { g.traverse(o => { if (o.name.startsWith('lid')) lid = o; }); kTint(g, 0xffe6a0); }
+  if (!g || !lid) {
+    g = new THREE.Group();
+    const b = new THREE.Mesh(new THREE.BoxGeometry(1, .6, .6), new THREE.MeshStandardMaterial({ color:0xd9a12a, metalness:.4, roughness:.35, emissive:0x3a2600 })); b.position.y = .3; g.add(b);
+    lid = new THREE.Mesh(new THREE.BoxGeometry(1.04, .18, .64), new THREE.MeshStandardMaterial({ color:0xf2c040, metalness:.5, roughness:.3, emissive:0x4a3300 })); lid.position.y = .68; g.add(lid);
+  }
+  lid.userData.r0 = lid.rotation.x;
   g.position.set(x, y, z); g.rotation.y = Math.random() * 6; scene.add(g);
   BR.chests.push({ x, y, z, g, lid, open:false, t:0 });
 }
 function brOpenChest(c, who) {
-  c.open = true; c.lid.rotation.x = -1.2; c.lid.position.z = -.3; c.lid.position.y = .9; sfxAt('power', c.g.position, .8);
+  c.open = true; if (c.lid.isGroup || c.lid.parent !== c.g) c.lid.rotation.x = c.lid.userData.r0 - 1.3; else { c.lid.rotation.x = -1.2; c.lid.position.z = -.3; c.lid.position.y = .9; } sfxAt('power', c.g.position, .8);
   burst(c.g.position.clone().setY(c.y + .8), 0xffd23f, 16, 4, .5, 1);
   if (who === ME) { brDrop(brRandomItem(c.x + .8, c.y, c.z, 1)); brDrop({ kind:'heal', id:pick(['bandage', 'sshield', 'bshield', 'medkit']), n:pick([1, 2]), x:c.x - .8, y:c.y, z:c.z }); brDrop({ kind:'mats', n:30, x:c.x, y:c.y, z:c.z + .9 }); }
   else if (who && who.bot) brBotUpgrade(who, 1);
@@ -400,7 +417,29 @@ function brPiecePlan() {
 }
 const WOOD = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d'); g.fillStyle = '#c8955a'; g.fillRect(0, 0, 128, 128); g.strokeStyle = '#9a6a3a'; g.lineWidth = 4; for (let i = 0; i <= 4; i++) { g.beginPath(); g.moveTo(0, i * 32); g.lineTo(128, i * 32); g.stroke(); } g.lineWidth = 6; g.strokeRect(3, 3, 122, 122); const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; return t; })();
 const WOODM = new THREE.MeshStandardMaterial({ map:WOOD, roughness:.85 });
+// Kenney's wooden plank floor tile, squashed into a 1x1x1 cube so it can be stretched into walls, floors and ramps
+let KPLANK = null;
+function kPlank(rot) {
+  if (KPLANK === null) { KPLANK = false; const src = ASSETS.props && ASSETS.props['k-floor']; let mesh = null; if (src) src.traverse(o => { if (o.isMesh && !mesh) mesh = o; });
+    if (mesh) { const g = mesh.geometry.clone(); g.computeBoundingBox(); const b = g.boundingBox; g.translate(-(b.min.x + b.max.x) / 2, -(b.min.y + b.max.y) / 2, -(b.min.z + b.max.z) / 2); g.scale(1 / (b.max.x - b.min.x), 1 / (b.max.y - b.min.y), 1 / (b.max.z - b.min.z));
+      // fill the gaps between the planks with a thinner solid board in the same wood colour
+      const flat = (geo, k, n) => { const at = geo.attributes[k], idx = geo.index, cnt = idx ? idx.count : at.count, out = new Float32Array(cnt * n), get = ['getX', 'getY', 'getZ'];
+        for (let i = 0; i < cnt; i++) { const j = idx ? idx.getX(i) : i; for (let c = 0; c < n; c++) out[i * n + c] = at[get[c]](j); } return out; };
+      const back = new THREE.BoxGeometry(.98, .55, .98), uv = g.attributes.uv, u0 = uv.getX(0), v0 = uv.getY(0), m = new THREE.BufferGeometry();
+      for (const [k, n] of [['position', 3], ['normal', 3], ['uv', 2]]) { const A = flat(g, k, n), B = flat(back, k, n); if (k === 'uv') for (let i = 0; i < B.length; i += 2) { B[i] = u0; B[i + 1] = v0; } const C = new Float32Array(A.length + B.length); C.set(A); C.set(B, A.length); m.setAttribute(k, new THREE.BufferAttribute(C, n)); }
+      KPLANK = m; WOODM_K = mesh.material.clone(); WOODM_K.color.setHex(0xfff0dd); } }
+  if (!KPLANK) return null; const g = KPLANK.clone(); if (rot === 'z') g.rotateX(Math.PI / 2); else if (rot === 'x') g.rotateZ(Math.PI / 2); return g;
+}
+let WOODM_K = null;
 function brPieceGeo(P) {
+  if (kPlank()) {
+    if (P.type === 'floor') { const g = kPlank(); g.scale(P.x1 - P.x0, P.y1 - P.y0, P.z1 - P.z0); g.translate((P.x0 + P.x1) / 2, (P.y0 + P.y1) / 2, (P.z0 + P.z1) / 2); return g; }
+    if (P.type === 'wall') { const thinX = P.x1 - P.x0 < 1, g = kPlank(thinX ? 'x' : 'z'); g.scale(P.x1 - P.x0, P.y1 - P.y0, P.z1 - P.z0); g.translate((P.x0 + P.x1) / 2, (P.y0 + P.y1) / 2, (P.z0 + P.z1) / 2); return g; }
+    const L = G4, rise = 3.2, g = kPlank(); g.scale(G4, .25, Math.hypot(L, rise));
+    const up = P.h1 > P.h0 ? 1 : -1, ang = Math.atan2(rise, L) * up;
+    if (P.axis === 'x') { g.rotateY(Math.PI / 2); g.rotateZ(ang); } else g.rotateX(-ang);
+    g.translate((P.x0 + P.x1) / 2, P.y0 + 1.6, (P.z0 + P.z1) / 2); return g;
+  }
   if (P.type !== 'ramp') { const g = new THREE.BoxGeometry(P.x1 - P.x0, P.y1 - P.y0, P.z1 - P.z0); g.translate((P.x0 + P.x1) / 2, (P.y0 + P.y1) / 2, (P.z0 + P.z1) / 2); return g; }
   const L = G4, rise = 3.2, g = new THREE.BoxGeometry(G4, .25, Math.hypot(L, rise)); const m = new THREE.Matrix4();
   const up = P.h1 > P.h0 ? 1 : -1, ang = Math.atan2(rise, L) * up;
@@ -415,7 +454,7 @@ function brPlace() {
   const s = P.type === 'ramp' ? { t:'ramp', x0:P.x0, x1:P.x1, z0:P.z0, z1:P.z1, axis:P.axis, h0:P.h0, h1:P.h1, y0:P.y0, thick:.25, built:true }
                               : { t:'box', x0:P.x0, x1:P.x1, y0:P.y0, y1:P.y1, z0:P.z0, z1:P.z1, pen:0, built:true };
   SOLIDS.push(s);
-  const m = new THREE.Mesh(brPieceGeo(P), WOODM); m.castShadow = m.receiveShadow = SET.shadows; scene.add(m);
+  const m = new THREE.Mesh(brPieceGeo(P), WOODM_K || WOODM); m.castShadow = m.receiveShadow = SET.shadows; scene.add(m);
   const piece = { P, s, m, hp:150 }; s.piece = piece; BR.built.push(piece);
   if (BR.built.length > 120) brRemovePiece(BR.built[0]);
   sfxAt('thump', m.position, .7); burst(new V3((P.x0 + P.x1) / 2, P.y0 + 1, (P.z0 + P.z1) / 2), 0xc8955a, 6, 3, .4);
@@ -480,8 +519,19 @@ function brTopHUD() {
   // fall back to random maps: the island is only for Battle Royale
   const _pm = pickMap;
   pickMap = function (pref) { const m = _pm(pref); return m === 'island' && !(G.rules && G.rules.br) ? _pm('foundry') : m; };
+  // in Battle Royale your harvesting tool is Kenney's pickaxe
+  const _gm = gunMesh;
+  gunMesh = function (w, camo, third) {
+    if (!(G.rules && G.rules.br && w.id === 'axe' && ASSETS.props && ASSETS.props['k-tool-pickaxe'])) return _gm(w, camo, third);
+    const pk = kClone('k-tool-pickaxe', .62, true); pk.rotation.x = -Math.PI / 2; pk.position.z = .12;   // handle points forward, head at the far end
+    const r = new THREE.Group(); r.add(pk); r.rotation.x = .95;
+    const g = new THREE.Group(); g.add(r); g.userData = { muz:.7, grip:[0, 0], fore:null, s:1, custom:true };
+    if (!third && typeof fpArms === 'function') fpArms(g, { s:1, grip:[0, 0], fore:null, knife:true });
+    if (!third) g.traverse(o => { if (o.isMesh) o.renderOrder = 10; });
+    return g;
+  };
   const _rw = resetWeapons;
-  resetWeapons = function (oitc) { _rw(oitc); if (G.rules.br) { WEAP.utilN = 0; brSyncSlots(); } };
+  resetWeapons = function (oitc) { WBY.axe.n = G.rules.br ? 'Pickaxe' : 'Battle Axe'; _rw(oitc); if (G.rules.br) { WEAP.utilN = 0; brSyncSlots(); } };
   // no respawns, placement and the win
   const _ko = onKO;
   onKO = function (ev) {

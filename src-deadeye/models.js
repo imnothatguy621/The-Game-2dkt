@@ -228,5 +228,7 @@ async function loadAssets() {
   try { const c = await get('citykit.glb'); ASSETS.city = {}; for (const n of c.scene.children) ASSETS.city[n.name.replace(/_\d+$/, '')] = n; c.scene.traverse(o => { if (o.geometry) o.geometry.userData.keep = true; if (o.isMesh) { o.castShadow = o.receiveShadow = SET.shadows; } }); } catch (e) { console.warn('city', e); }
   // nature (trees, rocks, grass, flowers) and furniture (Kenney Nature Kit + Furniture Pack, CC0)
   try { const c = await get('props.glb'); ASSETS.props = {}; for (const n of c.scene.children) ASSETS.props[n.name.replace(/_\d+$/, '')] = n; c.scene.traverse(o => { if (o.geometry) o.geometry.userData.keep = true; if (o.isMesh) { o.material.metalness = 0; o.material.roughness = .85; } if (o.isMesh && /grass|leafs|plant|color/.test(o.material.name)) { o.material.side = THREE.DoubleSide; if (o.material.name === 'grass') o.material.color.setRGB(.36, .72, .3); } }); } catch (e) { console.warn('props', e); }
+  // survival props: pickaxe, chests, crates, barrels, potions, planks (Kenney Survival Kit, CC0)
+  try { const c = await get('surv.glb'); ASSETS.props = ASSETS.props || {}; for (const n of c.scene.children) ASSETS.props[n.name.replace(/_\d+$/, '')] = n; c.scene.traverse(o => { if (o.geometry) o.geometry.userData.keep = true; if (o.isMesh) { o.material.metalness = 0; o.material.roughness = .8; } }); } catch (e) { console.warn('surv', e); }
   ASSETS.ready = true;
 }

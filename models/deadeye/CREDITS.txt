@@ -26,3 +26,5 @@ Nature Kit (2.1) and Furniture Pack (1.0) by Kenney (www.kenney.nl) — CC0 1.0
 Ground photos from Poly Haven (polyhaven.com) — CC0 1.0
   tex_grass.jpg (sparse_grass, recoloured), tex_stone.jpg (cobblestone_floor_08),
   tex_dirt.jpg (dirt_floor), tex_wood.jpg (wood_floor)
+Survival Kit by Kenney (www.kenney.nl) — CC0 1.0
+  surv.glb: pickaxe, chests, crates, barrels, bottles, bucket, planks (also used for build pieces)
