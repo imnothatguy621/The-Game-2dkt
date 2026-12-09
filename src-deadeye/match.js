@@ -302,7 +302,7 @@ const HUD = {
 
 /* ---------- dynamic resolution keeps the frame rate high on tablets ---------- */
 const DYN = { pr:0, max:1, acc:0, n:0, t:0 };
-function dynInit() { DYN.max = Math.min(devicePixelRatio || 1, SET.q >= 2 ? (MOBILE ? 1.75 : 2) : SET.q === 1 ? (MOBILE ? 1.5 : 1.5) : 1); DYN.pr = DYN.max; renderer.setPixelRatio(DYN.pr); resize(); }
+function dynInit() { DYN.max = Math.min(devicePixelRatio || 1, SET.q >= 2 ? 2 : SET.q === 1 ? 1.75 : 1); DYN.pr = DYN.max; renderer.setPixelRatio(DYN.pr); resize(); }
 function dynTick(dt) {
   if (!SET.dyn) return;
   DYN.acc += dt; DYN.n++; DYN.t += dt;
@@ -314,7 +314,7 @@ function dynTick(dt) {
   if (avg > 1 / 50) {
     if (POST.on) { SET.post = false; setupPost(); SET.post = true; }
     else if (renderer.shadowMap.enabled) { renderer.shadowMap.enabled = false; MOON.castShadow = false; scene.traverse(o => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; for (const m of ms) m.needsUpdate = true; } }); }
-    else pr = Math.max(.8, pr - (avg > 1 / 35 ? .15 : .08));
+    else pr = Math.max(Math.min(1, DYN.max), pr - (avg > 1 / 35 ? .15 : .08));   // never below 1x: no blur
   } else if (avg < 1 / 58 && pr < DYN.max) pr = Math.min(DYN.max, pr + .05);
   if (Math.abs(pr - DYN.pr) > .01) { DYN.pr = pr; renderer.setPixelRatio(pr); resize(); }
 }

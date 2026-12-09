@@ -21,11 +21,11 @@ const saveSet = () => { try { localStorage.setItem('dp_set', JSON.stringify(SET)
 const canvas = $('c');
 if (!(() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } })()) { __bootShow('This device or browser has 3D graphics (WebGL) turned off, so the game can\'t start.<br><small>On iPad: Settings → Safari → Advanced → Feature Flags, or try another browser.</small>'); throw new Error('no webgl'); }
 const renderer = new THREE.WebGLRenderer({ canvas, antialias:SET.q >= 1, powerPreference:'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio || 1, SET.q >= 2 ? 1.75 : SET.q === 1 ? 1.5 : 1));
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, SET.q >= 2 ? 2 : SET.q === 1 ? 1.75 : 1));
 renderer.outputEncoding = THREE.sRGBEncoding;
 // iPads drop the 3D context when memory runs low: say so and offer a reload instead of a frozen screen
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;z-index:99999;display:grid;place-items:center;background:rgba(5,8,14,.85);color:#fff;font:600 17px system-ui;text-align:center;padding:20px'; d.innerHTML = 'The graphics stopped (the device ran low on memory).<br><small style="opacity:.7">Tip: Settings → Graphics → Fastest uses less memory.</small><br><br><button onclick="location.reload()" style="font:inherit;padding:12px 22px;border-radius:12px;border:0;background:#2f7cf6;color:#fff">Reload</button>'; document.body.appendChild(d); }, false);
-renderer.shadowMap.enabled = SET.shadows; renderer.shadowMap.type = SET.q >= 2 ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+renderer.shadowMap.enabled = SET.shadows; renderer.shadowMap.type = SET.q >= 1 ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;   // soft edges, no jaggies
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xc9dcef, 70, 220);
 const camera = new THREE.PerspectiveCamera(60, 1, .05, 600);
@@ -144,7 +144,7 @@ addEventListener('resize', resize);
 /* ---------- lights & sky ---------- */
 const HEMI = new THREE.HemisphereLight(0xdce9fb, 0x6f6656, .62); scene.add(HEMI);
 const MOON = new THREE.DirectionalLight(0xfff1dc, .95); MOON.position.set(-30, 60, 25); MOON.castShadow = SET.shadows;
-MOON.shadow.mapSize.set(SET.q >= 2 ? 2048 : 1024, SET.q >= 2 ? 2048 : 1024); Object.assign(MOON.shadow.camera, { left:-32, right:32, top:32, bottom:-32, near:5, far:160 }); MOON.shadow.bias = -.0006; MOON.shadow.normalBias = .03; MOON.shadow.radius = 3;
+MOON.shadow.mapSize.set(SET.q >= 1 ? 2048 : 1024, SET.q >= 1 ? 2048 : 1024); Object.assign(MOON.shadow.camera, { left:-28, right:28, top:28, bottom:-28, near:5, far:160 }); MOON.shadow.bias = -.0006; MOON.shadow.normalBias = .03; MOON.shadow.radius = 3;
 scene.add(MOON); scene.add(MOON.target);
 {
   // plain daytime sky
@@ -187,8 +187,8 @@ function capAlbedo(c) { const l = .2126 * c.r + .7152 * c.g + .0722 * c.b; if (l
 // procedural surface detail (no downloads): tiled floors with grooves and per-tile tint, panel seams on walls,
 // and soft large-scale variation so big surfaces never look like one flat colour
 const PROC_DETAIL = `
-      { float h1 = fract(sin(dot(floor(vW.xz / 2.), vec2(127.1, 311.7))) * 43758.5453);
-        float nz = fract(sin(dot(floor(vW.xz * .35 + vW.y * .2), vec2(12.99, 78.23))) * 43758.5) * .5 + fract(sin(dot(floor(vW.zx * .9 + 3.7), vec2(39.3, 11.1))) * 1731.7) * .5;
+      { float h1 = fract(sin(dot(floor(vW.xz / 2.), vec2(127.1, 311.7))) * 43758.5453) * .35;
+        float nz = .5;
         if (an.y >= .5) {
           vec2 gq = abs(fract(vW.xz / 2.) - .5); float groove = smoothstep(.475, .492, max(gq.x, gq.y));
           vec2 g8 = abs(fract(vW.xz / 8.) - .5); float big = smoothstep(.494, .499, max(g8.x, g8.y));

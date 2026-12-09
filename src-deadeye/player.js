@@ -177,6 +177,7 @@ function lookUpdate(dt, pad) {
   ME.yaw -= dx * zoomSens * slow; ME.pitch -= dy * zoomSens * inv * slow;
   ME.pitch = clamp(ME.pitch, -1.5, 1.5);
 }
+const _sunDir = new V3(), _sunR = new V3(), _sunU = new V3(), _sunC = new V3();
 const CAMK = { kick:0, shake:0, roll:0, yawKick:0, punch:0 };
 function cameraUpdate(dt) {
   const hs = Math.hypot(ME.vel.x, ME.vel.z);
@@ -194,5 +195,11 @@ function cameraUpdate(dt) {
   const fovT = lerp(vfov(SET.fov + (ME.slide > 0 ? 6 : 0) + Math.min(8, Math.max(0, hs - 8) * .8)), (W ? W.zoom[WEAP.zoomLvl % W.zoom.length] : 30) * vfov(SET.fov) / SET.fov, sc);   // aim zoom keeps the same magnification
   const fovP = fovT - CAMK.punch * 2.2 * (1 - sc);
   if (Math.abs(camera.fov - fovP) > .05) { camera.fov = fovP; camera.updateProjectionMatrix(); }
-  const sd = MOON.userData.dir || [-30, 60, 25]; MOON.position.set(ME.pos.x + sd[0], sd[1], ME.pos.z + sd[2]); MOON.target.position.set(ME.pos.x, 0, ME.pos.z);
+  // the sun's shadow box follows you, snapped to whole shadow pixels so shadow edges don't crawl/flicker as you move
+  const sd = MOON.userData.dir || [-30, 60, 25], L = _sunDir.set(sd[0], sd[1], sd[2]).normalize();
+  _sunR.set(0, 1, 0).cross(L).normalize(); _sunU.copy(L).cross(_sunR).normalize();
+  const tx = (MOON.shadow.camera.right - MOON.shadow.camera.left) / MOON.shadow.mapSize.x;
+  const c = _sunC.set(ME.pos.x, 0, ME.pos.z), a = Math.round(c.dot(_sunR) / tx) * tx, b = Math.round(c.dot(_sunU) / tx) * tx, z = c.dot(L);
+  c.copy(_sunR).multiplyScalar(a).addScaledVector(_sunU, b).addScaledVector(L, z);
+  MOON.target.position.copy(c); MOON.position.copy(c).add(_sunC.set(sd[0], sd[1], sd[2]));
 }
