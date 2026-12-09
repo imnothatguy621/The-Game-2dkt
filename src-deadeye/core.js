@@ -42,6 +42,7 @@ vmScene.add(new THREE.HemisphereLight(0xeaf2ff, 0x4a4540, .55)); { const d = new
    scene → anti-aliased HDR target → two-level soft glow → final pass (sharpen, filmic tone curve, vibrance,
    cool shadows / warm highlights, vignette) → the gun is drawn on top. No noisy effects, so nothing grainy. */
 const POST = { on:false, auto:true, tier:null, offT:0, flips:0 };
+const _sunP = new THREE.Vector3(), _camF = new THREE.Vector3();
 const FSQ = (() => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2)); return g; })();
 const FSV = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
 const postMat = (frag, uni) => new THREE.ShaderMaterial({ uniforms:uni, vertexShader:FSV, fragmentShader:frag, depthTest:false, depthWrite:false, toneMapped:false });
@@ -50,7 +51,7 @@ const BrightFrag = `uniform sampler2D tSrc; uniform vec2 px; uniform float thr; 
     float l = max(c.r, max(c.g, c.b)); gl_FragColor = vec4(c * smoothstep(thr, thr + .5, l), 1.); }`;
 const BlurFrag = `uniform sampler2D tSrc; uniform vec2 dir; varying vec2 vUv;
   void main(){ vec3 c = texture2D(tSrc, vUv).rgb * .2270; c += (texture2D(tSrc, vUv + dir * 1.3846).rgb + texture2D(tSrc, vUv - dir * 1.3846).rgb) * .3162; c += (texture2D(tSrc, vUv + dir * 3.2308).rgb + texture2D(tSrc, vUv - dir * 3.2308).rgb) * .0703; gl_FragColor = vec4(c, 1.); }`;
-const FinalFrag = `uniform sampler2D tCol, tG1, tG2; uniform vec2 px; uniform float uExp, uVig, uSat, uGlow, uSharp, uTime;
+const FinalFrag = `uniform sampler2D tCol, tG1, tG2, tRay; uniform vec2 px; uniform float uExp, uVig, uSat, uGlow, uSharp, uTime, uRay; uniform vec3 uSunCol;
   varying vec2 vUv;
   vec3 aces(vec3 x){ return clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.); }
   vec3 toSRGB(vec3 c){ return mix(c * 12.92, 1.055 * pow(max(c, vec3(0.)), vec3(1. / 2.4)) - .055, step(.0031308, c)); }
@@ -62,6 +63,7 @@ const FinalFrag = `uniform sampler2D tCol, tG1, tG2; uniform vec2 px; uniform fl
     c = max(c + (c - nb * .25) * uSharp, vec3(0.));
     // soft glow from bright things (sun, muzzle flashes, neon, pickups)
     c += (texture2D(tG1, vUv).rgb * .6 + texture2D(tG2, vUv).rgb * .8) * uGlow;
+    c += texture2D(tRay, vUv).rgb * uSunCol * uRay;   // sun shafts
     c = aces(c * uExp);
     float l = luma(c);
     // vibrance: lifts dull colours more than already-bright ones
@@ -74,6 +76,17 @@ const FinalFrag = `uniform sampler2D tCol, tG1, tG2; uniform vec2 px; uniform fl
     float d = distance(vUv, vec2(.5)); c *= 1. - uVig * smoothstep(.45, 1., d);
     c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233)) + uTime) * 43758.5453) - .5) / 255.;   // invisible dither: no colour banding in the sky
     gl_FragColor = vec4(c, 1.);
+  }`;
+// god rays: light shafts streaming from the sun past buildings, like the big block-game shader packs
+const RayFrag = `uniform sampler2D tCol; uniform vec2 sun; uniform float vis, aspect; varying vec2 vUv;
+  void main(){
+    vec2 dl = (vUv - sun) * (.92 / 32.); vec2 uv = vUv; float ill = 1.; vec3 acc = vec3(0.);
+    for (int i = 0; i < 32; i++) {
+      uv -= dl; vec3 s = texture2D(tCol, clamp(uv, vec2(.001), vec2(.999))).rgb;
+      vec2 dd = (uv - sun) * vec2(aspect, 1.); float near = 1. - smoothstep(.0, .55, length(dd));   // only the sky right around the sun lights the shafts
+      acc += s * max(0., dot(s, vec3(.3333)) - .62) * near * ill; ill *= .965;
+    }
+    gl_FragColor = vec4(acc * (vis / 32.), 1.);
   }`;
 // how strong is this device's graphics chip? 'high' runs the effects, 'low' doesn't
 function gpuTier() {
@@ -90,7 +103,7 @@ function gpuTier() {
 }
 function fxWanted() { const f = SET.fx || 'auto'; return SET.q >= 1 && (f === 'on' || (f === 'auto' && gpuTier() === 'high' && POST.auto)); }
 function setupPost() {
-  if (POST.rt) { POST.rt.dispose(); POST.g1a.dispose(); POST.g1b.dispose(); POST.g2a.dispose(); POST.g2b.dispose(); POST.rt = null; }
+  if (POST.rt) { for (const k of ['rt', 'g1a', 'g1b', 'g2a', 'g2b', 'ra', 'rb']) POST[k].dispose(); POST.rt = null; }
   POST.on = fxWanted();
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
   if (!POST.on) return;
@@ -100,14 +113,15 @@ function setupPost() {
   // multisampled (anti-aliased) scene target where supported, so edges stay smooth with no blur
   const rt = gl2 && THREE.WebGLMultisampleRenderTarget ? new THREE.WebGLMultisampleRenderTarget(4, 4, { minFilter:THREE.LinearFilter, magFilter:THREE.LinearFilter, type, depthBuffer:true }) : new THREE.WebGLRenderTarget(4, 4, { minFilter:THREE.LinearFilter, magFilter:THREE.LinearFilter, type, depthBuffer:true });
   if (rt.samples !== undefined) rt.samples = 4;
-  const g1a = new THREE.WebGLRenderTarget(4, 4, lin), g1b = g1a.clone(), g2a = g1a.clone(), g2b = g1a.clone();
+  const g1a = new THREE.WebGLRenderTarget(4, 4, lin), g1b = g1a.clone(), g2a = g1a.clone(), g2b = g1a.clone(), ra = g1a.clone(), rb = g1a.clone();
+  const rays = postMat(RayFrag, { tCol:{ value:rt.texture }, sun:{ value:new THREE.Vector2(.5, .8) }, vis:{ value:0 }, aspect:{ value:1 } });
   const bright = postMat(BrightFrag, { tSrc:{ value:rt.texture }, px:{ value:new THREE.Vector2() }, thr:{ value:half ? .9 : .78 } });
   const blur = postMat(BlurFrag, { tSrc:{ value:null }, dir:{ value:new THREE.Vector2() } });
   const copy = postMat(`uniform sampler2D tSrc; varying vec2 vUv; void main(){ gl_FragColor = texture2D(tSrc, vUv); }`, { tSrc:{ value:null } });
-  const fin = postMat(FinalFrag, { tCol:{ value:rt.texture }, tG1:{ value:g1a.texture }, tG2:{ value:g2a.texture }, px:{ value:new THREE.Vector2() },
+  const fin = postMat(FinalFrag, { tCol:{ value:rt.texture }, tG1:{ value:g1a.texture }, tG2:{ value:g2a.texture }, tRay:{ value:ra.texture }, uRay:{ value:2.2 }, uSunCol:{ value:new THREE.Color(1, .86, .62) }, px:{ value:new THREE.Vector2() },
     uExp:{ value:1.05 }, uVig:{ value:.22 }, uSat:{ value:1.28 }, uGlow:{ value:.5 }, uSharp:{ value:.15 }, uTime:{ value:0 } });
   const quad = new THREE.Mesh(FSQ, fin); quad.frustumCulled = false; const pScene = new THREE.Scene(); pScene.add(quad); const pCam = new THREE.Camera();
-  Object.assign(POST, { rt, g1a, g1b, g2a, g2b, bright, blur, copy, fin, quad, pScene, pCam, half });
+  Object.assign(POST, { rt, g1a, g1b, g2a, g2b, ra, rb, rays, bright, blur, copy, fin, quad, pScene, pCam, half });
   postSize();
 }
 function postSize() {
@@ -115,7 +129,7 @@ function postSize() {
   const pr = renderer.getPixelRatio(), w = Math.max(4, Math.round(innerWidth * pr)), h = Math.max(4, Math.round(innerHeight * pr));
   POST.rt.setSize(w, h);
   const w1 = Math.max(4, w >> 2), h1 = Math.max(4, h >> 2), w2 = Math.max(4, w >> 3), h2 = Math.max(4, h >> 3);
-  POST.g1a.setSize(w1, h1); POST.g1b.setSize(w1, h1); POST.g2a.setSize(w2, h2); POST.g2b.setSize(w2, h2);
+  POST.g1a.setSize(w1, h1); POST.g1b.setSize(w1, h1); POST.g2a.setSize(w2, h2); POST.g2b.setSize(w2, h2); POST.ra.setSize(w1, h1); POST.rb.setSize(w1, h1); POST.rays.uniforms.aspect.value = w / h;
   POST.fin.uniforms.px.value.set(1 / w, 1 / h); POST.bright.uniforms.px.value.set(1 / w, 1 / h);
   POST.p1 = [1 / w1, 1 / h1]; POST.p2 = [1 / w2, 1 / h2];
 }
@@ -127,6 +141,15 @@ function present() {
     renderer.setRenderTarget(POST.rt); renderer.clear(); renderer.render(scene, camera);
     postPass(POST.bright, POST.g1a); blurPair(POST.g1a, POST.g1b, POST.p1);
     POST.copy.uniforms.tSrc.value = POST.g1a.texture; postPass(POST.copy, POST.g2a); blurPair(POST.g2a, POST.g2b, POST.p2); blurPair(POST.g2a, POST.g2b, POST.p2);
+    // sun shafts: where is the sun on screen, and is it in front of us?
+    const sd = MOON.userData.dir || [-30, 60, 25]; _sunP.set(sd[0], sd[1], sd[2]).normalize();
+    camera.getWorldDirection(_camF); const facing = _camF.dot(_sunP);
+    _sunP.multiplyScalar(400).add(camera.position).project(camera);
+    const sx = _sunP.x * .5 + .5, sy = _sunP.y * .5 + .5, edge = Math.max(Math.abs(_sunP.x), Math.abs(_sunP.y));
+    const vis = facing > .05 ? Math.min(1, facing * 2) * (1 - Math.min(1, Math.max(0, edge - 1) / .8)) : 0;
+    POST.rays.uniforms.sun.value.set(sx, sy); POST.rays.uniforms.vis.value = vis;
+    if (vis > .01) { postPass(POST.rays, POST.ra); blurPair(POST.ra, POST.rb, POST.p1); }
+    POST.fin.uniforms.uRay.value = vis > .01 ? 4 : 0; POST.fin.uniforms.uSunCol.value.copy(MOON.color);
     POST.fin.uniforms.uTime.value = (POST.fin.uniforms.uTime.value + 1.618) % 100;
     postPass(POST.fin, null);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
