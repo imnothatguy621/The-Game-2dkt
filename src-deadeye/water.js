@@ -91,7 +91,7 @@ function waterReflect() {
   if (!on) return;
   const w = WATER.list.reduce((a, b) => (b.geometry.parameters.width > a.geometry.parameters.width ? b : a)), h = w.position.y;
   const pr = renderer.getPixelRatio() * .5, W = Math.max(64, innerWidth * pr | 0), H = Math.max(64, innerHeight * pr | 0);
-  if (!WATER.rt) WATER.rt = new THREE.WebGLRenderTarget(W, H, { minFilter:THREE.LinearFilter, magFilter:THREE.LinearFilter, type:POST.half ? THREE.HalfFloatType : THREE.UnsignedByteType });
+  if (!WATER.rt) WATER.rt = new THREE.WebGLRenderTarget(W, H, { minFilter:THREE.LinearFilter, magFilter:THREE.LinearFilter, type:POST.half ? THREE.HalfFloatType : THREE.UnsignedByteType }); if (!WATER.rt.depthTexture) { WATER.rt.depthTexture = new THREE.DepthTexture(W, H); WATER.rt.depthTexture.type = THREE.UnsignedIntType; }
   if (WATER.rt.width !== W || WATER.rt.height !== H) WATER.rt.setSize(W, H);
   // mirror the camera under the water plane
   const C = WATER.cam; C.copy(camera); C.position.y = 2 * h - camera.position.y;

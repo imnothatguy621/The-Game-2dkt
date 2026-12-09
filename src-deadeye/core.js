@@ -28,7 +28,7 @@ canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); const d =
 renderer.shadowMap.enabled = SET.shadows; renderer.shadowMap.type = SET.q >= 1 ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;   // soft edges, no jaggies
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xc9dcef, 70, 220);
-const camera = new THREE.PerspectiveCamera(60, 1, .05, 600);
+const camera = new THREE.PerspectiveCamera(60, 1, .1, 600);   // near .1: much better depth precision far away (no flickering surfaces)
 // the FOV setting is horizontal (like most shooters): turn it into three.js's vertical FOV for this screen shape,
 // so wide screens are not stretched like a fish-eye lens
 function vfov(h) { const a = Math.max(.5, camera.aspect || 1.6); return clamp(2 * Math.atan(Math.tan(h * Math.PI / 360) / a) * 180 / Math.PI, 40, 78); }
@@ -113,6 +113,8 @@ function setupPost() {
   // multisampled (anti-aliased) scene target where supported, so edges stay smooth with no blur
   const rt = gl2 && THREE.WebGLMultisampleRenderTarget ? new THREE.WebGLMultisampleRenderTarget(4, 4, { minFilter:THREE.LinearFilter, magFilter:THREE.LinearFilter, type, depthBuffer:true }) : new THREE.WebGLRenderTarget(4, 4, { minFilter:THREE.LinearFilter, magFilter:THREE.LinearFilter, type, depthBuffer:true });
   if (rt.samples !== undefined) rt.samples = 4;
+  // 24-bit depth (three.js would use 16-bit here, which makes far surfaces flicker and stripe)
+  rt.depthTexture = new THREE.DepthTexture(4, 4); rt.depthTexture.type = THREE.UnsignedIntType;
   const g1a = new THREE.WebGLRenderTarget(4, 4, lin), g1b = g1a.clone(), g2a = g1a.clone(), g2b = g1a.clone(), ra = g1a.clone(), rb = g1a.clone();
   const rays = postMat(RayFrag, { tCol:{ value:rt.texture }, sun:{ value:new THREE.Vector2(.5, .8) }, vis:{ value:0 }, aspect:{ value:1 } });
   const bright = postMat(BrightFrag, { tSrc:{ value:rt.texture }, px:{ value:new THREE.Vector2() }, thr:{ value:half ? .9 : .78 } });
