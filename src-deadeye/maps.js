@@ -253,7 +253,7 @@ defMap('brawl', 'Brawl', 'Tiny octagon pit: non-stop close-range fights', 'pit',
 // 5. Bridge
 defMap('bridge', 'Bridge', 'Long suspension bridge over water: buses, barriers and side catwalks', 'bridge', { hx:45, hz:22, teamAxis:'x', floor:false, killY:-3 }, () => {
   const hx = 45, R = mt(0x4a4e55, .9), St = mt(0xb84a3a, .5, .4);
-  plane(-6, -150, 150, -150, 150, mt(0x2f6b8f, .3, .2));
+  water(-6, -150, 150, -150, 150, 0x2f7fa8);
   // Geometry: deck, side catwalks, toll walls at both ends
   ground(-hx, hx, -12, 12, 0, R); invisWalls(hx, 12.2, 30);
   for (let x = -hx + 4; x < hx; x += 8) vb(x, x + 3, 0, .02, -.12, .12, MAT.white, .005);
@@ -424,7 +424,7 @@ defMap('dimension', 'Dimension', 'Floating platforms over a void, glass floors a
 // 11. Docks
 defMap('docks', 'Docks', 'Shipping yard: cargo ship, container stacks, warehouses and gantry cranes', 'docks', { hx:58, hz:52, teamAxis:'z', floor:false, killY:-2.5 }, () => {
   const hx = 47, hz = 52, Q = mt(0x9aa0a6, .9), Wh = MAT.wall, Hull = mt(0x2f4a6b, .6, .2), Red = MAT.red;
-  plane(-3, -160, 160, -160, 160, mt(0x2f6b8f, .3, .2));
+  water(-3, -160, 160, -160, 160, 0x2f7fa8);
   // Geometry: land, quay edge, warehouses with sloped roofs, the ship on the sea side
   ground(-hx, 38, -hz, hz, 0, MAT.floor);
   bx(-hx - 1, -hx, 0, 8, -hz, hz, MAT.dark, { pen:0 }); bx(-hx - 1, 60, 0, 8, -hz - 1, -hz, MAT.dark, { pen:0 }); bx(-hx - 1, 60, 0, 8, hz, hz + 1, MAT.dark, { pen:0 });
@@ -488,7 +488,7 @@ defMap('graveyard', 'Graveyard', 'Spooky cemetery: mausoleums, tombstones and de
 // 13. Iceberg
 defMap('iceberg', 'Iceberg', 'Tiered glacier in arctic water: slopes, caves and ice bridges', 'ice', { hx:40, hz:40, teamAxis:'x', floor:false, killY:-2 }, () => {
   const I = MAT.wall, Sn = mt(0xf6f9fc, .95), Bl = mt(0x9fd0f0, .25, .2);
-  plane(-1.5, -160, 160, -160, 160, mt(0x173a5a, .25, .2));
+  water(-1.5, -160, 160, -160, 160, 0x1d4f78);
   // Geometry: base shelf, four tier-2 blocks with caves, a summit, slopes and flat ice bridges
   ground(-34, 34, -34, 34, 0, MAT.floor);
   sym4((a, b) => { ground(a * 34, a * 38, b * 10, b * 26, -.3, MAT.floor); ground(a * 10, a * 26, b * 34, b * 38, -.3, MAT.floor); });
@@ -628,7 +628,7 @@ function buildSplash(hx, hz) {
   floorMesh(hx, hz); perim(hx, hz, 3.5, MAT.dark, W);
   // Hazards: none deadly. Shallow pools are only visual water over the tiles
   sym2(a => { vb(a * 12, a * 26, 0, .35, -8, -7.6, Tl, .05); vb(a * 12, a * 26, 0, .35, 7.6, 8, Tl, .05); vb(a * 12, a * 12.4, 0, .35, -8, 8, Tl, .05); vb(a * 25.6, a * 26, 0, .35, -8, 8, Tl, .05); plane(.22, Math.min(a * 12.4, a * 25.6), Math.max(a * 12.4, a * 25.6), -7.6, 7.6, Wa); });
-  sym2(b => plane(.22, -8, 8, b * 20, b * 28, Wa));
+  sym2(b => water(.22, -8, 8, b * 20, b * 28, 0x3fb6f0, .8));
   // pool floaties
   sym4((a, b) => { const f = new THREE.Mesh(new THREE.TorusGeometry(1, .35, 8, 20), [MAT.red, MAT.yellow, mt(0x3fae5a, .5), MAT.orange][(a + 1 + b + 1) % 4]); f.rotation.x = Math.PI / 2; f.position.set(S(a * 19), .45, S(b * 3)); ARENA.add(f); bx(a * 19 - .6, a * 19 + .6, 0, .7, b * 3 - .6, b * 3 + .6, null, { hidden:true }); });
   // Geometry: water slides on the sides (tower + slide), central bouncy castle that launches you
@@ -742,7 +742,7 @@ defMap('westown', 'Westown', 'Dusty main street: saloons with porches, water tow
 // 25. Gate
 defMap('gate', 'Gate', 'A giant wall with seven openings at different heights, ramps over blue water', 'clean', { hx:42, hz:45, teamAxis:'z', floor:false, killY:-2.5 }, () => {
   const W = mt(0xe9e4da, .85), Cap = MAT.teal, Br = mt(0x6d7682, .5, .4);
-  plane(-3, -160, 160, -160, 160, mt(0x2b9be8, .2, .1));
+  water(-3, -160, 160, -160, 160, 0x2b9be8);
   sym2(b => ground(-42, 42, b * 14, b * 45, 0, MAT.floor)); invisWalls(42, 45, 30);
   // the monumental wall (z -2..2) with 7 openings: 3 at ground, 2 mid (y 6), 2 high (y 12)
   const cols = [[-42, -33, null], [-33, -27, [12, 15.5]], [-27, -18, null], [-18, -12, [0, 4]], [-12, -9, null], [-9, -3, [6, 9.5]], [-3, 3, [0, 4]], [3, 9, [6, 9.5]], [9, 12, null], [12, 18, [0, 4]], [18, 27, null], [27, 33, [12, 15.5]], [33, 42, null]];
@@ -907,7 +907,7 @@ function loadMap(id) {
   const Mp = MAPS[id] || MAPS.foundry;
   const keepM = new Set(Object.values(MAT));
   ARENA.traverse(o => { if (o.geometry) o.geometry.dispose(); const m = o.material; if (m && !Array.isArray(m) && !keepM.has(m) && m.map && m.map.isCanvasTexture && m.map !== TEX.floor && m.map !== TEX.concrete && m.map !== TEX.slate) m.map.dispose(); });
-  ARENA.clear(); SOLIDS.length = 0; PADS.length = 0; SPAWNS.length = 0; HILLS_.length = 0; STATIC.clear(); AO.pos = []; AO.uv = []; MAPFX.length = 0; TILES.list = []; TILES.grid = {}; TILES.mesh = null;
+  ARENA.clear(); if (typeof WATER !== 'undefined') { WATER.list.length = 0; for (const m of WATER.mats) m.dispose(); WATER.mats.length = 0; } SOLIDS.length = 0; PADS.length = 0; SPAWNS.length = 0; HILLS_.length = 0; STATIC.clear(); AO.pos = []; AO.uv = []; MAPFX.length = 0; TILES.list = []; TILES.grid = {}; TILES.mesh = null;
   const k = Mp.w.big ? 1 : TIGHT[Mp.id] || 1;
   Object.assign(WORLD, { floor:true, killY:-20, teamAxis:'x', navStep:3, big:false }, Mp.w, { id:Mp.id, hx:Math.round(Mp.w.hx * k), hz:Math.round(Mp.w.hz * k), navStep:Math.max(2.5, (Mp.w.navStep || 3) * Math.min(1, k + .1)) });
   applyTheme(THEMES[Mp.theme] || THEMES.day);

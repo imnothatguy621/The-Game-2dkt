@@ -138,6 +138,7 @@ function blurPair(a, b, p) { const B = POST.blur.uniforms; B.tSrc.value = a.text
 function present() {
   if (POST.on && POST.rt) {
     renderer.toneMapping = THREE.NoToneMapping;
+    if (typeof waterReflect === 'function') waterReflect();   // mirror image for the water
     renderer.setRenderTarget(POST.rt); renderer.clear(); renderer.render(scene, camera);
     postPass(POST.bright, POST.g1a); blurPair(POST.g1a, POST.g1b, POST.p1);
     POST.copy.uniforms.tSrc.value = POST.g1a.texture; postPass(POST.copy, POST.g2a); blurPair(POST.g2a, POST.g2b, POST.p2); blurPair(POST.g2a, POST.g2b, POST.p2);
@@ -156,6 +157,7 @@ function present() {
     renderer.autoClear = false; renderer.clearDepth(); renderer.render(vmScene, vmCam); renderer.autoClear = true;
     return;
   }
+  if (typeof waterReflect === 'function') waterReflect();
   renderer.autoClear = true; renderer.render(scene, camera);
   renderer.autoClear = false; renderer.clearDepth(); renderer.render(vmScene, vmCam); renderer.autoClear = true;
 }

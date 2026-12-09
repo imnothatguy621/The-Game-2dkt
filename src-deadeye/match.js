@@ -367,7 +367,7 @@ function simStep(dt, now) {
   if (G.state !== 'menu') VM.visible = ME.alive && G.state !== 'over';
   for (const p of PADS) if (p.arrow) { p.arrow.position.y = p.y + .9 + Math.sin(now / 300) * .15; p.arrow.rotation.y += dt * 2; }
   tilesTick(dt); for (const f of MAPFX) f(now / 1000);
-  partTick(dt); tracerTick(dt); koRingTick(dt);
+  partTick(dt); tracerTick(dt); koRingTick(dt); waterTick(dt);
 }
 
 /* ---------- crash reports: unique errors are sent (no personal data) so they can be fixed ---------- */
