@@ -236,6 +236,14 @@ body.touch #buffs{top:auto;left:50%;transform:translateX(-50%);bottom:calc(74px 
 .dc{display:grid;grid-template-columns:1fr 90px auto;gap:10px;align-items:center;font-size:13px;padding:4px 0}
 .dc i{height:6px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden} .dc s{display:block;height:100%;background:#4ea1ff} .dc.done s{background:#4ade80} .dc b{opacity:.85;font-size:12px;white-space:nowrap} .dc.done span{opacity:.65}
 .rankr{margin:6px auto;font-size:16px;color:var(--rc)} .rankr.dn b{color:#ff7a7a} .rankr.up b{color:#4ade80}
+.rankrow{display:flex;gap:8px;margin:8px 0}
+.rankrow .rankbtn{flex:1;margin:0;background:linear-gradient(135deg,var(--rc),#1c2233 140%);border:2px solid var(--rc);color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+.rankrow .rankbots{flex:0 0 auto;border:1px solid var(--rc);border-radius:14px;padding:0 14px;font-weight:700}
+.rankr .rk{margin-bottom:6px} .rkup{color:#4ade80;animation:rkPulse 1s 3} .rkdn{color:#ff7a7a}
+@keyframes rkPulse{50%{text-shadow:0 0 14px #4ade80}}
+.rkbar{display:block;width:min(420px,80vw);height:10px;margin:0 auto 4px;border-radius:6px;background:rgba(255,255,255,.12);overflow:hidden}
+.rkbar s{display:block;height:100%;background:var(--rc);width:var(--b);animation:rkFill 1.4s ease-out}
+@keyframes rkFill{from{width:var(--a)}to{width:var(--b)}}
 </style>
 </head>
 <body>

@@ -23,6 +23,7 @@ const UI = {
       <div class="rankb" style="--rc:${R.t.c}"><span class="ri">${R.t.i}</span><b>${R.t.n}</b><i><s style="width:${pct}%"></s></i><small>${R.rp} RP${R.nx ? ' · ' + (R.nx.at - R.rp) + ' to ' + R.nx.n : ' · top rank'}</small></div>`; })()}
       ${room ? `<button class="big pink" data-a="join" data-v="${esc(room.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8))}">Join your friend's lobby ${esc(room.toUpperCase())}</button>` : ''}
       <button class="big pri" data-a="quick" data-v="ffa">▶ QUICK PLAY<small>Free-for-All online · bots fill empty spots</small></button>
+      ${(() => { const R = PROG.rank(); return `<div class="rankrow" style="--rc:${R.t.c}"><button class="big rankbtn" data-a="quick" data-v="ranked">${R.t.i} RANKED<small>${R.t.n} · win rank points · bots match your rank</small></button><button class="rankbots" data-a="bots" data-v="ranked">Vs bots only</button></div>`; })()}
       <div class="duelrow"><b>⚔ 1v1 DUEL</b><button data-a="quick" data-v="duel">Online</button><button data-a="duelBot">Vs a bot</button><button data-a="duelFriend">Vs a friend</button></div>
       <div class="grid2">
         <button class="card" data-a="go" data-v="modes"><b>Game modes</b><small>FFA · Infected (new!) · Gun Game · One in the Chamber · King of the Hill</small></button>
@@ -163,7 +164,9 @@ const UI = {
       ${G.rules.koth ? `<p class="d">Blue ${Math.floor(M.ts[0])} · Red ${Math.floor(M.ts[1])}</p>` : ''}
       <div class="stats"><div><b>${S.kills}</b>KOs</div><div><b>${S.deaths}</b>Outs</div><div><b>${S.hs}</b>Headshots</div><div><b>${Math.round(S.longest)}m</b>Longest headshot</div><div><b>${S.best}</b>Best streak</div></div>
       <div class="earn">◆ +${S.credits.toLocaleString()} credits</div>
-      ${S.rank ? `<div class="rankr ${S.rank.d >= 0 ? 'up' : 'dn'}" style="--rc:${S.rank.rank.t.c}">${S.rank.rank.t.i} ${S.rank.rank.t.n} · <b>${S.rank.d >= 0 ? '+' : ''}${S.rank.d} RP</b>${S.rank.up ? ' · RANK UP!' : S.rank.down ? ' · rank down' : ''}</div>` : ''}
+      ${S.rank ? (() => { const R = S.rank, t = R.rank.t, nx = R.rank.nx, span = nx ? nx.at - t.at : 1, from = Math.max(0, Math.min(1, (R.before - t.at) / span)), to = nx ? Math.max(0, Math.min(1, (R.rp - t.at) / span)) : 1;
+        return `<div class="rankr ${R.d >= 0 ? 'up' : 'dn'}" style="--rc:${t.c}"><div class="rk">${R.up ? '<b class="rkup">RANK UP!</b> ' : R.down ? '<b class="rkdn">Rank down</b> ' : ''}${t.i} ${t.n} · <b>${R.d >= 0 ? '+' : ''}${R.d} RP</b></div>
+        <i class="rkbar"><s style="--a:${(R.up ? 0 : R.down ? 1 : from) * 100}%;--b:${to * 100}%"></s></i><small>${R.rp} RP${nx ? ' · ' + (nx.at - R.rp) + ' to ' + nx.n : ' · top rank!'}</small></div>`; })() : ''}
       <div id="vote" class="vote"></div>
       <table class="lbt">${rows.slice(0, 8).map(([e, s], i) => `<tr class="${e === ME ? 'me' : ''}"><td>${i + 1}</td><td>${esc(e.name)}</td><td>${s.k} KOs</td><td>${G.rules.koth ? Math.floor(s.s) + 's on hill' : G.rules.duel ? (s.s || 0) + ' rounds' : s.hs + ' HS'}</td></tr>`).join('')}</table>
       <div class="row center">${G.online ? '' : '<button data-a="voteNow">Start now</button>'}<button data-a="toMenu">Main menu</button></div></div>`;

@@ -1,6 +1,7 @@
 /* ================= match: modes, entities, damage, KOs, scoring, HUD, main loop ================= */
 const MODES = {
   ffa:{ n:'Free-for-All', s:'First to 20 KOs', rules:{ score:20, time:240, size:8 } },
+  ranked:{ n:'Ranked', s:'Free-for-All for rank points. Bots get tougher as your rank goes up', rules:{ score:20, time:240, size:8, ranked:true } },
   oitc:{ n:'One in the Chamber', s:'1 bullet, 3 lives. A KO refills your bullet', rules:{ oitc:true, lives:3, score:99, time:300, size:6 } },
   koth:{ n:'Team · King of the Hill', s:'4v4. Hold the glowing hill', rules:{ teams:true, koth:true, score:75, time:300, size:8 } },
 };
@@ -174,6 +175,8 @@ function startMatch(mode, rules, online) {
   ME.team = 0;
   if (G.rules.teams && M.authority) ME.team = 0;
   M.myStats = { kills:0, deaths:0, hs:0, air:0, longest:0, best:0, cur:0, credits:0, t0:performance.now() };
+  // ranked: bots start at your rank's level and only adjust a little during the match; other modes keep Auto difficulty
+  ADAPT.base = G.rules.ranked ? PROG.rankLevel() : null; if (ADAPT.base != null) { ADAPT.lvl = ADAPT.base; ADAPT.at = -1; }
   if (M.authority) fillBots();
   spawnEnt(ME);
   hillMesh();
@@ -192,10 +195,10 @@ function endMatch(win) {
   const iWon = G.rules.teams ? win === ME.team : winId === 'me';
   const S = M.myStats; S.win = iWon; if (iWon) S.credits += 250; S.credits += 50;
   PROG.endMatch(S);
-  // rank points: any normal match against bots or online (not custom lobbies, the Test Range, or with mods on)
+  // rank points: only Ranked matches (and never with mods on)
   S.rank = null;
   const modsOn = window.MOD && MOD.admin && MOD.admin() && Object.keys(MOD.S).some(k => k !== 'unlock' && MOD.S[k]);
-  if (!G.rules.test && !G.rules.custom && !modsOn && G.t > 45) {
+  if (G.rules.ranked && !modsOn && G.t > 45) {
     const all = [...M.ents.values()], mine = M.score('me');
     const place = G.rules.teams ? (iWon ? 1 : all.length) : 1 + all.filter(e => e !== ME && (G.rules.duel || G.rules.koth ? M.score(e.id).s > mine.s : M.score(e.id).k > mine.k)).length;
     S.rank = PROG.rankMatch(S, place, G.rules.teams ? 2 : all.length);

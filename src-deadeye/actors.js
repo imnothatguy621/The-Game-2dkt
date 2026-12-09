@@ -183,10 +183,10 @@ const BOT_SKILL = [
 // Auto difficulty: bots get sharper while you're winning fights and ease off while you're losing,
 // so matches stay close. ADAPT.lvl runs from 0 (Easy) to 3 (Deadeye).
 const ADAPT = { lvl:1.2, cache:null, at:-1 };
-function adaptOn() { return !!(BOT_SKILL[G.botSkill] || {}).auto; }
-function adaptNudge(dv) { if (!adaptOn()) return; ADAPT.lvl = clamp(ADAPT.lvl + dv, 0, 3); ADAPT.at = -1; }
+function adaptOn() { return (G.rules && G.rules.ranked) || !!(BOT_SKILL[G.botSkill] || {}).auto; }
+function adaptNudge(dv) { if (!adaptOn()) return; ADAPT.lvl = ADAPT.base != null ? clamp(ADAPT.lvl + dv * .5, Math.max(0, ADAPT.base - .45), Math.min(3, ADAPT.base + .45)) : clamp(ADAPT.lvl + dv, 0, 3); ADAPT.at = -1; }
 function botSkillNow() {
-  const B = BOT_SKILL[G.botSkill] || BOT_SKILL[1]; if (!B.auto) return B;
+  const B = G.rules && G.rules.ranked ? BOT_SKILL[4] : BOT_SKILL[G.botSkill] || BOT_SKILL[1]; if (!B.auto) return B;
   if (ADAPT.at === ADAPT.lvl && ADAPT.cache) return ADAPT.cache;
   const i = Math.min(2, Math.floor(ADAPT.lvl)), f = ADAPT.lvl - i, a = BOT_SKILL[i], b = BOT_SKILL[i + 1], L = (x, y) => x + (y - x) * f;
   ADAPT.cache = { n:'Auto', react:[L(a.react[0], b.react[0]), L(a.react[1], b.react[1])], err:L(a.err, b.err), scope:[L(a.scope[0], b.scope[0]), L(a.scope[1], b.scope[1])], head:L(a.head, b.head), aim:L(a.aim, b.aim), see:L(a.see, b.see), rest:L(a.rest, b.rest), fov:L(a.fov, b.fov) };

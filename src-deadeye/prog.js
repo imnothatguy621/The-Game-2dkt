@@ -81,14 +81,18 @@ const PROG = (() => {
     },
     /* ---------- rank: points from every bot or online match (not custom lobbies, Test Range or with mods on) ---------- */
     rank(rp) { rp = rp == null ? (D.rp || 0) : rp; let t = RANKS[0]; for (const r of RANKS) if (rp >= r.at) t = r; const nx = RANKS[RANKS.indexOf(t) + 1]; return { t, nx, rp }; },
+    // how tough ranked bots are for this rank: 0 (Easy) at Bronze I up to 3 (Deadeye) at Unreal
+    rankLevel(rp) { const R = P.rank(rp), i = RANKS.indexOf(R.t); return Math.min(3, .25 + i * (2.75 / (RANKS.length - 1))); },
     rankMatch(S, place, n) {
-      const before = D.rp || 0;
-      let d = place === 1 ? 28 : place <= Math.ceil(n / 3) ? 12 : place <= Math.ceil(n * 2 / 3) ? -4 : -12;
-      d += Math.min(10, S.kills) - Math.min(8, S.deaths) / 2; d = Math.round(d);
+      const before = D.rp || 0, idx = RANKS.indexOf(P.rank(before).t);
+      // placement + KOs; like Fortnite, climbing gets slower and drops get bigger the higher you are
+      let d = place === 1 ? 40 : place <= Math.ceil(n / 3) ? 20 : place <= Math.ceil(n * 2 / 3) ? 2 : -10;
+      d += Math.min(12, S.kills) * 2 - Math.min(10, S.deaths);
+      d = d > 0 ? d * Math.max(.4, 1 - idx * .035) : d * (1 + idx * .06); d = Math.round(d);
       if (before + d < 0) d = -before;
       D.rp = before + d; P.save();
       const a = P.rank(before), b = P.rank(D.rp);
-      return { d, rp:D.rp, up:b.t !== a.t && D.rp > before, down:b.t !== a.t && D.rp < before, rank:b };
+      return { d, rp:D.rp, before, up:b.t !== a.t && D.rp > before, down:b.t !== a.t && D.rp < before, rank:b, prev:a };
     },
     reticleSVG(shape, col, scope) {
       const sw = scope ? .55 : 2.5;
@@ -122,6 +126,10 @@ const CHALLENGES = [
   { id:'st5', k:'streak', n:'Get a 5 KO streak', goal:5, r:350, max:true, test:(k, x) => k === 'streak' ? x.n : 0 },
   { id:'m15', k:'match', n:'10 KOs in one match', goal:10, r:350, max:true, test:(k, x) => k === 'match' ? x.kills : 0 },
 ];
-const RANKS = [
-  { n:'Bronze', at:0, c:'#c98a52', i:'🥉' }, { n:'Silver', at:150, c:'#c9d3de', i:'🥈' }, { n:'Gold', at:400, c:'#ffc83d', i:'🥇' },
-  { n:'Platinum', at:750, c:'#5fe0d0', i:'💠' }, { n:'Diamond', at:1200, c:'#6fa8ff', i:'💎' }, { n:'Deadeye', at:1800, c:'#ff5a7a', i:'🎯' } ];
+// Fortnite-style ranks: 5 tiers with 3 divisions each (100 RP per division), then Elite, Champion and Unreal
+const RANKS = (() => {
+  const T = [['Bronze', '#c98a52', '🥉'], ['Silver', '#c9d3de', '🥈'], ['Gold', '#ffc83d', '🥇'], ['Platinum', '#5fe0d0', '💠'], ['Diamond', '#6fa8ff', '💎']], R = [];
+  T.forEach(([n, c, i], k) => ['I', 'II', 'III'].forEach((dv, j) => R.push({ n:n + ' ' + dv, tier:n, at:(k * 3 + j) * 100, c, i })));
+  R.push({ n:'Elite', tier:'Elite', at:1500, c:'#b06bff', i:'🔮' }, { n:'Champion', tier:'Champion', at:1800, c:'#ff8a3d', i:'🔥' }, { n:'Unreal', tier:'Unreal', at:2200, c:'#ff4fa8', i:'👑' });
+  return R;
+})();

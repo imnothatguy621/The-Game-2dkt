@@ -236,6 +236,14 @@ body.touch #buffs{top:auto;left:50%;transform:translateX(-50%);bottom:calc(74px 
 .dc{display:grid;grid-template-columns:1fr 90px auto;gap:10px;align-items:center;font-size:13px;padding:4px 0}
 .dc i{height:6px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden} .dc s{display:block;height:100%;background:#4ea1ff} .dc.done s{background:#4ade80} .dc b{opacity:.85;font-size:12px;white-space:nowrap} .dc.done span{opacity:.65}
 .rankr{margin:6px auto;font-size:16px;color:var(--rc)} .rankr.dn b{color:#ff7a7a} .rankr.up b{color:#4ade80}
+.rankrow{display:flex;gap:8px;margin:8px 0}
+.rankrow .rankbtn{flex:1;margin:0;background:linear-gradient(135deg,var(--rc),#1c2233 140%);border:2px solid var(--rc);color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+.rankrow .rankbots{flex:0 0 auto;border:1px solid var(--rc);border-radius:14px;padding:0 14px;font-weight:700}
+.rankr .rk{margin-bottom:6px} .rkup{color:#4ade80;animation:rkPulse 1s 3} .rkdn{color:#ff7a7a}
+@keyframes rkPulse{50%{text-shadow:0 0 14px #4ade80}}
+.rkbar{display:block;width:min(420px,80vw);height:10px;margin:0 auto 4px;border-radius:6px;background:rgba(255,255,255,.12);overflow:hidden}
+.rkbar s{display:block;height:100%;background:var(--rc);width:var(--b);animation:rkFill 1.4s ease-out}
+@keyframes rkFill{from{width:var(--a)}to{width:var(--b)}}
 </style>
 </head>
 <body>
@@ -7050,10 +7058,10 @@ const BOT_SKILL = [
 // Auto difficulty: bots get sharper while you're winning fights and ease off while you're losing,
 // so matches stay close. ADAPT.lvl runs from 0 (Easy) to 3 (Deadeye).
 const ADAPT = { lvl:1.2, cache:null, at:-1 };
-function adaptOn() { return !!(BOT_SKILL[G.botSkill] || {}).auto; }
-function adaptNudge(dv) { if (!adaptOn()) return; ADAPT.lvl = clamp(ADAPT.lvl + dv, 0, 3); ADAPT.at = -1; }
+function adaptOn() { return (G.rules && G.rules.ranked) || !!(BOT_SKILL[G.botSkill] || {}).auto; }
+function adaptNudge(dv) { if (!adaptOn()) return; ADAPT.lvl = ADAPT.base != null ? clamp(ADAPT.lvl + dv * .5, Math.max(0, ADAPT.base - .45), Math.min(3, ADAPT.base + .45)) : clamp(ADAPT.lvl + dv, 0, 3); ADAPT.at = -1; }
 function botSkillNow() {
-  const B = BOT_SKILL[G.botSkill] || BOT_SKILL[1]; if (!B.auto) return B;
+  const B = G.rules && G.rules.ranked ? BOT_SKILL[4] : BOT_SKILL[G.botSkill] || BOT_SKILL[1]; if (!B.auto) return B;
   if (ADAPT.at === ADAPT.lvl && ADAPT.cache) return ADAPT.cache;
   const i = Math.min(2, Math.floor(ADAPT.lvl)), f = ADAPT.lvl - i, a = BOT_SKILL[i], b = BOT_SKILL[i + 1], L = (x, y) => x + (y - x) * f;
   ADAPT.cache = { n:'Auto', react:[L(a.react[0], b.react[0]), L(a.react[1], b.react[1])], err:L(a.err, b.err), scope:[L(a.scope[0], b.scope[0]), L(a.scope[1], b.scope[1])], head:L(a.head, b.head), aim:L(a.aim, b.aim), see:L(a.see, b.see), rest:L(a.rest, b.rest), fov:L(a.fov, b.fov) };
@@ -8594,14 +8602,18 @@ const PROG = (() => {
     },
     /* ---------- rank: points from every bot or online match (not custom lobbies, Test Range or with mods on) ---------- */
     rank(rp) { rp = rp == null ? (D.rp || 0) : rp; let t = RANKS[0]; for (const r of RANKS) if (rp >= r.at) t = r; const nx = RANKS[RANKS.indexOf(t) + 1]; return { t, nx, rp }; },
+    // how tough ranked bots are for this rank: 0 (Easy) at Bronze I up to 3 (Deadeye) at Unreal
+    rankLevel(rp) { const R = P.rank(rp), i = RANKS.indexOf(R.t); return Math.min(3, .25 + i * (2.75 / (RANKS.length - 1))); },
     rankMatch(S, place, n) {
-      const before = D.rp || 0;
-      let d = place === 1 ? 28 : place <= Math.ceil(n / 3) ? 12 : place <= Math.ceil(n * 2 / 3) ? -4 : -12;
-      d += Math.min(10, S.kills) - Math.min(8, S.deaths) / 2; d = Math.round(d);
+      const before = D.rp || 0, idx = RANKS.indexOf(P.rank(before).t);
+      // placement + KOs; like Fortnite, climbing gets slower and drops get bigger the higher you are
+      let d = place === 1 ? 40 : place <= Math.ceil(n / 3) ? 20 : place <= Math.ceil(n * 2 / 3) ? 2 : -10;
+      d += Math.min(12, S.kills) * 2 - Math.min(10, S.deaths);
+      d = d > 0 ? d * Math.max(.4, 1 - idx * .035) : d * (1 + idx * .06); d = Math.round(d);
       if (before + d < 0) d = -before;
       D.rp = before + d; P.save();
       const a = P.rank(before), b = P.rank(D.rp);
-      return { d, rp:D.rp, up:b.t !== a.t && D.rp > before, down:b.t !== a.t && D.rp < before, rank:b };
+      return { d, rp:D.rp, before, up:b.t !== a.t && D.rp > before, down:b.t !== a.t && D.rp < before, rank:b, prev:a };
     },
     reticleSVG(shape, col, scope) {
       const sw = scope ? .55 : 2.5;
@@ -8635,13 +8647,18 @@ const CHALLENGES = [
   { id:'st5', k:'streak', n:'Get a 5 KO streak', goal:5, r:350, max:true, test:(k, x) => k === 'streak' ? x.n : 0 },
   { id:'m15', k:'match', n:'10 KOs in one match', goal:10, r:350, max:true, test:(k, x) => k === 'match' ? x.kills : 0 },
 ];
-const RANKS = [
-  { n:'Bronze', at:0, c:'#c98a52', i:'🥉' }, { n:'Silver', at:150, c:'#c9d3de', i:'🥈' }, { n:'Gold', at:400, c:'#ffc83d', i:'🥇' },
-  { n:'Platinum', at:750, c:'#5fe0d0', i:'💠' }, { n:'Diamond', at:1200, c:'#6fa8ff', i:'💎' }, { n:'Deadeye', at:1800, c:'#ff5a7a', i:'🎯' } ];
+// Fortnite-style ranks: 5 tiers with 3 divisions each (100 RP per division), then Elite, Champion and Unreal
+const RANKS = (() => {
+  const T = [['Bronze', '#c98a52', '🥉'], ['Silver', '#c9d3de', '🥈'], ['Gold', '#ffc83d', '🥇'], ['Platinum', '#5fe0d0', '💠'], ['Diamond', '#6fa8ff', '💎']], R = [];
+  T.forEach(([n, c, i], k) => ['I', 'II', 'III'].forEach((dv, j) => R.push({ n:n + ' ' + dv, tier:n, at:(k * 3 + j) * 100, c, i })));
+  R.push({ n:'Elite', tier:'Elite', at:1500, c:'#b06bff', i:'🔮' }, { n:'Champion', tier:'Champion', at:1800, c:'#ff8a3d', i:'🔥' }, { n:'Unreal', tier:'Unreal', at:2200, c:'#ff4fa8', i:'👑' });
+  return R;
+})();
 
 /* ================= match: modes, entities, damage, KOs, scoring, HUD, main loop ================= */
 const MODES = {
   ffa:{ n:'Free-for-All', s:'First to 20 KOs', rules:{ score:20, time:240, size:8 } },
+  ranked:{ n:'Ranked', s:'Free-for-All for rank points. Bots get tougher as your rank goes up', rules:{ score:20, time:240, size:8, ranked:true } },
   oitc:{ n:'One in the Chamber', s:'1 bullet, 3 lives. A KO refills your bullet', rules:{ oitc:true, lives:3, score:99, time:300, size:6 } },
   koth:{ n:'Team · King of the Hill', s:'4v4. Hold the glowing hill', rules:{ teams:true, koth:true, score:75, time:300, size:8 } },
 };
@@ -8815,6 +8832,8 @@ function startMatch(mode, rules, online) {
   ME.team = 0;
   if (G.rules.teams && M.authority) ME.team = 0;
   M.myStats = { kills:0, deaths:0, hs:0, air:0, longest:0, best:0, cur:0, credits:0, t0:performance.now() };
+  // ranked: bots start at your rank's level and only adjust a little during the match; other modes keep Auto difficulty
+  ADAPT.base = G.rules.ranked ? PROG.rankLevel() : null; if (ADAPT.base != null) { ADAPT.lvl = ADAPT.base; ADAPT.at = -1; }
   if (M.authority) fillBots();
   spawnEnt(ME);
   hillMesh();
@@ -8833,10 +8852,10 @@ function endMatch(win) {
   const iWon = G.rules.teams ? win === ME.team : winId === 'me';
   const S = M.myStats; S.win = iWon; if (iWon) S.credits += 250; S.credits += 50;
   PROG.endMatch(S);
-  // rank points: any normal match against bots or online (not custom lobbies, the Test Range, or with mods on)
+  // rank points: only Ranked matches (and never with mods on)
   S.rank = null;
   const modsOn = window.MOD && MOD.admin && MOD.admin() && Object.keys(MOD.S).some(k => k !== 'unlock' && MOD.S[k]);
-  if (!G.rules.test && !G.rules.custom && !modsOn && G.t > 45) {
+  if (G.rules.ranked && !modsOn && G.t > 45) {
     const all = [...M.ents.values()], mine = M.score('me');
     const place = G.rules.teams ? (iWon ? 1 : all.length) : 1 + all.filter(e => e !== ME && (G.rules.duel || G.rules.koth ? M.score(e.id).s > mine.s : M.score(e.id).k > mine.k)).length;
     S.rank = PROG.rankMatch(S, place, G.rules.teams ? 2 : all.length);
@@ -10045,6 +10064,7 @@ const UI = {
       <div class="rankb" style="--rc:${R.t.c}"><span class="ri">${R.t.i}</span><b>${R.t.n}</b><i><s style="width:${pct}%"></s></i><small>${R.rp} RP${R.nx ? ' · ' + (R.nx.at - R.rp) + ' to ' + R.nx.n : ' · top rank'}</small></div>`; })()}
       ${room ? `<button class="big pink" data-a="join" data-v="${esc(room.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8))}">Join your friend's lobby ${esc(room.toUpperCase())}</button>` : ''}
       <button class="big pri" data-a="quick" data-v="ffa">▶ QUICK PLAY<small>Free-for-All online · bots fill empty spots</small></button>
+      ${(() => { const R = PROG.rank(); return `<div class="rankrow" style="--rc:${R.t.c}"><button class="big rankbtn" data-a="quick" data-v="ranked">${R.t.i} RANKED<small>${R.t.n} · win rank points · bots match your rank</small></button><button class="rankbots" data-a="bots" data-v="ranked">Vs bots only</button></div>`; })()}
       <div class="duelrow"><b>⚔ 1v1 DUEL</b><button data-a="quick" data-v="duel">Online</button><button data-a="duelBot">Vs a bot</button><button data-a="duelFriend">Vs a friend</button></div>
       <div class="grid2">
         <button class="card" data-a="go" data-v="modes"><b>Game modes</b><small>FFA · Infected (new!) · Gun Game · One in the Chamber · King of the Hill</small></button>
@@ -10185,7 +10205,9 @@ const UI = {
       ${G.rules.koth ? `<p class="d">Blue ${Math.floor(M.ts[0])} · Red ${Math.floor(M.ts[1])}</p>` : ''}
       <div class="stats"><div><b>${S.kills}</b>KOs</div><div><b>${S.deaths}</b>Outs</div><div><b>${S.hs}</b>Headshots</div><div><b>${Math.round(S.longest)}m</b>Longest headshot</div><div><b>${S.best}</b>Best streak</div></div>
       <div class="earn">◆ +${S.credits.toLocaleString()} credits</div>
-      ${S.rank ? `<div class="rankr ${S.rank.d >= 0 ? 'up' : 'dn'}" style="--rc:${S.rank.rank.t.c}">${S.rank.rank.t.i} ${S.rank.rank.t.n} · <b>${S.rank.d >= 0 ? '+' : ''}${S.rank.d} RP</b>${S.rank.up ? ' · RANK UP!' : S.rank.down ? ' · rank down' : ''}</div>` : ''}
+      ${S.rank ? (() => { const R = S.rank, t = R.rank.t, nx = R.rank.nx, span = nx ? nx.at - t.at : 1, from = Math.max(0, Math.min(1, (R.before - t.at) / span)), to = nx ? Math.max(0, Math.min(1, (R.rp - t.at) / span)) : 1;
+        return `<div class="rankr ${R.d >= 0 ? 'up' : 'dn'}" style="--rc:${t.c}"><div class="rk">${R.up ? '<b class="rkup">RANK UP!</b> ' : R.down ? '<b class="rkdn">Rank down</b> ' : ''}${t.i} ${t.n} · <b>${R.d >= 0 ? '+' : ''}${R.d} RP</b></div>
+        <i class="rkbar"><s style="--a:${(R.up ? 0 : R.down ? 1 : from) * 100}%;--b:${to * 100}%"></s></i><small>${R.rp} RP${nx ? ' · ' + (nx.at - R.rp) + ' to ' + nx.n : ' · top rank!'}</small></div>`; })() : ''}
       <div id="vote" class="vote"></div>
       <table class="lbt">${rows.slice(0, 8).map(([e, s], i) => `<tr class="${e === ME ? 'me' : ''}"><td>${i + 1}</td><td>${esc(e.name)}</td><td>${s.k} KOs</td><td>${G.rules.koth ? Math.floor(s.s) + 's on hill' : G.rules.duel ? (s.s || 0) + ' rounds' : s.hs + ' HS'}</td></tr>`).join('')}</table>
       <div class="row center">${G.online ? '' : '<button data-a="voteNow">Start now</button>'}<button data-a="toMenu">Main menu</button></div></div>`;
