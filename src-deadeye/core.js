@@ -91,6 +91,7 @@ const RayFrag = `uniform sampler2D tCol; uniform vec2 sun; uniform float vis, as
 // how strong is this device's graphics chip? 'high' runs the effects, 'low' doesn't
 function gpuTier() {
   if (POST.tier) return POST.tier;
+  { const q = /[?&]tier=(low|mid|high)/.exec(location.search); if (q) return POST.tier = q[1]; }   // for testing on any device
   const gl = renderer.getContext(); let name = '';
   try { const ext = gl.getExtension('WEBGL_debug_renderer_info'); name = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); } catch (e) {}
   const n = name.toLowerCase(), cores = navigator.hardwareConcurrency || 4, mem = navigator.deviceMemory || 8;

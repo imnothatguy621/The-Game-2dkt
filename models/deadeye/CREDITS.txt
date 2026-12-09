@@ -28,3 +28,7 @@ Ground photos from Poly Haven (polyhaven.com) — CC0 1.0
   tex_dirt.jpg (dirt_floor), tex_wood.jpg (wood_floor)
 Survival Kit by Kenney (www.kenney.nl) — CC0 1.0
   surv.glb: pickaxe, chests, crates, barrels, bottles, bucket, planks (also used for build pieces)
+Building Kit by Kenney (www.kenney.nl) — CC0 1.0
+  bkit.glb: walls, doorways and flat roofs of the walk-in houses
+Stylized Nature MegaKit by Quaternius (quaternius.com, via opengameart.org) — CC0 1.0
+  qnat.glb: trees, pines, rocks, bushes, ferns, flowers (loaded on stronger devices)

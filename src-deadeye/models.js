@@ -230,5 +230,9 @@ async function loadAssets() {
   try { const c = await get('props.glb'); ASSETS.props = {}; for (const n of c.scene.children) ASSETS.props[n.name.replace(/_\d+$/, '')] = n; c.scene.traverse(o => { if (o.geometry) o.geometry.userData.keep = true; if (o.isMesh) { o.material.metalness = 0; o.material.roughness = .85; } if (o.isMesh && /grass|leafs|plant|color/.test(o.material.name)) { o.material.side = THREE.DoubleSide; if (o.material.name === 'grass') o.material.color.setRGB(.36, .72, .3); } }); } catch (e) { console.warn('props', e); }
   // survival props: pickaxe, chests, crates, barrels, potions, planks (Kenney Survival Kit, CC0)
   try { const c = await get('surv.glb'); ASSETS.props = ASSETS.props || {}; for (const n of c.scene.children) ASSETS.props[n.name.replace(/_\d+$/, '')] = n; c.scene.traverse(o => { if (o.geometry) o.geometry.userData.keep = true; if (o.isMesh) { o.material.metalness = 0; o.material.roughness = .8; } }); } catch (e) { console.warn('surv', e); }
+  // walls, doorways and roofs for the walk-in houses (Kenney Building Kit, CC0)
+  try { const c = await get('bkit.glb'); ASSETS.props = ASSETS.props || {}; for (const n of c.scene.children) ASSETS.props[n.name.replace(/_\d+$/, '')] = n; c.scene.traverse(o => { if (o.geometry) o.geometry.userData.keep = true; if (o.isMesh) { o.material.metalness = 0; o.material.roughness = .85; } }); } catch (e) { console.warn('bkit', e); }
+  // detailed stylized trees, rocks, bushes and ferns for stronger computers (Quaternius Stylized Nature MegaKit, CC0)
+  if (gpuTier() !== 'low') try { const c = await get('qnat.glb'); for (const n of c.scene.children) ASSETS.props[n.name] = n; c.scene.traverse(o => { if (o.geometry) o.geometry.userData.keep = true; if (o.isMesh) { o.material.metalness = 0; if (o.material.alphaTest) o.material.side = THREE.DoubleSide; } }); } catch (e) { console.warn('qnat', e); }
   ASSETS.ready = true;
 }

@@ -21,7 +21,8 @@ const brAlive = () => [...M.ents.values()].filter(e => !e.out && (e.alive || e.i
 /* ---------- Battle Island ---------- */
 const POI_NAMES = ['Sunny Square', 'Pine Hollow', 'Rusty Docks', 'Crater Camp', 'Maple Mews', 'Windy Ridge', 'Lucky Lake', 'Tilted Tents', 'Frosty Farm', 'Pebble Point', 'Cozy Cove', 'Hilltop Huts', 'Breezy Bay', 'Sandy Shores', 'Mossy Mill', 'Echo Canyon', 'Daisy Dell'];
 function brHouse(cx, cz, w, d, side, m, roofM, ramp) {
-  const T = .3, H = 3.2, y0 = 0, dg = 1.9;
+  const T = .3, H = 3.2, y0 = 0, dg = 1.9, KB = !!(ASSETS.props && ASSETS.props['b-wall']);
+  if (KB) return brHouseK(cx, cz, w, d, side, m, roofM, ramp);
   const wall = (x0, x1, z0, z1) => bx(x0, x1, y0, H, z0, z1, m, { bevel:.04 });
   const X0 = cx - w / 2, X1 = cx + w / 2, Z0 = cz - d / 2, Z1 = cz + d / 2;
   const doorWall = (a0, a1, fixed, axis) => {   // a wall with a door gap in the middle and a lintel over it
@@ -34,6 +35,28 @@ function brHouse(cx, cz, w, d, side, m, roofM, ramp) {
   side === 2 ? doorWall(Z0 + T, Z1 - T, X0, 'z') : wall(X0, X0 + T, Z0 + T, Z1 - T);
   side === 3 ? doorWall(Z0 + T, Z1 - T, X1, 'z') : wall(X1 - T, X1, Z0 + T, Z1 - T);
   slab(X0 - .2, X1 + .2, Z0 - .2, Z1 + .2, H + .3, roofM, .3);   // flat roof you can stand on
+  if (ramp) rp(X1 + .2, X1 + 5.2, cz - 1.2, cz + 1.2, 'x', H + .3, 0, MAT.metal, .25);
+  brFurnish(X0 + T, X1 - T, Z0 + T, Z1 - T, side);
+  return [{ x:cx, y:0, z:cz }, { x:cx + (w / 4), y:0, z:cz - d / 4 }, { x:cx, y:H + .3, z:cz }];
+}
+// the same house built from Kenney Building Kit walls, a doorway and a flat roof, with hidden boxes to bump into
+function brHouseK(cx, cz, w, d, side, m, roofM, ramp) {
+  const T = .3, H = 3.2, dg = 1.9, DW = 4.2, TW = 2.7, col = m.color.clone().lerp(new THREE.Color(0xffffff), .6).getHex();
+  const X0 = cx - w / 2, X1 = cx + w / 2, Z0 = cz - d / 2, Z1 = cz + d / 2;
+  const solid = (x0, x1, y0, y1, z0, z1) => bx(x0, x1, y0, y1, z0, z1, null, { hidden:true });
+  // lay tiles along one side: axis 'x' runs along x at fixed z, axis 'z' along z at fixed x
+  const run = (a0, a1, fixed, axis, door) => {
+    const tiles = [], seg = (b0, b1) => { const L = b1 - b0; if (L < .3) return; const n = Math.max(1, Math.round(L / TW)); for (let i = 0; i < n; i++) tiles.push(['b-wall', b0 + L * i / n, b0 + L * (i + 1) / n]); };
+    if (door) { const mid = (a0 + a1) / 2; seg(a0, mid - DW / 2); tiles.push(['b-wall-doorway-square', mid - DW / 2, mid + DW / 2]); seg(mid + DW / 2, a1);
+      if (axis === 'x') { solid(a0, mid - dg / 2, 0, H, fixed - T / 2, fixed + T / 2); solid(mid + dg / 2, a1, 0, H, fixed - T / 2, fixed + T / 2); solid(mid - dg / 2, mid + dg / 2, 2.8, H, fixed - T / 2, fixed + T / 2); }
+      else { solid(fixed - T / 2, fixed + T / 2, 0, H, a0, mid - dg / 2); solid(fixed - T / 2, fixed + T / 2, 0, H, mid + dg / 2, a1); solid(fixed - T / 2, fixed + T / 2, 2.8, H, mid - dg / 2, mid + dg / 2); } }
+    else { seg(a0, a1); axis === 'x' ? solid(a0, a1, 0, H, fixed - T / 2, fixed + T / 2) : solid(fixed - T / 2, fixed + T / 2, 0, H, a0, a1); }
+    for (const [nm, b0, b1] of tiles) axis === 'x' ? propFit(nm, b0, b1, 0, H, fixed - T / 2, fixed + T / 2, Math.PI / 2, col) : propFit(nm, fixed - T / 2, fixed + T / 2, 0, H, b0, b1, 0, col);
+  };
+  run(X0, X1, Z1 - T / 2, 'x', side === 0); run(X0, X1, Z0 + T / 2, 'x', side === 1);
+  run(Z0 + T, Z1 - T, X0 + T / 2, 'z', side === 2); run(Z0 + T, Z1 - T, X1 - T / 2, 'z', side === 3);
+  // flat roof you can stand on
+  solid(X0 - .2, X1 + .2, H, H + .3, Z0 - .2, Z1 + .2); propFit('b-roof-flat-center', X0 - .2, X1 + .2, H, H + .3, Z0 - .2, Z1 + .2, 0, roofM.color.getHex());
   if (ramp) rp(X1 + .2, X1 + 5.2, cz - 1.2, cz + 1.2, 'x', H + .3, 0, MAT.metal, .25);
   brFurnish(X0 + T, X1 - T, Z0 + T, Z1 - T, side);
   return [{ x:cx, y:0, z:cz }, { x:cx + (w / 4), y:0, z:cz - d / 4 }, { x:cx, y:H + .3, z:cz }];
@@ -73,21 +96,40 @@ function prop(name, x, y, z, h, rot, solid, sc) {
   const k = sc || h / inf.h, bb = inf.bb, cx = (bb.min.x + bb.max.x) / 2, cz = (bb.min.z + bb.max.z) / 2;
   const M = new THREE.Matrix4().compose(new THREE.Vector3(x, y - bb.min.y * k, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot || 0), new THREE.Vector3(k, k, k));
   M.multiply(new THREE.Matrix4().makeTranslation(-cx, 0, -cz));
-  if (!PROPI.list.has(name)) PROPI.list.set(name, []); PROPI.list.get(name).push(M);
+  if (!PROPI.list.has(name)) PROPI.list.set(name, []); PROPI.list.get(name).push(M); M.col = PROPI.col;
   const w = (bb.max.x - bb.min.x) * k, d = (bb.max.z - bb.min.z) * k, c = Math.abs(Math.cos(rot || 0)), s2 = Math.abs(Math.sin(rot || 0));
   const W = w * c + d * s2, D = w * s2 + d * c;
   if (solid) box(x - W / 2 * solid, x + W / 2 * solid, y, y + inf.h * k * (solid < .5 ? 1 : .9), z - D / 2 * solid, z + D / 2 * solid, null, { hidden:true, pen:0 });
   return { w:W, d:D, h:inf.h * k };
 }
+// stretch a Kenney piece (turned by rot, a multiple of 90°) to exactly fill a box; col tints it
+function propFit(name, x0, x1, y0, y1, z0, z1, rot, col) {
+  const inf = propInfo(name); if (!inf) return false;
+  const bb = inf.bb, sw = Math.round(rot / (Math.PI / 2)) % 2 !== 0, sx = bb.max.x - bb.min.x, sz = bb.max.z - bb.min.z;
+  const kx = (x1 - x0) / (sw ? sz : sx), ky = (y1 - y0) / (bb.max.y - bb.min.y), kz = (z1 - z0) / (sw ? sx : sz);
+  const M = new THREE.Matrix4().makeTranslation((x0 + x1) / 2, y0, (z0 + z1) / 2);
+  M.multiply(new THREE.Matrix4().makeScale(kx, ky, kz)).multiply(new THREE.Matrix4().makeRotationY(rot || 0)).multiply(new THREE.Matrix4().makeTranslation(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2));
+  M.col = col; if (!PROPI.list.has(name)) PROPI.list.set(name, []); PROPI.list.get(name).push(M); return true;
+}
 function propFlush() {
   const sh = SET.shadows;
   for (const [name, Ms] of PROPI.list) {
     const inf = propInfo(name);
-    for (const p of inf.parts) {
-      const im = new THREE.InstancedMesh(p.geo, p.mat, Ms.length), t = new THREE.Matrix4();
-      Ms.forEach((M, i) => { t.multiplyMatrices(M, p.m); im.setMatrixAt(i, t); });
-      im.castShadow = sh && !name.startsWith('n-grass') && !name.startsWith('n-flower'); im.receiveShadow = sh; im.frustumCulled = false;
-      ARENA.add(im);
+    // split into 80 m squares so the camera can skip the ones behind you
+    const cells = new Map(); for (const M of Ms) { const k = Math.floor(M.elements[12] / 80) + ',' + Math.floor(M.elements[14] / 80); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(M); }
+    const tinted = Ms.some(q => q.col != null), small = /n-grass|n-flower|q-Clover|n-mushroom/.test(name);
+    for (const L of cells.values()) {
+      const c = new V3(); L.forEach(M => c.x += M.elements[12] / L.length, c.z += 0); L.forEach(M => c.z += M.elements[14] / L.length);
+      for (const p of inf.parts) {
+        const geo = new THREE.BufferGeometry(); for (const k in p.geo.attributes) geo.setAttribute(k, p.geo.attributes[k]); geo.setIndex(p.geo.index); geo.groups = p.geo.groups; geo.userData.keep = true;
+        geo.boundingSphere = new THREE.Sphere(new V3(), 1);   // replaced below with the cell's own bounds
+        const im = new THREE.InstancedMesh(geo, p.mat, L.length), t = new THREE.Matrix4(), col = new THREE.Color();
+        let r = 0; L.forEach((M, i) => { t.multiplyMatrices(M, p.m); im.setMatrixAt(i, t); if (tinted) im.setColorAt(i, col.setHex(M.col != null ? M.col : 0xffffff)); r = Math.max(r, Math.hypot(M.elements[12] - c.x, M.elements[14] - c.z)); });
+        // r128 culls instanced meshes by the geometry's sphere, so give each cell a sphere around all its copies
+        const ih = inf.h * 12 + 20; geo.boundingSphere = new THREE.Sphere(new V3(c.x, ih / 2, c.z), r + ih);
+        im.castShadow = sh && !small; im.receiveShadow = sh; im.frustumCulled = true;
+        ARENA.add(im);
+      }
     }
   }
   PROPI.list.clear();
@@ -111,7 +153,7 @@ function brGrass(H, R) {
     const r = R();
     if (r < .8) prop(G[Math.floor(R() * 3)], x, 0, z, .35 + R() * .3, R() * 6);
     else if (r < .95) prop(F[Math.floor(R() * 3)], x, 0, z, .35 + R() * .2, R() * 6);
-    else if (r < .98) prop(R() < .5 ? 'n-plant_bush' : 'n-plant_bushLarge', x, 0, z, .9 + R() * .6, R() * 6);
+    else if (r < .98) { const q = ASSETS.props['q-Bush_Common']; const k = R(); if (q && k < .45) prop(k < .2 ? 'q-Bush_Common_Flowers' : 'q-Bush_Common', x, 0, z, 1 + R() * .6, R() * 6); else if (q && k < .7) prop(k < .58 ? 'q-Fern_1' : 'q-Flower_3_Group', x, 0, z, .7 + R() * .4, R() * 6); else prop(R() < .5 ? 'n-plant_bush' : 'n-plant_bushLarge', x, 0, z, .9 + R() * .6, R() * 6); }
     else if (r < .99) prop('n-mushroom_red', x, 0, z, .3, R() * 6);
     else prop('n-log', x, 0, z, .5, R() * 6, .7);
   }
@@ -120,7 +162,8 @@ function brGrass(H, R) {
 // a Kenney rock or boulder with a hidden box to stand on
 const ROCKS = ['n-rock_largeA', 'n-rock_largeB', 'n-rock_largeC', 'n-stone_largeA', 'n-rock_tallA'];
 function brRock(x, z, s, R) {
-  if (prop(ROCKS[Math.floor(R() * ROCKS.length)], x, 0, z, s * 1.1, R() * 6, .8)) return;
+  const QR = ASSETS.props && ASSETS.props['q-Rock_Medium_1'] ? ['q-Rock_Medium_1', 'q-Rock_Medium_2', 'q-Rock_Medium_3'] : ROCKS;
+  if (prop(QR[Math.floor(R() * QR.length)], x, 0, z, s * 1.1, R() * 6, .8)) return;
   const geo = new THREE.DodecahedronGeometry(s, 0); addGeo(geo, mt(0x8d8f94, .95), x, s * .3, z); box(x - s * .7, x + s * .7, 0, s * .85, z - s * .7, z + s * .7, null, { hidden:true, pen:0 });
 }
 function buildIsland() {
@@ -172,7 +215,7 @@ function buildIsland() {
     const x = rr(-H + 4, H - 4), z = rr(-H + 4, H - 4);
     if (BR.pois.some(p => Math.hypot(p.x - x, p.z - z) < 21)) continue;
     if (!freeRect(x - 1.5, x + 1.5, z - 1.5, z + 1.5, 0)) continue;
-    if (ASSETS.props) prop(['n-tree_default', 'n-tree_oak', 'n-tree_fat', 'n-tree_pineTallA', 'n-tree_detailed'][trees % 5], x, 0, z, rr(6, 10), R() * 6, .18); else tree(x, z, rr(.9, 1.5)); trees++;
+    if (ASSETS.props && ASSETS.props['q-CommonTree_3']) { if (trees > 460) break; prop(['q-CommonTree_3', 'q-CommonTree_4', 'q-CommonTree_5', 'q-Pine_1', 'q-Pine_2'][trees % 5], x, 0, z, rr(7, 11), R() * 6, .14); } else if (ASSETS.props) prop(['n-tree_default', 'n-tree_oak', 'n-tree_fat', 'n-tree_pineTallA', 'n-tree_detailed'][trees % 5], x, 0, z, rr(6, 10), R() * 6, .18); else tree(x, z, rr(.9, 1.5)); trees++;
     if (trees % 9 === 0) BR.spots.push({ x:x + 2, y:0, z:z });
   }
   for (let i = 0; i < 200; i++) {
