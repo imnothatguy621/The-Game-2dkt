@@ -5353,15 +5353,15 @@ const MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigat
 const SET = (() => { const d = { sens:1, tsens:1, fov:90, q:MOBILE ? 1 : 2, vol:.8, invert:false, dyn:true, showFps:false, botSkill:1, map:'random' }; try { return Object.assign(d, JSON.parse(localStorage.getItem('dp_set') || '{}')); } catch (e) { return d; } })();
 // graphics v3 defaults: sun shadows and the effects chain on unless the player picked Fast (tablets fall back automatically if slow)
 if (SET.botV !== 2) { SET.botV = 2; SET.botSkill = 4; }   // new default: bots that match your skill
-if (SET.gfxV !== 3) { SET.gfxV = 3; SET.shadows = SET.q >= 1; SET.post = SET.q >= 1; }
+if (SET.gfxV !== 4) { SET.gfxV = 4; SET.shadows = SET.q >= 1; SET.post = false; }   // v4: sharp picture by default (the shading/glow pass made it grainy and blurry)
 if (SET.shadows == null) SET.shadows = SET.q >= 1;
-if (SET.post == null) SET.post = SET.q >= 1;
+if (SET.post == null) SET.post = false;
 const saveSet = () => { try { localStorage.setItem('dp_set', JSON.stringify(SET)); } catch (e) {} };
 
 const canvas = $('c');
 if (!(() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } })()) { __bootShow('This device or browser has 3D graphics (WebGL) turned off, so the game can\'t start.<br><small>On iPad: Settings → Safari → Advanced → Feature Flags, or try another browser.</small>'); throw new Error('no webgl'); }
-const renderer = new THREE.WebGLRenderer({ canvas, antialias:SET.q >= 2 || (SET.q === 1 && !MOBILE), powerPreference:'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio || 1, SET.q >= 2 ? 1.75 : SET.q === 1 ? (MOBILE ? 1.1 : 1.25) : 1));
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:SET.q >= 1, powerPreference:'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, SET.q >= 2 ? 1.75 : SET.q === 1 ? 1.5 : 1));
 renderer.outputEncoding = THREE.sRGBEncoding;
 // iPads drop the 3D context when memory runs low: say so and offer a reload instead of a frozen screen
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;z-index:99999;display:grid;place-items:center;background:rgba(5,8,14,.85);color:#fff;font:600 17px system-ui;text-align:center;padding:20px'; d.innerHTML = 'The graphics stopped (the device ran low on memory).<br><small style="opacity:.7">Tip: Settings → Graphics → Fastest uses less memory.</small><br><br><button onclick="location.reload()" style="font:inherit;padding:12px 22px;border-radius:12px;border:0;background:#2f7cf6;color:#fff">Reload</button>'; document.body.appendChild(d); }, false);
@@ -6217,9 +6217,10 @@ function lookUpdate(dt, pad) {
   const inv = SET.invert ? -1 : 1;
   let dx = IN.mdx * .0022 * SET.sens, dy = IN.mdy * .0022 * SET.sens;
   dx += IN.lookDX * .0052 * SET.tsens; dy += IN.lookDY * .0052 * SET.tsens;
-  if (pad) { dx += pad.lx * dt * 3.2 * SET.sens; dy += pad.ly * dt * 2.6 * SET.sens; }
+  if (pad) { IN.usedPad = IN.usedPad || Math.abs(pad.lx) + Math.abs(pad.ly) > .3; dx += pad.lx * dt * 3.2 * SET.sens; dy += pad.ly * dt * 2.6 * SET.sens; }
   IN.mdx = IN.mdy = IN.lookDX = IN.lookDY = 0;
-  ME.yaw -= dx * zoomSens; ME.pitch -= dy * zoomSens * inv;
+  const slow = typeof aimAssistLook === 'function' ? aimAssistLook(dt) : 1;   // sticky aim over enemies
+  ME.yaw -= dx * zoomSens * slow; ME.pitch -= dy * zoomSens * inv * slow;
   ME.pitch = clamp(ME.pitch, -1.5, 1.5);
 }
 const CAMK = { kick:0, shake:0, roll:0, yawKick:0, punch:0 };
@@ -6313,6 +6314,8 @@ for (const w of WDEF) {
   w.col = w.col || 0x2f343c; w.zoom = w.zoom || [60];
 }
 const WBY = {}; for (const w of WDEF) WBY[w.id] = w;
+// guns shoot straighter (hitting should feel good): about 40% less spread, shotguns keep most of their spread
+for (const w of WDEF) { const k = w.pellets ? .85 : .6; if (w.hip) w.hip *= k; if (w.ads) w.ads *= k; }
 const isScopeGun = w => w.fire === 'scope';
 const CAMOS = [
   { id:'none', n:'Factory' },
@@ -6391,7 +6394,7 @@ const VMLIGHT = new THREE.PointLight(0xffb85c, 0, 1.6, 2); vmScene.add(VMLIGHT);
 const vmSmall = w => w.pistol || w.fire === 'melee' || w.fire === 'util';
 function equipVM() {
   const w = WEAP.cur(); if (WEAP.vm) { VM.remove(WEAP.vm); disposeTree(WEAP.vm); }
-  WEAP.vm = gunMesh(w, PROG.camoFor(w.id)); WEAP.vm.scale.setScalar(vmSmall(w) ? .6 : .42); WEAP.vmW = w.id; VM.add(WEAP.vm);
+  WEAP.vm = gunMesh(w, PROG.camoFor(w.id)); WEAP.vm.scale.setScalar((vmSmall(w) ? .6 : .42) * (typeof BLCFG !== 'undefined' && BLCFG[w.id] && ASSETS.blasters ? (vmSmall(w) ? .7 : .62) : 1)); WEAP.vmW = w.id; VM.add(WEAP.vm);   // the chunky blasters sit a little smaller
   WEAP.swapT = .2; WEAP.scope = 0; WEAP.holding = false; WEAP.spin = 0; WEAP.charge = 0; WEAP.burstQ = 0;
   if (WEAP.ammo[w.id] == null) WEAP.ammo[w.id] = w.mag;
   HUD.weapon();
@@ -6435,8 +6438,9 @@ function hitscan(org, dir, maxD, shooterId, pen) {
   for (const e of M.ents.values()) {
     if (!e.alive || e.id === shooterId || (G.rules.teams && shooterId && M.sameTeam(e.id, shooterId))) continue;
     const ey = e.pos.y + e.eyeH, hc = new V3(e.pos.x, ey, e.pos.z);
-    const th = raySphere(org, dir, hc, .23, limit);
-    const tb = rayCyl(org, dir, e.pos.x, e.pos.z, .34, e.pos.y, ey - .16, limit);
+    const big = !isBotId(shooterId);   // players get forgiving hitboxes: near misses still count
+    const th = raySphere(org, dir, hc, big ? .31 : .23, limit);
+    const tb = rayCyl(org, dir, e.pos.x, e.pos.z, big ? .47 : .34, e.pos.y, ey - (big ? .1 : .16), limit);
     let t = -1, head = false;
     if (th >= 0 && (tb < 0 || th <= tb + .05)) { t = th; head = true; } else if (tb >= 0) t = tb;
     if (t >= 0 && (!best || t < best.d)) best = { ent:e, head, d:t };
@@ -6650,7 +6654,8 @@ function useAmmo(w) { if (!G.rules.infinite || G.rules.oitc) WEAP.ammo[w.id]--; 
 function playerShot(w, spread, power) {
   if (WEAP.ammo[w.id] <= 0) return false;
   useAmmo(w);
-  const org = camera.position.clone(), mz = muzzleWorld(), dir = aimDir(w.pellets ? 0 : spread);
+  const org = camera.position.clone(), mz = muzzleWorld(), dir = aimAssistDir(org, aimDir(0), w);
+  if (!w.pellets && spread > 0) spreadDir(dir, spread * (AIMA.locked ? .5 : 1));
   sfx(w.snd, w.silent ? .35 : 1);
   const kick = w.kick || (w.bolt ? .055 : w.id === 'cannon' ? .1 : w.fire === 'auto' || w.fire === 'spin' ? .009 : w.pellets ? .05 : .03);
   CAMK.kick += kick * (WEAP.scope > .5 ? .7 : 1); CAMK.yawKick += rnd(-.4, .4) * kick; CAMK.punch = Math.min(1, CAMK.punch + kick * 9);
@@ -6804,7 +6809,8 @@ function vmMotion(vm, w, F, dt) {
   const shake = F === 'spin' && IN.fire && WEAP.spin >= 1 ? rnd(-.004, .004) : 0;
   const sl = ME.slide > 0 ? 1 : 0, knife = w.fire === 'melee';
   // base pose: big and clear in the lower right (centred when aiming)
-  const bx = knife ? .13 : small ? .13 : .12, by = knife ? -.1 : small ? -.12 : -.115, bz = knife ? -.26 : small ? -.27 : -.25;
+  const bl = typeof BLCFG !== 'undefined' && BLCFG[w.id] && ASSETS.blasters;   // blasters: held a bit higher and closer so they sit clear of the HUD
+  const bx = knife ? .13 : bl ? (small ? .085 : .09) : small ? .13 : .12, by = knife ? -.1 : bl ? (small ? -.075 : -.085) : small ? -.12 : -.115, bz = knife ? -.26 : bl ? (small ? -.2 : -.2) : small ? -.27 : -.25;
   const kr = knife && !(w.melee && w.melee.big) ? 1 : 0;   // short blades are held angled forward so you can see them
   vm.position.set(
     lerp(bx, 0, ads) + bobX - mel * .1 + shake + VMS.p.x * .02 - sl * .03 + VMS.sw.y * .25,
@@ -6822,6 +6828,41 @@ function vmMotion(vm, w, F, dt) {
   FLASH.position.copy(_mz); FLASH2.position.copy(_mz); VMLIGHT.position.copy(_mz);
   FLASH.visible = FLASH2.visible = WEAP.flashT > 0; WEAP.flashT = Math.max(0, (WEAP.flashT || 0) - dt);
   VMLIGHT.intensity = Math.max(0, VMLIGHT.intensity - dt * 40);
+}
+
+/* ---------- aim assist (on by default; strongest on touch screens and controllers) ---------- */
+const AIMA = { tgt:null, ang:0, locked:false, prevA:null };
+const isBotId = id => { const e = id && M.ents.get(id); return !!(e && e.bot); };
+function aimStrength() { if (SET.aimAssist === false) return 0; return MOBILE || IN.usedPad ? 1 : .55; }
+// the enemy closest to the crosshair inside a small cone that you can actually see
+function aimTarget(org, dir, coneDeg) {
+  let best = null, bestA = coneDeg * Math.PI / 180;
+  for (const e of M.ents.values()) {
+    if (e === ME || !e.alive || (G.rules.teams && M.sameTeam(e.id, 'me'))) continue;
+    for (const hy of [1.05, e.eyeH]) {
+      const p = new V3(e.pos.x, e.pos.y + hy, e.pos.z), v = p.clone().sub(org), dist = v.length(); if (dist > 90) break;
+      const a = v.normalize().angleTo(dir), cone = bestA * Math.min(1.6, Math.max(.6, 12 / Math.max(dist, 4)));   // a bit wider up close
+      if (a < cone && a < bestA * 1.6 && lineOfSight(org, p)) { if (!best || a < best.a) best = { e, p, a, dist }; }
+    }
+  }
+  return best;
+}
+function aimAssistDir(org, dir, w) {
+  const k = aimStrength(); AIMA.locked = false; if (!k || w.fire === 'melee') return dir;
+  const t = aimTarget(org, dir, (w.fire === 'scope' && WEAP.scope > .5 ? 2.2 : 4.5) * (k > .8 ? 1.25 : .8)); if (!t) return dir;
+  AIMA.locked = true;
+  const to = t.p.clone().sub(org).normalize(), pull = Math.min(1, .75 * k + .2);
+  return dir.clone().lerp(to, pull).normalize();
+}
+// look help: the view slows down over an enemy and gently follows them as they strafe
+function aimAssistLook(dt) {
+  const k = aimStrength(); if (!k || !ME.alive || G.state !== 'play') { AIMA.tgt = null; return 1; }
+  const org = camera.position, dir = aimDir(0), t = aimTarget(org, dir, 5.5);
+  if (!t) { AIMA.tgt = null; AIMA.prevA = null; return 1; }
+  const ang = Math.atan2(-(t.p.x - org.x), -(t.p.z - org.z));
+  if (AIMA.tgt === t.e && AIMA.prevA != null) { let d = ang - AIMA.prevA; d = Math.atan2(Math.sin(d), Math.cos(d)); if (Math.abs(d) < .2) ME.yaw += d * .45 * k; }
+  AIMA.tgt = t.e; AIMA.prevA = ang;
+  return 1 - .45 * k * (1 - t.a / (5.5 * Math.PI / 180));
 }
 
 /* ================= operators (stylised avatars), nav graph, bots ================= */
@@ -6893,15 +6934,16 @@ function animOp(e, dt) {
   A.ph += dt * (2.5 + hs * 1.4);
   const k = Math.min(1, hs / 7), s = Math.sin(A.ph);
   const fwd = (-Math.sin(e.yaw) * e.vel.x - Math.cos(e.yaw) * e.vel.z) >= -.5 ? 1 : -1;
-  A.legs[0].rotation.set(air ? -.5 : s * .9 * k * fwd, 0, 0); A.legs[1].rotation.set(air ? .3 : -s * .9 * k * fwd, 0, 0);
+  const fx = A.fx || 1;   // the blocky character model is turned around inside the body, so its pitch runs the other way
+  A.legs[0].rotation.set((air ? -.5 : s * .9 * k * fwd) * fx, 0, 0); A.legs[1].rotation.set((air ? .3 : -s * .9 * k * fwd) * fx, 0, 0);
   A.body.position.y = 0; A.body.rotation.set(0, 0, 0);
   const p = clamp(e.pitch || 0, -1.2, 1.2);
-  A.torso.rotation.set(p * .25, 0, 0);
-  A.head.rotation.x = p * .45;
-  A.gunHolder.rotation.x = p * .75;
+  A.torso.rotation.set(p * .25 * fx, 0, 0);
+  A.head.rotation.x = p * .45 * fx;
+  A.gunHolder.rotation.x = p * .75 * fx;
   if (A.gripP) { A.gunHolder.updateMatrix(); armAim(A.arms[1], _ik.copy(A.gripP).applyMatrix4(A.gunHolder.matrix).clone()); armAim(A.arms[0], _ik.copy(A.foreP).applyMatrix4(A.gunHolder.matrix).clone()); }
-  if (e.crouch) { A.body.position.y = -.3; A.legs[0].rotation.x = 1.1; A.legs[1].rotation.x = -.2; }
-  if (slide) { A.body.position.y = -.45; A.body.rotation.x = .55; A.legs[0].rotation.x = 1.4; A.legs[1].rotation.x = 1.0; }
+  if (e.crouch) { A.body.position.y = -.3; A.legs[0].rotation.x = 1.1 * fx; A.legs[1].rotation.x = -.2 * fx; }
+  if (slide) { A.body.position.y = -.45; A.body.rotation.x = .55; A.legs[0].rotation.x = 1.4 * fx; A.legs[1].rotation.x = 1.0 * fx; }
   // enemy name tags only show when you can actually see them: walls hide the tag (checked ~6 times a second)
   const mate = G.rules.teams && M.sameTeam(e.id, 'me');
   if (mate) A.tag.visible = true;
@@ -6919,6 +6961,8 @@ function setOpGun(A, wid, camo) {
   const gs = g.userData.s, gp = g.userData.grip, fp = g.userData.fore;
   if (gs && gp) { A.gripP = new V3(0, gp[1] * gs, -gp[0] * gs); A.foreP = fp ? new V3(0, fp[1] * gs, -fp[0] * gs) : A.gripP.clone().add(new V3(-.03, -.03, -.02)); }
   else { A.gripP = new V3(0, -.05, .02); A.foreP = new V3(0, -.02, -.3); }
+  // turned-around character: point the gun forward and flip its grip spots to match
+  if (A.kenney) { g.rotation.y = Math.PI; const Y = new V3(0, 1, 0); A.gripP.applyAxisAngle(Y, Math.PI); A.foreP.applyAxisAngle(Y, Math.PI); }
 }
 
 /* ---------- nav graph (generated from the arena) ---------- */
@@ -7403,8 +7447,8 @@ function tilesTick(dt) {
 
 /* ---------- themes ---------- */
 const THEMES = {
-  day:     { tex:['concrete','plaster','metal'], sky:[0x3f7fd0, 0xd8e9f8], fog:[0xc9dcef, 70, 220], hemi:[0xdce9fb, 0x6f6656, .62], sun:[0xfff1dc, .95, [-30, 60, 25]], floor:['#bdb7ac', '#a59f94', 2], wall:['#ebe6dc', '#d9d3c8', 1], slate:['#5d6e83', '#53637a', 1], trim:0x6f6a62 },
-  clean:   { tex:['tiles','plaster','concrete'], sky:[0x8fb7e6, 0xf3f6fa], fog:[0xeef2f7, 60, 200], hemi:[0xffffff, 0x9aa0a8, .75], sun:[0xffffff, .8, [-20, 60, 30]], floor:['#c4cad3', '#c9ced6', 4], wall:['#dde2e8', '#e3e6ea', 1], slate:['#9aa3ae', '#8d96a2', 1], trim:0x8d96a2 },
+  day:     { tex:['concrete','plaster','metal'], sky:[0x3f7fd0, 0xd8e9f8], fog:[0xc9dcef, 70, 220], hemi:[0xdce9fb, 0x6f6656, .62], sun:[0xfff1dc, .95, [-30, 60, 25]], floor:['#a39c90', '#a59f94', 2], wall:['#ebe6dc', '#d9d3c8', 1], slate:['#3f6ea8', '#3a6399', 1], trim:0xf2a33a },
+  clean:   { tex:['tiles','plaster','concrete'], sky:[0x8fb7e6, 0xf3f6fa], fog:[0xeef2f7, 60, 200], hemi:[0xffffff, 0x9aa0a8, .75], sun:[0xffffff, .8, [-20, 60, 30]], floor:['#8e9bb0', '#97a3b6', 4], wall:['#e6eaf0', '#e3e6ea', 1], slate:['#4f6d96', '#46628a', 1], trim:0xff8a2e },
   backrooms:{ cloud:0, tex:['carpet','plaster','plaster'], sky:[0x6e6640, 0x9c9260], fog:[0xb7a86a, 12, 70], hemi:[0xfff3c4, 0x7a6a3a, .85], sun:[0xfff6d0, .25, [0, 60, 0]], floor:['#a39466', '#93865a', 6], wall:['#d8c879', '#c8b867', 6], slate:['#c4b46a', '#b4a45c', 6], trim:0x8a7c48 },
   snow:    { tex:['snow','rock','stone'], sky:[0x7ea9d8, 0xeef4fa], fog:[0xe8eff6, 80, 280], hemi:[0xf2f7ff, 0x9fb4c8, .8], sun:[0xffffff, .9, [-40, 50, 30]], floor:['#f3f7fb', '#e1e9f1', 2], wall:['#cfe4f4', '#b8d3ea', 1], slate:['#a9c7e0', '#95b8d6', 1], trim:0x8fb3cf },
   pit:     { cloud:0xffd9c0, tex:['dirt','stone','metal'], sky:[0x5d4a7a, 0xe0a87a], fog:[0xc9a07c, 50, 160], hemi:[0xffe0c4, 0x5a4a50, .65], sun:[0xffcf9a, .95, [30, 40, -20]], floor:['#a0785a', '#8f6a4f', 2], wall:['#4b4f58', '#43474f', 1], slate:['#3d4049', '#353840', 1], trim:0xe8772e },
@@ -8162,6 +8206,7 @@ function freeRect(x0, x1, z0, z1, y) {
   return true;
 }
 // scatter mirrored waist-high cover over open ground (keeps big, open maps fun)
+const COVER_COLS = [() => mt(0xf28a2e, .7), () => mt(0x3aa0e8, .7), () => mt(0xf2c230, .7), () => mt(0x47c27a, .7), () => mt(0xe8556a, .7)];
 function fillCover(hx, hz, step, m, cap, keep) {
   let n = 0; const k = K; hx *= k; hz *= k; step *= Math.sqrt(k);   // called in map units; works in world metres
   for (let x = step / 2; x < hx - 4; x += step) for (let z = step / 2; z < hz - 4; z += step) {
@@ -8169,7 +8214,9 @@ function fillCover(hx, hz, step, m, cap, keep) {
     const ax = ((x / step | 0) + (z / step | 0)) % 2 ? 'x' : 'z', w = ax === 'x' ? 2.2 : .45, d = ax === 'x' ? .45 : 2.2;
     const pts = [[x, z], [-x, z], [x, -z], [-x, -z]];
     if (!pts.every(([px, pz]) => freeRect(px - w - 1.2, px + w + 1.2, pz - d - 1.2, pz + d + 1.2, 0))) continue;
-    for (const [px, pz] of pts) box(px - w, px + w, 0, 1.25, pz - d, pz + d, m || MAT.wall, { cap:cap || MAT.trim, bevel:.06 });
+    // plain cover gets a bright play-area palette so maps aren't all grey
+    const cm = m || COVER_COLS[(n + (x * 7 | 0)) % COVER_COLS.length]();
+    for (const [px, pz] of pts) box(px - w, px + w, 0, 1.25, pz - d, pz + d, cm, { cap:cap || MAT.trim, bevel:.06 });
     n++;
   }
   return n;
@@ -8330,6 +8377,117 @@ gunMesh = function (w, camo, third) {
   return g;
 };
 
+/* ---------- toy blasters (Kenney "Blaster Kit", CC0): every gun is one of 18 blasters, some recoloured ---------- */
+const BLCFG = {
+  scout:{ b:'blaster-e', s:0.827, hue:0, off:-0.793, grip:[0, -0.165], fore:[0.436, -0.097], muz:0.793 },
+  apex:{ b:'blaster-f', s:0.84, hue:0, off:-0.100, grip:[0, -0.172], fore:[0.415, -0.100], muz:0.755 },
+  rail:{ b:'blaster-e', s:0.827, hue:180, off:-0.793, grip:[0, -0.165], fore:[0.436, -0.097], muz:0.793 },
+  viper:{ b:'blaster-f', s:0.763, hue:90, off:-0.100, grip:[0, -0.172], fore:[0.415, -0.100], muz:0.755 },
+  phantom:{ b:'blaster-e', s:0.791, hue:260, off:-0.793, grip:[0, -0.165], fore:[0.436, -0.097], muz:0.793 },
+  pulse:{ b:'blaster-q', s:1.197, hue:0, off:-0.264, grip:[0, -0.112], fore:[0.340, -0.073], muz:0.619 },
+  tesla:{ b:'blaster-q', s:1.268, hue:200, off:-0.264, grip:[0, -0.112], fore:[0.340, -0.073], muz:0.619 },
+  cannon:{ b:'blaster-f', s:0.954, hue:40, off:-0.100, grip:[0, -0.172], fore:[0.415, -0.100], muz:0.755 },
+  ar:{ b:'blaster-d', s:0.936, hue:0, off:-0.141, grip:[0, -0.126], fore:[0.327, -0.084], muz:0.595 },
+  burst:{ b:'blaster-g', s:1.081, hue:0, off:-0.276, grip:[0, -0.129], fore:[0.343, -0.081], muz:0.624 },
+  shotgun:{ b:'blaster-l', s:1.455, hue:0, off:-0.203, grip:[0, -0.114], fore:[0.263, -0.074], muz:0.478 },
+  minigun:{ b:'blaster-p', s:1.16, hue:0, off:-0.142, grip:[0, -0.135], fore:[0.315, -0.083], muz:0.573 },
+  rpg:{ b:'blaster-h', s:1.543, hue:0, off:-0.235, grip:[0, -0.087], fore:[0.307, -0.062], muz:0.559 },
+  glauncher:{ b:'blaster-o', s:1.562, hue:0, off:-0.133, grip:[0, -0.103], fore:[0.180, -0.069], muz:0.328 },
+  flamer:{ b:'blaster-r', s:1.318, hue:0, off:0.048, grip:[0, -0.113], fore:[0.205, -0.073], muz:0.372 },
+  energy:{ b:'blaster-q', s:1.197, hue:120, off:-0.264, grip:[0, -0.112], fore:[0.340, -0.073], muz:0.619 },
+  paint:{ b:'blaster-n', s:1.25, hue:300, off:-0.120, grip:[0, -0.115], fore:[0.242, -0.074], muz:0.440 },
+  permafrost:{ b:'blaster-d', s:0.936, hue:170, off:-0.141, grip:[0, -0.126], fore:[0.327, -0.084], muz:0.595 },
+  revolver:{ b:'blaster-m', s:0.677, hue:0, off:-0.217, grip:[0, -0.119], fore:null, muz:0.527 },
+  handgun:{ b:'blaster-k', s:0.783, hue:0, off:-0.158, grip:[0, -0.117], fore:null, muz:0.388 },
+  burstp:{ b:'blaster-a', s:0.5, hue:0, off:-0.222, grip:[0, -0.218], fore:null, muz:0.592 },
+  uzi:{ b:'blaster-c', s:0.84, hue:0, off:-0.137, grip:[0, -0.117], fore:null, muz:0.375 },
+  shorty:{ b:'blaster-i', s:0.865, hue:0, off:-0.047, grip:[0, -0.091], fore:[0.169, -0.072], muz:0.307 },
+  flare:{ b:'blaster-b', s:0.952, hue:0, off:-0.074, grip:[0, -0.147], fore:null, muz:0.334 },
+  exogun:{ b:'blaster-j', s:0.689, hue:0, off:-0.240, grip:[0, -0.064], fore:null, muz:0.545 },
+  epist:{ b:'blaster-a', s:0.5, hue:150, off:-0.222, grip:[0, -0.218], fore:null, muz:0.592 },
+};
+const BLMAP = {};
+// recolour the shared palette texture by turning its hue (and special looks for gold / carbon skins)
+function blasterMap(base, hue, camo) {
+  const k = hue + camo; if (BLMAP[k]) return BLMAP[k];
+  if (!hue && (camo === 'none' || !camo)) return BLMAP[k] = base;
+  const img = base.image, cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height; const g = cv.getContext('2d'); g.drawImage(img, 0, 0);
+  const d = g.getImageData(0, 0, cv.width, cv.height), p = d.data, rot = hue / 360;
+  for (let i = 0; i < p.length; i += 4) {
+    let r = p[i] / 255, gg = p[i + 1] / 255, b = p[i + 2] / 255; const mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), l = (mx + mn) / 2; let h = 0, s = 0;
+    if (mx !== mn) { const dd = mx - mn; s = l > .5 ? dd / (2 - mx - mn) : dd / (mx + mn); h = mx === r ? (gg - b) / dd + (gg < b ? 6 : 0) : mx === gg ? (b - r) / dd + 2 : (r - gg) / dd + 4; h /= 6; }
+    let H = (h + rot) % 1, S = s, L = l;
+    if (camo === 'gold') { H = .12; S = Math.max(.65, s); L = .25 + l * .6; }
+    else if (camo === 'carbon') { S = s * .15; L = l * .45; }
+    const q = L < .5 ? L * (1 + S) : L + S - L * S, pp = 2 * L - q, f = t => { t = (t + 1) % 1; return t < 1 / 6 ? pp + (q - pp) * 6 * t : t < .5 ? q : t < 2 / 3 ? pp + (q - pp) * (2 / 3 - t) * 6 : pp; };
+    p[i] = f(H + 1 / 3) * 255; p[i + 1] = f(H) * 255; p[i + 2] = f(H - 1 / 3) * 255;
+  }
+  g.putImageData(d, 0, 0); const t = new THREE.CanvasTexture(cv); t.flipY = base.flipY; t.encoding = base.encoding; t.magFilter = base.magFilter; t.minFilter = base.minFilter; t.wrapS = base.wrapS; t.wrapT = base.wrapT;
+  return BLMAP[k] = t;
+}
+const BLMAT = {};
+function blasterGun(w, camo, third) {
+  const cfg = BLCFG[w.id], src = ASSETS.blasters[cfg.b];
+  const g = new THREE.Group(), inner = new THREE.Group(); g.add(inner);
+  const m = src.clone(true); m.position.set(0, 0, cfg.off); inner.add(m);   // grip at the origin
+  const base = ASSETS.blasterTex, key = cfg.hue + (camo || 'none');
+  m.traverse(o => { if (!o.isMesh) return; o.castShadow = false;
+    if (camo === 'neon') { o.material = new THREE.MeshBasicMaterial({ color:w.acc || 0x7df9ff, wireframe:true }); return; }
+    o.material = BLMAT[key] || (BLMAT[key] = SET.q >= 1 ? new THREE.MeshStandardMaterial({ map:blasterMap(base, cfg.hue, camo), roughness:camo === 'gold' ? .3 : .55, metalness:camo === 'gold' ? .7 : .05 }) : new THREE.MeshLambertMaterial({ map:blasterMap(base, cfg.hue, camo) })); });
+  inner.scale.setScalar(cfg.s);   // the blasters already point down -z like our guns
+  g.userData.muz = cfg.muz * cfg.s; g.userData.grip = [cfg.grip[0], cfg.grip[1]]; g.userData.fore = cfg.fore; g.userData.s = cfg.s;
+  if (!third) { fpArms(g, cfg); g.traverse(o => { if (o.isMesh) o.renderOrder = 10; }); }
+  return g;
+}
+const _gunMeshQ = gunMesh;
+gunMesh = function (w, camo, third) { return ASSETS.blasters && BLCFG[w.id] ? blasterGun(w, camo, third) : _gunMeshQ(w, camo, third); };
+
+/* ---------- blocky characters (Kenney "Blocky Characters", CC0): 18 skins on one shared model ---------- */
+const CHAR = { parts:null, mats:{}, S:1.85 / 2.7 };
+const SKINS = 'abcdefghijkmnpqr'.split(''), ZOMBIE_SKINS = ['l', 'o'];   // l and o are the green ones: saved for the Infected
+function skinFor(name, col) {
+  if (G.rules && G.rules.infect && col === TEAM_COLS[1]) return ZOMBIE_SKINS[(hashStr(name) >>> 3) % 2];
+  return SKINS[hashStr(name) % SKINS.length];
+}
+function hashStr(s) { let h = 2166136261; for (const c of String(s)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+function skinMat(k) {
+  if (CHAR.mats[k]) return CHAR.mats[k];
+  const t = new THREE.TextureLoader().load(ASSETS.base + 'chars/skin-' + k + '.jpg'); t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding; t.anisotropy = 4;
+  return CHAR.mats[k] = SET.q >= 1 ? new THREE.MeshStandardMaterial({ map:t, roughness:.72, metalness:0 }) : new THREE.MeshLambertMaterial({ map:t });
+}
+const _buildOpProc = buildOperator;
+buildOperator = function (col, name, wid, camo) {
+  if (!CHAR.parts) return _buildOpProc(col, name, wid, camo);
+  const P = CHAR.parts, S = CHAR.S, mat = skinMat(skinFor(name, col)), shadow = SET.shadows;
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+  // the model faces +z; ours face -z, so it is turned around inside the body
+  const kb = new THREE.Group(); kb.rotation.y = Math.PI; kb.scale.setScalar(S); body.add(kb);
+  const part = (n, parent) => { const p = P[n], g = new THREE.Group(); g.position.copy(p.pos); const m = new THREE.Mesh(p.geo, mat); m.scale.copy(p.scl); m.castShadow = shadow; g.add(m); parent.add(g); return g; };
+  const legs = [part('leg-left', kb), part('leg-right', kb)];
+  const torso = part('torso', kb), head = part('head', torso);
+  const arms = [{ sh:part('arm-left', torso) }, { sh:part('arm-right', torso) }];   // arms[1] = right (gun) hand
+  const gunHolder = new THREE.Group(); gunHolder.position.set(-.22, .98, .62); gunHolder.scale.setScalar(1 / S); torso.add(gunHolder);
+  const tag = nameSprite(name, col); tag.position.y = 2.25; root.add(tag);
+  const teamRing = G.rules && G.rules.teams;
+  const blob = new THREE.Mesh(new THREE.CircleGeometry(.45, 18), new THREE.MeshBasicMaterial({ color:teamRing ? col : 0, transparent:true, opacity:teamRing ? .45 : .28, depthWrite:false }));
+  blob.rotation.x = -Math.PI / 2; blob.position.y = .02; root.add(blob);
+  scene.add(root);
+  const A = { root, body, torso, head, legs, arms, gunHolder, tag, col, gunId:null, ph:Math.random() * 6, fx:-1, kenney:true };
+  setOpGun(A, wid, camo);
+  return A;
+};
+async function loadChars() {
+  const L = new THREE.GLTFLoader();
+  const g = await new Promise((res, rej) => L.load(ASSETS.base + 'chars/character.glb', res, null, rej));
+  const P = {};
+  g.scene.traverse(o => { if (o.isMesh) { o.geometry.userData.keep = true; P[o.name] = { geo:o.geometry, pos:o.position.clone(), scl:o.scale.clone() }; } });
+  // nodes hold the joints; meshes may sit on the node itself
+  g.scene.traverse(o => { if (!o.isMesh && P[o.name] === undefined && o.children.length === 1 && o.children[0].isMesh) { const m = o.children[0]; P[o.name] = { geo:m.geometry, pos:o.position.clone(), scl:o.scale.clone().multiply(m.scale) }; } });
+  if (!P['torso'] || !P['head']) throw new Error('character parts missing');
+  CHAR.parts = P;
+  for (const e of M.ents.values()) if (e.av && e !== ME) { const w = e.av.gunId; disposeOp(e.av); e.av = buildOperator(G.rules.teams ? TEAM_COLS[e.team] : e.col, e.name, e.w, e.camo); }
+}
+
 /* ---------- loading ---------- */
 async function loadAssets() {
   if (!THREE.GLTFLoader) return;
@@ -8340,6 +8498,16 @@ async function loadAssets() {
     if (G.state !== 'menu') equipVM();
     for (const e of M.ents.values()) if (e.av && e.av.gunId) { e.av.gunId = null; setOpGun(e.av, e.w, e.camo); }
   } catch (e) { console.warn('guns', e); }
+  try {
+    const b = await get('blasters.glb'); ASSETS.blasters = {}; let tex = null;
+    for (const n of b.scene.children) ASSETS.blasters[n.name.replace(/_\d+$/, '')] = n;   // the loader may add _1 to repeated names
+    b.scene.traverse(o => { if (o.geometry) o.geometry.userData.keep = true; if (o.isMesh && o.material.map) tex = o.material.map; });
+    ASSETS.blasterTex = tex;
+    for (const w of WDEF) { const c = BLCFG[w.id]; if (c) w.len = c.muz * c.s; }
+    if (G.state !== 'menu') equipVM();
+    for (const e of M.ents.values()) if (e.av && e.av.gunId) { e.av.gunId = null; setOpGun(e.av, e.w, e.camo); }
+  } catch (e) { console.warn('blasters', e); }
+  try { await loadChars(); } catch (e) { console.warn('chars', e); }
   ASSETS.ready = true;
 }
 
@@ -8772,23 +8940,21 @@ const HUD = {
 
 /* ---------- dynamic resolution keeps the frame rate high on tablets ---------- */
 const DYN = { pr:0, max:1, acc:0, n:0, t:0 };
-function dynInit() { DYN.max = Math.min(devicePixelRatio || 1, SET.q >= 2 ? (MOBILE ? 1.5 : 2) : SET.q === 1 ? (MOBILE ? 1.15 : 1.5) : 1); DYN.pr = DYN.max; renderer.setPixelRatio(DYN.pr); resize(); }
+function dynInit() { DYN.max = Math.min(devicePixelRatio || 1, SET.q >= 2 ? (MOBILE ? 1.75 : 2) : SET.q === 1 ? (MOBILE ? 1.5 : 1.5) : 1); DYN.pr = DYN.max; renderer.setPixelRatio(DYN.pr); resize(); }
 function dynTick(dt) {
   if (!SET.dyn) return;
   DYN.acc += dt; DYN.n++; DYN.t += dt;
   if (DYN.t < 1.5) return;
   const avg = DYN.acc / DYN.n; DYN.acc = 0; DYN.n = 0; DYN.t = 0;
+  // too slow: drop the costly extras first (effects, then shadows) and only then lower the resolution,
+  // so the picture stays sharp; never below 0.8x so it doesn't go blurry
   let pr = DYN.pr;
-  if (avg > 1 / 50) pr = Math.max(.55, pr - (avg > 1 / 35 ? .2 : .1));
-  else if (avg < 1 / 58 && pr < DYN.max) pr = Math.min(DYN.max, pr + .05);
-  if (Math.abs(pr - DYN.pr) > .01) { DYN.pr = pr; renderer.setPixelRatio(pr); resize(); }
-  // still slow at a low resolution: drop the costly extras one at a time for this session (shading → shadows → effects)
-  if (pr <= .72 && avg > 1 / 42) { DYN.slow = (DYN.slow || 0) + 1; if (DYN.slow >= 2) { DYN.slow = 0;
-    if (POST.on && POST.ao) POST.ao = false;
+  if (avg > 1 / 50) {
+    if (POST.on) { SET.post = false; setupPost(); SET.post = true; }
     else if (renderer.shadowMap.enabled) { renderer.shadowMap.enabled = false; MOON.castShadow = false; scene.traverse(o => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; for (const m of ms) m.needsUpdate = true; } }); }
-    else if (POST.on) { SET.post = false; setupPost(); SET.post = true; }
-  } }
-  $('fps').textContent = SET.showFps ? Math.round(1 / avg) + ' fps · ' + Math.round(pr * 100) + '%' : '';
+    else pr = Math.max(.8, pr - (avg > 1 / 35 ? .15 : .08));
+  } else if (avg < 1 / 58 && pr < DYN.max) pr = Math.min(DYN.max, pr + .05);
+  if (Math.abs(pr - DYN.pr) > .01) { DYN.pr = pr; renderer.setPixelRatio(pr); resize(); }
 }
 
 /* ---------- main loop ---------- */
@@ -9974,6 +10140,7 @@ const UI = {
       <label>Graphics <select data-s="q"><option value="0" ${SET.q == 0 ? 'selected' : ''}>Fastest</option><option value="1" ${SET.q == 1 ? 'selected' : ''}>Balanced</option><option value="2" ${SET.q == 2 ? 'selected' : ''}>Sharp</option></select></label>
       <label class="chk"><input type="checkbox" data-s="shadows" ${SET.shadows ? 'checked' : ''}> Sun shadows (prettier, slower on tablets)</label>
       <label class="chk"><input type="checkbox" data-s="post" ${SET.post ? 'checked' : ''}> Effects: soft shading, glow, richer colour</label>
+      <label class="chk"><input type="checkbox" data-s="aimAssist" ${SET.aimAssist !== false ? 'checked' : ''}> Aim assist (aim sticks to enemies a little)</label>
       <label>Bot difficulty <select data-k="skill">${BOT_SKILL.map((b, i) => `<option value="${i}" ${G.botSkill === i ? 'selected' : ''}>${b.n}</option>`).join('')}</select></label>
       <label class="tog"><input type="checkbox" data-s="dyn" ${SET.dyn ? 'checked' : ''}> Dynamic resolution (keeps frame rate smooth)</label>
       <label class="tog"><input type="checkbox" data-s="showFps" ${SET.showFps ? 'checked' : ''}> Show frame rate</label>

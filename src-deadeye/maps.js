@@ -105,8 +105,8 @@ function tilesTick(dt) {
 
 /* ---------- themes ---------- */
 const THEMES = {
-  day:     { tex:['concrete','plaster','metal'], sky:[0x3f7fd0, 0xd8e9f8], fog:[0xc9dcef, 70, 220], hemi:[0xdce9fb, 0x6f6656, .62], sun:[0xfff1dc, .95, [-30, 60, 25]], floor:['#bdb7ac', '#a59f94', 2], wall:['#ebe6dc', '#d9d3c8', 1], slate:['#5d6e83', '#53637a', 1], trim:0x6f6a62 },
-  clean:   { tex:['tiles','plaster','concrete'], sky:[0x8fb7e6, 0xf3f6fa], fog:[0xeef2f7, 60, 200], hemi:[0xffffff, 0x9aa0a8, .75], sun:[0xffffff, .8, [-20, 60, 30]], floor:['#c4cad3', '#c9ced6', 4], wall:['#dde2e8', '#e3e6ea', 1], slate:['#9aa3ae', '#8d96a2', 1], trim:0x8d96a2 },
+  day:     { tex:['concrete','plaster','metal'], sky:[0x3f7fd0, 0xd8e9f8], fog:[0xc9dcef, 70, 220], hemi:[0xdce9fb, 0x6f6656, .62], sun:[0xfff1dc, .95, [-30, 60, 25]], floor:['#a39c90', '#a59f94', 2], wall:['#ebe6dc', '#d9d3c8', 1], slate:['#3f6ea8', '#3a6399', 1], trim:0xf2a33a },
+  clean:   { tex:['tiles','plaster','concrete'], sky:[0x8fb7e6, 0xf3f6fa], fog:[0xeef2f7, 60, 200], hemi:[0xffffff, 0x9aa0a8, .75], sun:[0xffffff, .8, [-20, 60, 30]], floor:['#8e9bb0', '#97a3b6', 4], wall:['#e6eaf0', '#e3e6ea', 1], slate:['#4f6d96', '#46628a', 1], trim:0xff8a2e },
   backrooms:{ cloud:0, tex:['carpet','plaster','plaster'], sky:[0x6e6640, 0x9c9260], fog:[0xb7a86a, 12, 70], hemi:[0xfff3c4, 0x7a6a3a, .85], sun:[0xfff6d0, .25, [0, 60, 0]], floor:['#a39466', '#93865a', 6], wall:['#d8c879', '#c8b867', 6], slate:['#c4b46a', '#b4a45c', 6], trim:0x8a7c48 },
   snow:    { tex:['snow','rock','stone'], sky:[0x7ea9d8, 0xeef4fa], fog:[0xe8eff6, 80, 280], hemi:[0xf2f7ff, 0x9fb4c8, .8], sun:[0xffffff, .9, [-40, 50, 30]], floor:['#f3f7fb', '#e1e9f1', 2], wall:['#cfe4f4', '#b8d3ea', 1], slate:['#a9c7e0', '#95b8d6', 1], trim:0x8fb3cf },
   pit:     { cloud:0xffd9c0, tex:['dirt','stone','metal'], sky:[0x5d4a7a, 0xe0a87a], fog:[0xc9a07c, 50, 160], hemi:[0xffe0c4, 0x5a4a50, .65], sun:[0xffcf9a, .95, [30, 40, -20]], floor:['#a0785a', '#8f6a4f', 2], wall:['#4b4f58', '#43474f', 1], slate:['#3d4049', '#353840', 1], trim:0xe8772e },
@@ -864,6 +864,7 @@ function freeRect(x0, x1, z0, z1, y) {
   return true;
 }
 // scatter mirrored waist-high cover over open ground (keeps big, open maps fun)
+const COVER_COLS = [() => mt(0xf28a2e, .7), () => mt(0x3aa0e8, .7), () => mt(0xf2c230, .7), () => mt(0x47c27a, .7), () => mt(0xe8556a, .7)];
 function fillCover(hx, hz, step, m, cap, keep) {
   let n = 0; const k = K; hx *= k; hz *= k; step *= Math.sqrt(k);   // called in map units; works in world metres
   for (let x = step / 2; x < hx - 4; x += step) for (let z = step / 2; z < hz - 4; z += step) {
@@ -871,7 +872,9 @@ function fillCover(hx, hz, step, m, cap, keep) {
     const ax = ((x / step | 0) + (z / step | 0)) % 2 ? 'x' : 'z', w = ax === 'x' ? 2.2 : .45, d = ax === 'x' ? .45 : 2.2;
     const pts = [[x, z], [-x, z], [x, -z], [-x, -z]];
     if (!pts.every(([px, pz]) => freeRect(px - w - 1.2, px + w + 1.2, pz - d - 1.2, pz + d + 1.2, 0))) continue;
-    for (const [px, pz] of pts) box(px - w, px + w, 0, 1.25, pz - d, pz + d, m || MAT.wall, { cap:cap || MAT.trim, bevel:.06 });
+    // plain cover gets a bright play-area palette so maps aren't all grey
+    const cm = m || COVER_COLS[(n + (x * 7 | 0)) % COVER_COLS.length]();
+    for (const [px, pz] of pts) box(px - w, px + w, 0, 1.25, pz - d, pz + d, cm, { cap:cap || MAT.trim, bevel:.06 });
     n++;
   }
   return n;

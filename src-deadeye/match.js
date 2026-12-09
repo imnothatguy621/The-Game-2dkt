@@ -299,23 +299,21 @@ const HUD = {
 
 /* ---------- dynamic resolution keeps the frame rate high on tablets ---------- */
 const DYN = { pr:0, max:1, acc:0, n:0, t:0 };
-function dynInit() { DYN.max = Math.min(devicePixelRatio || 1, SET.q >= 2 ? (MOBILE ? 1.5 : 2) : SET.q === 1 ? (MOBILE ? 1.15 : 1.5) : 1); DYN.pr = DYN.max; renderer.setPixelRatio(DYN.pr); resize(); }
+function dynInit() { DYN.max = Math.min(devicePixelRatio || 1, SET.q >= 2 ? (MOBILE ? 1.75 : 2) : SET.q === 1 ? (MOBILE ? 1.5 : 1.5) : 1); DYN.pr = DYN.max; renderer.setPixelRatio(DYN.pr); resize(); }
 function dynTick(dt) {
   if (!SET.dyn) return;
   DYN.acc += dt; DYN.n++; DYN.t += dt;
   if (DYN.t < 1.5) return;
   const avg = DYN.acc / DYN.n; DYN.acc = 0; DYN.n = 0; DYN.t = 0;
+  // too slow: drop the costly extras first (effects, then shadows) and only then lower the resolution,
+  // so the picture stays sharp; never below 0.8x so it doesn't go blurry
   let pr = DYN.pr;
-  if (avg > 1 / 50) pr = Math.max(.55, pr - (avg > 1 / 35 ? .2 : .1));
-  else if (avg < 1 / 58 && pr < DYN.max) pr = Math.min(DYN.max, pr + .05);
-  if (Math.abs(pr - DYN.pr) > .01) { DYN.pr = pr; renderer.setPixelRatio(pr); resize(); }
-  // still slow at a low resolution: drop the costly extras one at a time for this session (shading → shadows → effects)
-  if (pr <= .72 && avg > 1 / 42) { DYN.slow = (DYN.slow || 0) + 1; if (DYN.slow >= 2) { DYN.slow = 0;
-    if (POST.on && POST.ao) POST.ao = false;
+  if (avg > 1 / 50) {
+    if (POST.on) { SET.post = false; setupPost(); SET.post = true; }
     else if (renderer.shadowMap.enabled) { renderer.shadowMap.enabled = false; MOON.castShadow = false; scene.traverse(o => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; for (const m of ms) m.needsUpdate = true; } }); }
-    else if (POST.on) { SET.post = false; setupPost(); SET.post = true; }
-  } }
-  $('fps').textContent = SET.showFps ? Math.round(1 / avg) + ' fps · ' + Math.round(pr * 100) + '%' : '';
+    else pr = Math.max(.8, pr - (avg > 1 / 35 ? .15 : .08));
+  } else if (avg < 1 / 58 && pr < DYN.max) pr = Math.min(DYN.max, pr + .05);
+  if (Math.abs(pr - DYN.pr) > .01) { DYN.pr = pr; renderer.setPixelRatio(pr); resize(); }
 }
 
 /* ---------- main loop ---------- */

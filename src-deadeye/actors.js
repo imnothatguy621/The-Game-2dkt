@@ -67,15 +67,16 @@ function animOp(e, dt) {
   A.ph += dt * (2.5 + hs * 1.4);
   const k = Math.min(1, hs / 7), s = Math.sin(A.ph);
   const fwd = (-Math.sin(e.yaw) * e.vel.x - Math.cos(e.yaw) * e.vel.z) >= -.5 ? 1 : -1;
-  A.legs[0].rotation.set(air ? -.5 : s * .9 * k * fwd, 0, 0); A.legs[1].rotation.set(air ? .3 : -s * .9 * k * fwd, 0, 0);
+  const fx = A.fx || 1;   // the blocky character model is turned around inside the body, so its pitch runs the other way
+  A.legs[0].rotation.set((air ? -.5 : s * .9 * k * fwd) * fx, 0, 0); A.legs[1].rotation.set((air ? .3 : -s * .9 * k * fwd) * fx, 0, 0);
   A.body.position.y = 0; A.body.rotation.set(0, 0, 0);
   const p = clamp(e.pitch || 0, -1.2, 1.2);
-  A.torso.rotation.set(p * .25, 0, 0);
-  A.head.rotation.x = p * .45;
-  A.gunHolder.rotation.x = p * .75;
+  A.torso.rotation.set(p * .25 * fx, 0, 0);
+  A.head.rotation.x = p * .45 * fx;
+  A.gunHolder.rotation.x = p * .75 * fx;
   if (A.gripP) { A.gunHolder.updateMatrix(); armAim(A.arms[1], _ik.copy(A.gripP).applyMatrix4(A.gunHolder.matrix).clone()); armAim(A.arms[0], _ik.copy(A.foreP).applyMatrix4(A.gunHolder.matrix).clone()); }
-  if (e.crouch) { A.body.position.y = -.3; A.legs[0].rotation.x = 1.1; A.legs[1].rotation.x = -.2; }
-  if (slide) { A.body.position.y = -.45; A.body.rotation.x = .55; A.legs[0].rotation.x = 1.4; A.legs[1].rotation.x = 1.0; }
+  if (e.crouch) { A.body.position.y = -.3; A.legs[0].rotation.x = 1.1 * fx; A.legs[1].rotation.x = -.2 * fx; }
+  if (slide) { A.body.position.y = -.45; A.body.rotation.x = .55; A.legs[0].rotation.x = 1.4 * fx; A.legs[1].rotation.x = 1.0 * fx; }
   // enemy name tags only show when you can actually see them: walls hide the tag (checked ~6 times a second)
   const mate = G.rules.teams && M.sameTeam(e.id, 'me');
   if (mate) A.tag.visible = true;
@@ -93,6 +94,8 @@ function setOpGun(A, wid, camo) {
   const gs = g.userData.s, gp = g.userData.grip, fp = g.userData.fore;
   if (gs && gp) { A.gripP = new V3(0, gp[1] * gs, -gp[0] * gs); A.foreP = fp ? new V3(0, fp[1] * gs, -fp[0] * gs) : A.gripP.clone().add(new V3(-.03, -.03, -.02)); }
   else { A.gripP = new V3(0, -.05, .02); A.foreP = new V3(0, -.02, -.3); }
+  // turned-around character: point the gun forward and flip its grip spots to match
+  if (A.kenney) { g.rotation.y = Math.PI; const Y = new V3(0, 1, 0); A.gripP.applyAxisAngle(Y, Math.PI); A.foreP.applyAxisAngle(Y, Math.PI); }
 }
 
 /* ---------- nav graph (generated from the arena) ---------- */

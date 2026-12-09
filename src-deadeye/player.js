@@ -171,9 +171,10 @@ function lookUpdate(dt, pad) {
   const inv = SET.invert ? -1 : 1;
   let dx = IN.mdx * .0022 * SET.sens, dy = IN.mdy * .0022 * SET.sens;
   dx += IN.lookDX * .0052 * SET.tsens; dy += IN.lookDY * .0052 * SET.tsens;
-  if (pad) { dx += pad.lx * dt * 3.2 * SET.sens; dy += pad.ly * dt * 2.6 * SET.sens; }
+  if (pad) { IN.usedPad = IN.usedPad || Math.abs(pad.lx) + Math.abs(pad.ly) > .3; dx += pad.lx * dt * 3.2 * SET.sens; dy += pad.ly * dt * 2.6 * SET.sens; }
   IN.mdx = IN.mdy = IN.lookDX = IN.lookDY = 0;
-  ME.yaw -= dx * zoomSens; ME.pitch -= dy * zoomSens * inv;
+  const slow = typeof aimAssistLook === 'function' ? aimAssistLook(dt) : 1;   // sticky aim over enemies
+  ME.yaw -= dx * zoomSens * slow; ME.pitch -= dy * zoomSens * inv * slow;
   ME.pitch = clamp(ME.pitch, -1.5, 1.5);
 }
 const CAMK = { kick:0, shake:0, roll:0, yawKick:0, punch:0 };

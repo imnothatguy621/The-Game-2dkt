@@ -69,6 +69,8 @@ for (const w of WDEF) {
   w.col = w.col || 0x2f343c; w.zoom = w.zoom || [60];
 }
 const WBY = {}; for (const w of WDEF) WBY[w.id] = w;
+// guns shoot straighter (hitting should feel good): about 40% less spread, shotguns keep most of their spread
+for (const w of WDEF) { const k = w.pellets ? .85 : .6; if (w.hip) w.hip *= k; if (w.ads) w.ads *= k; }
 const isScopeGun = w => w.fire === 'scope';
 const CAMOS = [
   { id:'none', n:'Factory' },
@@ -147,7 +149,7 @@ const VMLIGHT = new THREE.PointLight(0xffb85c, 0, 1.6, 2); vmScene.add(VMLIGHT);
 const vmSmall = w => w.pistol || w.fire === 'melee' || w.fire === 'util';
 function equipVM() {
   const w = WEAP.cur(); if (WEAP.vm) { VM.remove(WEAP.vm); disposeTree(WEAP.vm); }
-  WEAP.vm = gunMesh(w, PROG.camoFor(w.id)); WEAP.vm.scale.setScalar(vmSmall(w) ? .6 : .42); WEAP.vmW = w.id; VM.add(WEAP.vm);
+  WEAP.vm = gunMesh(w, PROG.camoFor(w.id)); WEAP.vm.scale.setScalar((vmSmall(w) ? .6 : .42) * (typeof BLCFG !== 'undefined' && BLCFG[w.id] && ASSETS.blasters ? (vmSmall(w) ? .7 : .62) : 1)); WEAP.vmW = w.id; VM.add(WEAP.vm);   // the chunky blasters sit a little smaller
   WEAP.swapT = .2; WEAP.scope = 0; WEAP.holding = false; WEAP.spin = 0; WEAP.charge = 0; WEAP.burstQ = 0;
   if (WEAP.ammo[w.id] == null) WEAP.ammo[w.id] = w.mag;
   HUD.weapon();
@@ -191,8 +193,9 @@ function hitscan(org, dir, maxD, shooterId, pen) {
   for (const e of M.ents.values()) {
     if (!e.alive || e.id === shooterId || (G.rules.teams && shooterId && M.sameTeam(e.id, shooterId))) continue;
     const ey = e.pos.y + e.eyeH, hc = new V3(e.pos.x, ey, e.pos.z);
-    const th = raySphere(org, dir, hc, .23, limit);
-    const tb = rayCyl(org, dir, e.pos.x, e.pos.z, .34, e.pos.y, ey - .16, limit);
+    const big = !isBotId(shooterId);   // players get forgiving hitboxes: near misses still count
+    const th = raySphere(org, dir, hc, big ? .31 : .23, limit);
+    const tb = rayCyl(org, dir, e.pos.x, e.pos.z, big ? .47 : .34, e.pos.y, ey - (big ? .1 : .16), limit);
     let t = -1, head = false;
     if (th >= 0 && (tb < 0 || th <= tb + .05)) { t = th; head = true; } else if (tb >= 0) t = tb;
     if (t >= 0 && (!best || t < best.d)) best = { ent:e, head, d:t };
@@ -406,7 +409,8 @@ function useAmmo(w) { if (!G.rules.infinite || G.rules.oitc) WEAP.ammo[w.id]--; 
 function playerShot(w, spread, power) {
   if (WEAP.ammo[w.id] <= 0) return false;
   useAmmo(w);
-  const org = camera.position.clone(), mz = muzzleWorld(), dir = aimDir(w.pellets ? 0 : spread);
+  const org = camera.position.clone(), mz = muzzleWorld(), dir = aimAssistDir(org, aimDir(0), w);
+  if (!w.pellets && spread > 0) spreadDir(dir, spread * (AIMA.locked ? .5 : 1));
   sfx(w.snd, w.silent ? .35 : 1);
   const kick = w.kick || (w.bolt ? .055 : w.id === 'cannon' ? .1 : w.fire === 'auto' || w.fire === 'spin' ? .009 : w.pellets ? .05 : .03);
   CAMK.kick += kick * (WEAP.scope > .5 ? .7 : 1); CAMK.yawKick += rnd(-.4, .4) * kick; CAMK.punch = Math.min(1, CAMK.punch + kick * 9);
@@ -560,7 +564,8 @@ function vmMotion(vm, w, F, dt) {
   const shake = F === 'spin' && IN.fire && WEAP.spin >= 1 ? rnd(-.004, .004) : 0;
   const sl = ME.slide > 0 ? 1 : 0, knife = w.fire === 'melee';
   // base pose: big and clear in the lower right (centred when aiming)
-  const bx = knife ? .13 : small ? .13 : .12, by = knife ? -.1 : small ? -.12 : -.115, bz = knife ? -.26 : small ? -.27 : -.25;
+  const bl = typeof BLCFG !== 'undefined' && BLCFG[w.id] && ASSETS.blasters;   // blasters: held a bit higher and closer so they sit clear of the HUD
+  const bx = knife ? .13 : bl ? (small ? .085 : .09) : small ? .13 : .12, by = knife ? -.1 : bl ? (small ? -.075 : -.085) : small ? -.12 : -.115, bz = knife ? -.26 : bl ? (small ? -.2 : -.2) : small ? -.27 : -.25;
   const kr = knife && !(w.melee && w.melee.big) ? 1 : 0;   // short blades are held angled forward so you can see them
   vm.position.set(
     lerp(bx, 0, ads) + bobX - mel * .1 + shake + VMS.p.x * .02 - sl * .03 + VMS.sw.y * .25,
@@ -578,4 +583,39 @@ function vmMotion(vm, w, F, dt) {
   FLASH.position.copy(_mz); FLASH2.position.copy(_mz); VMLIGHT.position.copy(_mz);
   FLASH.visible = FLASH2.visible = WEAP.flashT > 0; WEAP.flashT = Math.max(0, (WEAP.flashT || 0) - dt);
   VMLIGHT.intensity = Math.max(0, VMLIGHT.intensity - dt * 40);
+}
+
+/* ---------- aim assist (on by default; strongest on touch screens and controllers) ---------- */
+const AIMA = { tgt:null, ang:0, locked:false, prevA:null };
+const isBotId = id => { const e = id && M.ents.get(id); return !!(e && e.bot); };
+function aimStrength() { if (SET.aimAssist === false) return 0; return MOBILE || IN.usedPad ? 1 : .55; }
+// the enemy closest to the crosshair inside a small cone that you can actually see
+function aimTarget(org, dir, coneDeg) {
+  let best = null, bestA = coneDeg * Math.PI / 180;
+  for (const e of M.ents.values()) {
+    if (e === ME || !e.alive || (G.rules.teams && M.sameTeam(e.id, 'me'))) continue;
+    for (const hy of [1.05, e.eyeH]) {
+      const p = new V3(e.pos.x, e.pos.y + hy, e.pos.z), v = p.clone().sub(org), dist = v.length(); if (dist > 90) break;
+      const a = v.normalize().angleTo(dir), cone = bestA * Math.min(1.6, Math.max(.6, 12 / Math.max(dist, 4)));   // a bit wider up close
+      if (a < cone && a < bestA * 1.6 && lineOfSight(org, p)) { if (!best || a < best.a) best = { e, p, a, dist }; }
+    }
+  }
+  return best;
+}
+function aimAssistDir(org, dir, w) {
+  const k = aimStrength(); AIMA.locked = false; if (!k || w.fire === 'melee') return dir;
+  const t = aimTarget(org, dir, (w.fire === 'scope' && WEAP.scope > .5 ? 2.2 : 4.5) * (k > .8 ? 1.25 : .8)); if (!t) return dir;
+  AIMA.locked = true;
+  const to = t.p.clone().sub(org).normalize(), pull = Math.min(1, .75 * k + .2);
+  return dir.clone().lerp(to, pull).normalize();
+}
+// look help: the view slows down over an enemy and gently follows them as they strafe
+function aimAssistLook(dt) {
+  const k = aimStrength(); if (!k || !ME.alive || G.state !== 'play') { AIMA.tgt = null; return 1; }
+  const org = camera.position, dir = aimDir(0), t = aimTarget(org, dir, 5.5);
+  if (!t) { AIMA.tgt = null; AIMA.prevA = null; return 1; }
+  const ang = Math.atan2(-(t.p.x - org.x), -(t.p.z - org.z));
+  if (AIMA.tgt === t.e && AIMA.prevA != null) { let d = ang - AIMA.prevA; d = Math.atan2(Math.sin(d), Math.cos(d)); if (Math.abs(d) < .2) ME.yaw += d * .45 * k; }
+  AIMA.tgt = t.e; AIMA.prevA = ang;
+  return 1 - .45 * k * (1 - t.a / (5.5 * Math.PI / 180));
 }

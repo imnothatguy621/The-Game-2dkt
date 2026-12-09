@@ -9,5 +9,10 @@ tex/*.jpg Surface textures from Poly Haven (https://polyhaven.com/textures), CC0
           dirty_carpet, asphalt_02, rock_wall_02, dirt_floor, granite_tile, rubber_tiles
           (resized to 512px, colour turned into grey detail for tinting, normal maps kept)
 
-Everything else (players, arms, map, props) is built in code. Map style inspired by
+chars/    "Blocky Characters" 2.0 by Kenney (www.kenney.nl), CC0 1.0 (public domain)
+          https://opengameart.org/content/blocky-characters  (one model, 18 skins resized to 256px)
+blasters.glb "Blaster Kit" 2.0 by Kenney (www.kenney.nl), CC0 1.0 (public domain)
+          https://opengameart.org/content/blaster-kit  (18 blasters merged and quantized)
+
+Everything else (arms, maps, props) is built in code. Map style inspired by
 https://sketchfab.com/Johannesnienaber/collections/fps-maps-df253ccba70b44d0b6eff0978239320b (no files used).

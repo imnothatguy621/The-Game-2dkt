@@ -118,6 +118,7 @@ const UI = {
       <label>Graphics <select data-s="q"><option value="0" ${SET.q == 0 ? 'selected' : ''}>Fastest</option><option value="1" ${SET.q == 1 ? 'selected' : ''}>Balanced</option><option value="2" ${SET.q == 2 ? 'selected' : ''}>Sharp</option></select></label>
       <label class="chk"><input type="checkbox" data-s="shadows" ${SET.shadows ? 'checked' : ''}> Sun shadows (prettier, slower on tablets)</label>
       <label class="chk"><input type="checkbox" data-s="post" ${SET.post ? 'checked' : ''}> Effects: soft shading, glow, richer colour</label>
+      <label class="chk"><input type="checkbox" data-s="aimAssist" ${SET.aimAssist !== false ? 'checked' : ''}> Aim assist (aim sticks to enemies a little)</label>
       <label>Bot difficulty <select data-k="skill">${BOT_SKILL.map((b, i) => `<option value="${i}" ${G.botSkill === i ? 'selected' : ''}>${b.n}</option>`).join('')}</select></label>
       <label class="tog"><input type="checkbox" data-s="dyn" ${SET.dyn ? 'checked' : ''}> Dynamic resolution (keeps frame rate smooth)</label>
       <label class="tog"><input type="checkbox" data-s="showFps" ${SET.showFps ? 'checked' : ''}> Show frame rate</label>

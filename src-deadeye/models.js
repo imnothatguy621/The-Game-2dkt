@@ -93,6 +93,117 @@ gunMesh = function (w, camo, third) {
   return g;
 };
 
+/* ---------- toy blasters (Kenney "Blaster Kit", CC0): every gun is one of 18 blasters, some recoloured ---------- */
+const BLCFG = {
+  scout:{ b:'blaster-e', s:0.827, hue:0, off:-0.793, grip:[0, -0.165], fore:[0.436, -0.097], muz:0.793 },
+  apex:{ b:'blaster-f', s:0.84, hue:0, off:-0.100, grip:[0, -0.172], fore:[0.415, -0.100], muz:0.755 },
+  rail:{ b:'blaster-e', s:0.827, hue:180, off:-0.793, grip:[0, -0.165], fore:[0.436, -0.097], muz:0.793 },
+  viper:{ b:'blaster-f', s:0.763, hue:90, off:-0.100, grip:[0, -0.172], fore:[0.415, -0.100], muz:0.755 },
+  phantom:{ b:'blaster-e', s:0.791, hue:260, off:-0.793, grip:[0, -0.165], fore:[0.436, -0.097], muz:0.793 },
+  pulse:{ b:'blaster-q', s:1.197, hue:0, off:-0.264, grip:[0, -0.112], fore:[0.340, -0.073], muz:0.619 },
+  tesla:{ b:'blaster-q', s:1.268, hue:200, off:-0.264, grip:[0, -0.112], fore:[0.340, -0.073], muz:0.619 },
+  cannon:{ b:'blaster-f', s:0.954, hue:40, off:-0.100, grip:[0, -0.172], fore:[0.415, -0.100], muz:0.755 },
+  ar:{ b:'blaster-d', s:0.936, hue:0, off:-0.141, grip:[0, -0.126], fore:[0.327, -0.084], muz:0.595 },
+  burst:{ b:'blaster-g', s:1.081, hue:0, off:-0.276, grip:[0, -0.129], fore:[0.343, -0.081], muz:0.624 },
+  shotgun:{ b:'blaster-l', s:1.455, hue:0, off:-0.203, grip:[0, -0.114], fore:[0.263, -0.074], muz:0.478 },
+  minigun:{ b:'blaster-p', s:1.16, hue:0, off:-0.142, grip:[0, -0.135], fore:[0.315, -0.083], muz:0.573 },
+  rpg:{ b:'blaster-h', s:1.543, hue:0, off:-0.235, grip:[0, -0.087], fore:[0.307, -0.062], muz:0.559 },
+  glauncher:{ b:'blaster-o', s:1.562, hue:0, off:-0.133, grip:[0, -0.103], fore:[0.180, -0.069], muz:0.328 },
+  flamer:{ b:'blaster-r', s:1.318, hue:0, off:0.048, grip:[0, -0.113], fore:[0.205, -0.073], muz:0.372 },
+  energy:{ b:'blaster-q', s:1.197, hue:120, off:-0.264, grip:[0, -0.112], fore:[0.340, -0.073], muz:0.619 },
+  paint:{ b:'blaster-n', s:1.25, hue:300, off:-0.120, grip:[0, -0.115], fore:[0.242, -0.074], muz:0.440 },
+  permafrost:{ b:'blaster-d', s:0.936, hue:170, off:-0.141, grip:[0, -0.126], fore:[0.327, -0.084], muz:0.595 },
+  revolver:{ b:'blaster-m', s:0.677, hue:0, off:-0.217, grip:[0, -0.119], fore:null, muz:0.527 },
+  handgun:{ b:'blaster-k', s:0.783, hue:0, off:-0.158, grip:[0, -0.117], fore:null, muz:0.388 },
+  burstp:{ b:'blaster-a', s:0.5, hue:0, off:-0.222, grip:[0, -0.218], fore:null, muz:0.592 },
+  uzi:{ b:'blaster-c', s:0.84, hue:0, off:-0.137, grip:[0, -0.117], fore:null, muz:0.375 },
+  shorty:{ b:'blaster-i', s:0.865, hue:0, off:-0.047, grip:[0, -0.091], fore:[0.169, -0.072], muz:0.307 },
+  flare:{ b:'blaster-b', s:0.952, hue:0, off:-0.074, grip:[0, -0.147], fore:null, muz:0.334 },
+  exogun:{ b:'blaster-j', s:0.689, hue:0, off:-0.240, grip:[0, -0.064], fore:null, muz:0.545 },
+  epist:{ b:'blaster-a', s:0.5, hue:150, off:-0.222, grip:[0, -0.218], fore:null, muz:0.592 },
+};
+const BLMAP = {};
+// recolour the shared palette texture by turning its hue (and special looks for gold / carbon skins)
+function blasterMap(base, hue, camo) {
+  const k = hue + camo; if (BLMAP[k]) return BLMAP[k];
+  if (!hue && (camo === 'none' || !camo)) return BLMAP[k] = base;
+  const img = base.image, cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height; const g = cv.getContext('2d'); g.drawImage(img, 0, 0);
+  const d = g.getImageData(0, 0, cv.width, cv.height), p = d.data, rot = hue / 360;
+  for (let i = 0; i < p.length; i += 4) {
+    let r = p[i] / 255, gg = p[i + 1] / 255, b = p[i + 2] / 255; const mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), l = (mx + mn) / 2; let h = 0, s = 0;
+    if (mx !== mn) { const dd = mx - mn; s = l > .5 ? dd / (2 - mx - mn) : dd / (mx + mn); h = mx === r ? (gg - b) / dd + (gg < b ? 6 : 0) : mx === gg ? (b - r) / dd + 2 : (r - gg) / dd + 4; h /= 6; }
+    let H = (h + rot) % 1, S = s, L = l;
+    if (camo === 'gold') { H = .12; S = Math.max(.65, s); L = .25 + l * .6; }
+    else if (camo === 'carbon') { S = s * .15; L = l * .45; }
+    const q = L < .5 ? L * (1 + S) : L + S - L * S, pp = 2 * L - q, f = t => { t = (t + 1) % 1; return t < 1 / 6 ? pp + (q - pp) * 6 * t : t < .5 ? q : t < 2 / 3 ? pp + (q - pp) * (2 / 3 - t) * 6 : pp; };
+    p[i] = f(H + 1 / 3) * 255; p[i + 1] = f(H) * 255; p[i + 2] = f(H - 1 / 3) * 255;
+  }
+  g.putImageData(d, 0, 0); const t = new THREE.CanvasTexture(cv); t.flipY = base.flipY; t.encoding = base.encoding; t.magFilter = base.magFilter; t.minFilter = base.minFilter; t.wrapS = base.wrapS; t.wrapT = base.wrapT;
+  return BLMAP[k] = t;
+}
+const BLMAT = {};
+function blasterGun(w, camo, third) {
+  const cfg = BLCFG[w.id], src = ASSETS.blasters[cfg.b];
+  const g = new THREE.Group(), inner = new THREE.Group(); g.add(inner);
+  const m = src.clone(true); m.position.set(0, 0, cfg.off); inner.add(m);   // grip at the origin
+  const base = ASSETS.blasterTex, key = cfg.hue + (camo || 'none');
+  m.traverse(o => { if (!o.isMesh) return; o.castShadow = false;
+    if (camo === 'neon') { o.material = new THREE.MeshBasicMaterial({ color:w.acc || 0x7df9ff, wireframe:true }); return; }
+    o.material = BLMAT[key] || (BLMAT[key] = SET.q >= 1 ? new THREE.MeshStandardMaterial({ map:blasterMap(base, cfg.hue, camo), roughness:camo === 'gold' ? .3 : .55, metalness:camo === 'gold' ? .7 : .05 }) : new THREE.MeshLambertMaterial({ map:blasterMap(base, cfg.hue, camo) })); });
+  inner.scale.setScalar(cfg.s);   // the blasters already point down -z like our guns
+  g.userData.muz = cfg.muz * cfg.s; g.userData.grip = [cfg.grip[0], cfg.grip[1]]; g.userData.fore = cfg.fore; g.userData.s = cfg.s;
+  if (!third) { fpArms(g, cfg); g.traverse(o => { if (o.isMesh) o.renderOrder = 10; }); }
+  return g;
+}
+const _gunMeshQ = gunMesh;
+gunMesh = function (w, camo, third) { return ASSETS.blasters && BLCFG[w.id] ? blasterGun(w, camo, third) : _gunMeshQ(w, camo, third); };
+
+/* ---------- blocky characters (Kenney "Blocky Characters", CC0): 18 skins on one shared model ---------- */
+const CHAR = { parts:null, mats:{}, S:1.85 / 2.7 };
+const SKINS = 'abcdefghijkmnpqr'.split(''), ZOMBIE_SKINS = ['l', 'o'];   // l and o are the green ones: saved for the Infected
+function skinFor(name, col) {
+  if (G.rules && G.rules.infect && col === TEAM_COLS[1]) return ZOMBIE_SKINS[(hashStr(name) >>> 3) % 2];
+  return SKINS[hashStr(name) % SKINS.length];
+}
+function hashStr(s) { let h = 2166136261; for (const c of String(s)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+function skinMat(k) {
+  if (CHAR.mats[k]) return CHAR.mats[k];
+  const t = new THREE.TextureLoader().load(ASSETS.base + 'chars/skin-' + k + '.jpg'); t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding; t.anisotropy = 4;
+  return CHAR.mats[k] = SET.q >= 1 ? new THREE.MeshStandardMaterial({ map:t, roughness:.72, metalness:0 }) : new THREE.MeshLambertMaterial({ map:t });
+}
+const _buildOpProc = buildOperator;
+buildOperator = function (col, name, wid, camo) {
+  if (!CHAR.parts) return _buildOpProc(col, name, wid, camo);
+  const P = CHAR.parts, S = CHAR.S, mat = skinMat(skinFor(name, col)), shadow = SET.shadows;
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+  // the model faces +z; ours face -z, so it is turned around inside the body
+  const kb = new THREE.Group(); kb.rotation.y = Math.PI; kb.scale.setScalar(S); body.add(kb);
+  const part = (n, parent) => { const p = P[n], g = new THREE.Group(); g.position.copy(p.pos); const m = new THREE.Mesh(p.geo, mat); m.scale.copy(p.scl); m.castShadow = shadow; g.add(m); parent.add(g); return g; };
+  const legs = [part('leg-left', kb), part('leg-right', kb)];
+  const torso = part('torso', kb), head = part('head', torso);
+  const arms = [{ sh:part('arm-left', torso) }, { sh:part('arm-right', torso) }];   // arms[1] = right (gun) hand
+  const gunHolder = new THREE.Group(); gunHolder.position.set(-.22, .98, .62); gunHolder.scale.setScalar(1 / S); torso.add(gunHolder);
+  const tag = nameSprite(name, col); tag.position.y = 2.25; root.add(tag);
+  const teamRing = G.rules && G.rules.teams;
+  const blob = new THREE.Mesh(new THREE.CircleGeometry(.45, 18), new THREE.MeshBasicMaterial({ color:teamRing ? col : 0, transparent:true, opacity:teamRing ? .45 : .28, depthWrite:false }));
+  blob.rotation.x = -Math.PI / 2; blob.position.y = .02; root.add(blob);
+  scene.add(root);
+  const A = { root, body, torso, head, legs, arms, gunHolder, tag, col, gunId:null, ph:Math.random() * 6, fx:-1, kenney:true };
+  setOpGun(A, wid, camo);
+  return A;
+};
+async function loadChars() {
+  const L = new THREE.GLTFLoader();
+  const g = await new Promise((res, rej) => L.load(ASSETS.base + 'chars/character.glb', res, null, rej));
+  const P = {};
+  g.scene.traverse(o => { if (o.isMesh) { o.geometry.userData.keep = true; P[o.name] = { geo:o.geometry, pos:o.position.clone(), scl:o.scale.clone() }; } });
+  // nodes hold the joints; meshes may sit on the node itself
+  g.scene.traverse(o => { if (!o.isMesh && P[o.name] === undefined && o.children.length === 1 && o.children[0].isMesh) { const m = o.children[0]; P[o.name] = { geo:m.geometry, pos:o.position.clone(), scl:o.scale.clone().multiply(m.scale) }; } });
+  if (!P['torso'] || !P['head']) throw new Error('character parts missing');
+  CHAR.parts = P;
+  for (const e of M.ents.values()) if (e.av && e !== ME) { const w = e.av.gunId; disposeOp(e.av); e.av = buildOperator(G.rules.teams ? TEAM_COLS[e.team] : e.col, e.name, e.w, e.camo); }
+}
+
 /* ---------- loading ---------- */
 async function loadAssets() {
   if (!THREE.GLTFLoader) return;
@@ -103,5 +214,15 @@ async function loadAssets() {
     if (G.state !== 'menu') equipVM();
     for (const e of M.ents.values()) if (e.av && e.av.gunId) { e.av.gunId = null; setOpGun(e.av, e.w, e.camo); }
   } catch (e) { console.warn('guns', e); }
+  try {
+    const b = await get('blasters.glb'); ASSETS.blasters = {}; let tex = null;
+    for (const n of b.scene.children) ASSETS.blasters[n.name.replace(/_\d+$/, '')] = n;   // the loader may add _1 to repeated names
+    b.scene.traverse(o => { if (o.geometry) o.geometry.userData.keep = true; if (o.isMesh && o.material.map) tex = o.material.map; });
+    ASSETS.blasterTex = tex;
+    for (const w of WDEF) { const c = BLCFG[w.id]; if (c) w.len = c.muz * c.s; }
+    if (G.state !== 'menu') equipVM();
+    for (const e of M.ents.values()) if (e.av && e.av.gunId) { e.av.gunId = null; setOpGun(e.av, e.w, e.camo); }
+  } catch (e) { console.warn('blasters', e); }
+  try { await loadChars(); } catch (e) { console.warn('chars', e); }
   ASSETS.ready = true;
 }

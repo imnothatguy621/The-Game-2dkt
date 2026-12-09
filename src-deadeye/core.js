@@ -13,15 +13,15 @@ const MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigat
 const SET = (() => { const d = { sens:1, tsens:1, fov:90, q:MOBILE ? 1 : 2, vol:.8, invert:false, dyn:true, showFps:false, botSkill:1, map:'random' }; try { return Object.assign(d, JSON.parse(localStorage.getItem('dp_set') || '{}')); } catch (e) { return d; } })();
 // graphics v3 defaults: sun shadows and the effects chain on unless the player picked Fast (tablets fall back automatically if slow)
 if (SET.botV !== 2) { SET.botV = 2; SET.botSkill = 4; }   // new default: bots that match your skill
-if (SET.gfxV !== 3) { SET.gfxV = 3; SET.shadows = SET.q >= 1; SET.post = SET.q >= 1; }
+if (SET.gfxV !== 4) { SET.gfxV = 4; SET.shadows = SET.q >= 1; SET.post = false; }   // v4: sharp picture by default (the shading/glow pass made it grainy and blurry)
 if (SET.shadows == null) SET.shadows = SET.q >= 1;
-if (SET.post == null) SET.post = SET.q >= 1;
+if (SET.post == null) SET.post = false;
 const saveSet = () => { try { localStorage.setItem('dp_set', JSON.stringify(SET)); } catch (e) {} };
 
 const canvas = $('c');
 if (!(() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } })()) { __bootShow('This device or browser has 3D graphics (WebGL) turned off, so the game can\'t start.<br><small>On iPad: Settings → Safari → Advanced → Feature Flags, or try another browser.</small>'); throw new Error('no webgl'); }
-const renderer = new THREE.WebGLRenderer({ canvas, antialias:SET.q >= 2 || (SET.q === 1 && !MOBILE), powerPreference:'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio || 1, SET.q >= 2 ? 1.75 : SET.q === 1 ? (MOBILE ? 1.1 : 1.25) : 1));
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:SET.q >= 1, powerPreference:'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, SET.q >= 2 ? 1.75 : SET.q === 1 ? 1.5 : 1));
 renderer.outputEncoding = THREE.sRGBEncoding;
 // iPads drop the 3D context when memory runs low: say so and offer a reload instead of a frozen screen
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;z-index:99999;display:grid;place-items:center;background:rgba(5,8,14,.85);color:#fff;font:600 17px system-ui;text-align:center;padding:20px'; d.innerHTML = 'The graphics stopped (the device ran low on memory).<br><small style="opacity:.7">Tip: Settings → Graphics → Fastest uses less memory.</small><br><br><button onclick="location.reload()" style="font:inherit;padding:12px 22px;border-radius:12px;border:0;background:#2f7cf6;color:#fff">Reload</button>'; document.body.appendChild(d); }, false);
