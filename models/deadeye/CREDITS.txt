@@ -14,5 +14,15 @@ chars/    "Blocky Characters" 2.0 by Kenney (www.kenney.nl), CC0 1.0 (public dom
 blasters.glb "Blaster Kit" 2.0 by Kenney (www.kenney.nl), CC0 1.0 (public domain)
           https://opengameart.org/content/blaster-kit  (18 blasters merged and quantized)
 
+citykit.glb  "City Kit (Suburban)" 2.0 and "City Kit (Commercial)" 2.1 by Kenney (www.kenney.nl), CC0 1.0
+          https://opengameart.org/content/city-kit-suburban , https://opengameart.org/content/city-kit-commercial
+          (19 houses, shops, towers and a tree merged and quantized; used on Battle Island)
+
 Everything else (arms, maps, props) is built in code. Map style inspired by
 https://sketchfab.com/Johannesnienaber/collections/fps-maps-df253ccba70b44d0b6eff0978239320b (no files used).
+
+Nature Kit (2.1) and Furniture Pack (1.0) by Kenney (www.kenney.nl) — CC0 1.0
+  props.glb: trees, rocks, grass, flowers, bushes, logs, mushrooms, furniture
+Ground photos from Poly Haven (polyhaven.com) — CC0 1.0
+  tex_grass.jpg (sparse_grass, recoloured), tex_stone.jpg (cobblestone_floor_08),
+  tex_dirt.jpg (dirt_floor), tex_wood.jpg (wood_floor)

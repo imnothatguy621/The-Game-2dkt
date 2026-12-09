@@ -35,12 +35,99 @@ function brHouse(cx, cz, w, d, side, m, roofM, ramp) {
   side === 3 ? doorWall(Z0 + T, Z1 - T, X1, 'z') : wall(X1 - T, X1, Z0 + T, Z1 - T);
   slab(X0 - .2, X1 + .2, Z0 - .2, Z1 + .2, H + .3, roofM, .3);   // flat roof you can stand on
   if (ramp) rp(X1 + .2, X1 + 5.2, cz - 1.2, cz + 1.2, 'x', H + .3, 0, MAT.metal, .25);
+  brFurnish(X0 + T, X1 - T, Z0 + T, Z1 - T, side);
   return [{ x:cx, y:0, z:cz }, { x:cx + (w / 4), y:0, z:cz - d / 4 }, { x:cx, y:H + .3, z:cz }];
+}
+// a room's worth of furniture: rug, table with chairs, a bed or sofa, a bookshelf and a lamp (kept clear of the door)
+function brFurnish(x0, x1, z0, z1, door) {
+  const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, w = x1 - x0, d = z1 - z0, pick = Math.abs(Math.round(x0 * 3 + z0 * 7));
+  // wooden floor so it feels like a room
+  { const fl = new THREE.Mesh(new THREE.PlaneGeometry(w, d), brMat('wood', w / 2, d / 2)); fl.rotation.x = -Math.PI / 2; fl.position.set(cx, .05, cz); fl.receiveShadow = SET.shadows; ARENA.add(fl); }
+  if (!ASSETS.props) return;
+  const KS = .19;   // Kenney furniture is in big units; this makes a bed about 2 m long
+  prop('f-rugRectangle', cx, .06, cz, 0, 0, 0, KS);
+  // the back wall is opposite the door; turn things to face into the room
+  const back = door === 0 ? 'z0' : door === 1 ? 'z1' : door === 2 ? 'x1' : 'x0';
+  const face = { z0:0, z1:Math.PI, x0:Math.PI / 2, x1:-Math.PI / 2 }[back];
+  const along = back[0] === 'z', bz = back === 'z0' ? z0 + .9 : back === 'z1' ? z1 - .9 : 0, bxp = back === 'x0' ? x0 + .9 : back === 'x1' ? x1 - .9 : 0;
+  const at = t => along ? [x0 + t * w, bz] : [bxp, z0 + t * d];
+  const kind = pick % 3;   // bedroom, living room or kitchen
+  if (kind === 0) { const [a1, b1] = at(.3); prop('f-bedDouble', a1, .05, b1, 0, face, .9, KS); const [a2, b2] = at(.78); prop('f-bookcaseOpen', a2, .05, b2, 0, face, .9, KS); { const [a3, b3] = at(.95); prop('f-lampRoundFloor', a3, .05, b3, 0, face, 0, KS); } }
+  else if (kind === 1) { const [a1, b1] = at(.4); prop('f-loungeSofa', a1, .05, b1, 0, face, .9, KS); const [a2, b2] = at(.85); prop('f-pottedPlant', a2, .05, b2, 0, 0, 0, KS); prop('f-tableCoffee', cx, .05, cz, 0, face, .8, KS); }
+  else { const [a1, b1] = at(.2); prop('f-kitchenFridge', a1, .05, b1, 0, face, .9, KS); const [a2, b2] = at(.45); prop('f-kitchenStove', a2, .05, b2, 0, face, .9, KS); const [a3, b3] = at(.68); prop('f-kitchenCabinet', a3, .05, b3, 0, face, .9, KS);
+    prop('f-table', cx, .05, cz, 0, 0, .8, KS); prop('f-chair', cx - 1, .05, cz, 0, Math.PI / 2, 0, KS); prop('f-chair', cx + 1, .05, cz, 0, -Math.PI / 2, 0, KS); }
+}
+// Kenney props drawn with instancing: every copy of a model shares one draw call per part
+const PROPI = { list:new Map(), info:new Map() };
+function propInfo(name) {
+  if (PROPI.info.has(name)) return PROPI.info.get(name);
+  const src = ASSETS.props && ASSETS.props[name]; if (!src) return null;
+  src.position.set(0, 0, 0); src.rotation.set(0, 0, 0); src.scale.set(1, 1, 1); src.updateMatrixWorld(true);
+  const bb = new THREE.Box3().setFromObject(src), parts = [];
+  src.traverse(o => { if (o.isMesh) parts.push({ geo:o.geometry, mat:o.material, m:o.matrixWorld.clone() }); });
+  const inf = { bb, h:Math.max(.01, bb.max.y - bb.min.y), parts }; PROPI.info.set(name, inf); return inf;
+}
+// place a prop so it is h metres tall (or scaled by sc if h is 0); solid adds a hidden box to bump into
+function prop(name, x, y, z, h, rot, solid, sc) {
+  const inf = propInfo(name); if (!inf) return null;
+  const k = sc || h / inf.h, bb = inf.bb, cx = (bb.min.x + bb.max.x) / 2, cz = (bb.min.z + bb.max.z) / 2;
+  const M = new THREE.Matrix4().compose(new THREE.Vector3(x, y - bb.min.y * k, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot || 0), new THREE.Vector3(k, k, k));
+  M.multiply(new THREE.Matrix4().makeTranslation(-cx, 0, -cz));
+  if (!PROPI.list.has(name)) PROPI.list.set(name, []); PROPI.list.get(name).push(M);
+  const w = (bb.max.x - bb.min.x) * k, d = (bb.max.z - bb.min.z) * k, c = Math.abs(Math.cos(rot || 0)), s2 = Math.abs(Math.sin(rot || 0));
+  const W = w * c + d * s2, D = w * s2 + d * c;
+  if (solid) box(x - W / 2 * solid, x + W / 2 * solid, y, y + inf.h * k * (solid < .5 ? 1 : .9), z - D / 2 * solid, z + D / 2 * solid, null, { hidden:true, pen:0 });
+  return { w:W, d:D, h:inf.h * k };
+}
+function propFlush() {
+  const sh = SET.shadows;
+  for (const [name, Ms] of PROPI.list) {
+    const inf = propInfo(name);
+    for (const p of inf.parts) {
+      const im = new THREE.InstancedMesh(p.geo, p.mat, Ms.length), t = new THREE.Matrix4();
+      Ms.forEach((M, i) => { t.multiplyMatrices(M, p.m); im.setMatrixAt(i, t); });
+      im.castShadow = sh && !name.startsWith('n-grass') && !name.startsWith('n-flower'); im.receiveShadow = sh; im.frustumCulled = false;
+      ARENA.add(im);
+    }
+  }
+  PROPI.list.clear();
+}
+const BRT = {};
+const BRTX = {};   // ground photos from Poly Haven (CC0): grass, cobblestones, dirt and wood floor
+function brMat(kind, rx, ry) {
+  rx = rx || 1; ry = ry || rx; const k = kind + rx.toFixed(1) + 'x' + ry.toFixed(1); if (BRT[k]) return BRT[k];
+  const t = new THREE.TextureLoader().load(ASSETS.base + 'tex_' + kind + '.jpg'); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); t.repeat.set(rx, ry);
+  return BRT[k] = new (SET.q >= 1 ? THREE.MeshStandardMaterial : THREE.MeshLambertMaterial)(Object.assign({ map:t, color:kind === 'grass' ? 0xc4cfb4 : 0xffffff }, SET.q >= 1 ? { roughness:.95, metalness:0 } : {}));
+}
+// Kenney grass clumps, flowers, bushes, mushrooms and logs scattered over the island
+function brGrass(H, R) {
+  if (!ASSETS.props) return;
+  const G = ['n-grass', 'n-grass_large', 'n-grass_leafs'], F = ['n-flower_redA', 'n-flower_yellowA', 'n-flower_purpleA'];
+  let cx = 0, cz = 0;
+  for (let i = 0; i < 9000; i++) {
+    if (i % 10 === 0) { cx = (R() * 2 - 1) * (H - 4); cz = (R() * 2 - 1) * (H - 4); }
+    const x = cx + (R() - .5) * 5, z = cz + (R() - .5) * 5;
+    if (floorAt(x, z, 1, 0) > .05) continue;
+    const r = R();
+    if (r < .8) prop(G[Math.floor(R() * 3)], x, 0, z, .35 + R() * .3, R() * 6);
+    else if (r < .95) prop(F[Math.floor(R() * 3)], x, 0, z, .35 + R() * .2, R() * 6);
+    else if (r < .98) prop(R() < .5 ? 'n-plant_bush' : 'n-plant_bushLarge', x, 0, z, .9 + R() * .6, R() * 6);
+    else if (r < .99) prop('n-mushroom_red', x, 0, z, .3, R() * 6);
+    else prop('n-log', x, 0, z, .5, R() * 6, .7);
+  }
+  propFlush();
+}
+// a Kenney rock or boulder with a hidden box to stand on
+const ROCKS = ['n-rock_largeA', 'n-rock_largeB', 'n-rock_largeC', 'n-stone_largeA', 'n-rock_tallA'];
+function brRock(x, z, s, R) {
+  if (prop(ROCKS[Math.floor(R() * ROCKS.length)], x, 0, z, s * 1.1, R() * 6, .8)) return;
+  const geo = new THREE.DodecahedronGeometry(s, 0); addGeo(geo, mt(0x8d8f94, .95), x, s * .3, z); box(x - s * .7, x + s * .7, 0, s * .85, z - s * .7, z + s * .7, null, { hidden:true, pen:0 });
 }
 function buildIsland() {
   let seed = 9173; const R = () => (seed = (seed * 16807) % 2147483647) / 2147483647, rr = (a, b) => a + R() * (b - a);
   const H = WORLD.hx;
-  floorMesh(H, H);
+  // a real grassy ground instead of tiles
+  { const p = new THREE.Mesh(new THREE.PlaneGeometry(H * 2 + 4, H * 2 + 4), brMat('grass', (H * 2 + 4) / 5)); p.rotation.x = -Math.PI / 2; p.receiveShadow = SET.shadows; ARENA.add(p); }
   if (typeof water === 'function') water(-3, -1500, 1500, -1500, 1500, 0x2b9be8);
   invisWalls(H, H, 60);
   BR.pois = []; BR.spots = []; BR.chestSpots = [];
@@ -48,7 +135,11 @@ function buildIsland() {
   const spots = [[0, 0]];   // a big middle town, an inner ring of 5 towns and an outer ring of 7
   for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2 + .3, r = H * .36; spots.push([Math.cos(a) * r, Math.sin(a) * r]); }
   for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2 + .9, r = H * .72; spots.push([Math.cos(a) * r, Math.sin(a) * r]); }
+  const DIRT = brMat('dirt', 1);
   spots.forEach(([px, pz], i) => {
+    // a cobbled plaza with a dirt road toward the middle town
+    { const r = i === 0 ? 24 : 15, pl = new THREE.Mesh(new THREE.CircleGeometry(r, 40), brMat('stone', r / 1.5)); pl.rotation.x = -Math.PI / 2; pl.position.set(px, .03, pz); pl.receiveShadow = SET.shadows; ARENA.add(pl); }
+    if (i) { const L = Math.hypot(px, pz) - (i <= 6 ? 30 : 20), a = Math.atan2(px, pz), rd = new THREE.Mesh(new THREE.PlaneGeometry(3.4, L), brMat('dirt', 1, Math.round(L / 3.4))); rd.rotation.set(-Math.PI / 2, 0, a); rd.position.set(px - Math.sin(a) * (15 + L / 2), .02, pz - Math.cos(a) * (15 + L / 2)); rd.receiveShadow = SET.shadows; ARENA.add(rd); }
     const name = POI_NAMES[i % POI_NAMES.length]; BR.pois.push({ n:name, x:px, z:pz });
     const n = i === 0 ? 6 : 4;
     for (let k = 0; k < n; k++) {
@@ -57,6 +148,19 @@ function buildIsland() {
       if (!freeRect(cx - w / 2 - 1, cx + w / 2 + 1, cz - d / 2 - 1, cz + d / 2 + 1, 0)) continue;
       const s = brHouse(cx, cz, w, d, side, m, mt(roofs[(i + k) % roofs.length], .8), k % 2 === 0);
       BR.spots.push(s[1], s[2]); BR.chestSpots.push(s[0]);
+    }
+    // real suburban houses ring each town; the middle town gets shops and two towers
+    if (ASSETS.city) {
+      const ring = i === 0 ? 30 : 23, m = i === 0 ? 9 : 6;
+      for (let k = 0; k < m; k++) {
+        const a = k / m * Math.PI * 2 + rr(-.15, .15) + .35, x = px + Math.cos(a) * ring, z = pz + Math.sin(a) * ring;
+        const name = i === 0 ? (k % 4 === 0 ? TOWERS[k % 2] : SHOPS[k % SHOPS.length]) : SUBURB[(i * 3 + k) % SUBURB.length];
+        const size = name.includes('skyscraper') ? 9 : name.startsWith('c-') ? 9 : 7.5;
+        const est = size * 1.4;
+        if (!freeRect(x - est / 2, x + est / 2, z - est / 2, z + est / 2, 0)) continue;
+        kitBuild(name, x, z, size, Math.atan2(px - x, pz - z));   // front door faces the middle of town
+        if (k % 2 === 0) BR.chestSpots.push({ x:x + Math.cos(a) * -(est / 2 + 2), y:0, z:z + Math.sin(a) * -(est / 2 + 2) });
+      }
     }
     // a few crates and a well in each town
     for (let k = 0; k < 4; k++) { const cx = px + rr(-6, 6), cz = pz + rr(-6, 6); if (freeRect(cx - 1, cx + 1, cz - 1, cz + 1, 0)) { bc(cx, cz, 1.4, 1.4, 0, 1.3, mt(0x9a6a3a, .9), { bevel:.06 }); BR.spots.push({ x:cx + 1.6, y:0, z:cz }); } }
@@ -68,16 +172,37 @@ function buildIsland() {
     const x = rr(-H + 4, H - 4), z = rr(-H + 4, H - 4);
     if (BR.pois.some(p => Math.hypot(p.x - x, p.z - z) < 21)) continue;
     if (!freeRect(x - 1.5, x + 1.5, z - 1.5, z + 1.5, 0)) continue;
-    tree(x, z, rr(.9, 1.5)); trees++;
+    if (ASSETS.props) prop(['n-tree_default', 'n-tree_oak', 'n-tree_fat', 'n-tree_pineTallA', 'n-tree_detailed'][trees % 5], x, 0, z, rr(6, 10), R() * 6, .18); else tree(x, z, rr(.9, 1.5)); trees++;
     if (trees % 9 === 0) BR.spots.push({ x:x + 2, y:0, z:z });
   }
   for (let i = 0; i < 200; i++) {
     const x = rr(-H + 6, H - 6), z = rr(-H + 6, H - 6), w = rr(1.6, 3.4), d = rr(1.4, 3), h = rr(1, 2.4);
     if (BR.pois.some(p => Math.hypot(p.x - x, p.z - z) < 18) || !freeRect(x - w, x + w, z - d, z + d, 0)) continue;
-    bc(x, z, w, d, 0, h, mt(0x8d8f94, .95), { bevel:.15 });
-    if (i % 3 === 0) BR.chestSpots.push({ x:x + w / 2 + 1, y:0, z:z });
+    brRock(x, z, Math.max(w, d) * .8, R); if (i % 4 === 0) { brRock(x + w, z + rr(-1, 1), w * .6, R); brRock(x - w * .8, z + d, d * .7, R); }
+    if (i % 3 === 0) BR.chestSpots.push({ x:x + w / 2 + 2, y:0, z:z });
   }
+  brGrass(H, R);
 }
+// a building from the city kits, scaled to size, turned to face the street, with a solid box to match
+function kitBuild(name, x, z, size, rot) {
+  const src = ASSETS.city && ASSETS.city[name]; if (!src) return null;
+  const o = src.clone(true); o.position.set(0, 0, 0);
+  // suburban houses use one of the kit's three colour variations (blue, peach or dark roofs)
+  if (name.startsWith('s-building')) { const v = kitVar(Math.round(x * 7 + z * 3)); if (v) o.traverse(m => { if (m.isMesh) m.material = v(m.material); }); } o.rotation.set(0, rot || 0, 0); o.scale.setScalar(size); o.updateMatrixWorld(true);
+  const bb = new THREE.Box3().setFromObject(o);
+  o.position.set(x - (bb.min.x + bb.max.x) / 2, -bb.min.y, z - (bb.min.z + bb.max.z) / 2);
+  ARENA.add(o);
+  const w = bb.max.x - bb.min.x, d = bb.max.z - bb.min.z, h = bb.max.y - bb.min.y;
+  box(x - w / 2 * .92, x + w / 2 * .92, 0, h * (name.includes('tree') ? 1 : .8), z - d / 2 * .92, z + d / 2 * .92, null, { hidden:true, pen:0 });
+  return { w, d, h };
+}
+const KITV = { tex:[], mats:new Map() };
+function kitVar(i) {
+  i = Math.abs(i) % 3;
+  if (!KITV.tex[i]) { const t = new THREE.TextureLoader().load(ASSETS.base + 'city/variation-' + 'abc'[i] + '.png'); t.flipY = false; t.encoding = THREE.sRGBEncoding; t.magFilter = THREE.NearestFilter; KITV.tex[i] = t; }
+  return m => { const k = m.uuid + i; if (!KITV.mats.has(k)) { const c = m.clone(); c.map = KITV.tex[i]; KITV.mats.set(k, c); } return KITV.mats.get(k); };
+}
+const SUBURB = 'abcdfhkmpt'.split('').map(c => 's-building-type-' + c), SHOPS = 'acegjl'.split('').map(c => 'c-building-' + c), TOWERS = ['c-building-skyscraper-a', 'c-building-skyscraper-c'];
 defMap('island', 'Battle Island', 'Battle Royale island: towns, forests and rocks', 'grass', { hx:240, hz:240, big:true, navStep:8 }, buildIsland);
 
 /* ---------- loot on the ground ---------- */
