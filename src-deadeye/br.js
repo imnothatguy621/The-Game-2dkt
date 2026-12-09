@@ -1,8 +1,8 @@
 /* ================= Battle Royale: 20 players ride the blimp over Battle Island, drop, glide, loot,
    build (or Zero Build with an overshield), and beat the shrinking storm. Last one standing wins.
    Practice vs bots only (offline), so everything stays in sync. ================= */
-MODES.br = { n:'Battle Royale', s:'20 players drop on an island. Loot, build, beat the storm. Last one standing wins', offline:true, rules:{ br:true, score:999, time:1800, size:20, map:'island' } };
-MODES.brz = { n:'Battle Royale · Zero Build', s:'Same island, no building, a regenerating overshield instead', offline:true, rules:{ br:true, zb:true, score:999, time:1800, size:20, map:'island' } };
+MODES.br = { n:'Battle Royale', s:'24 players drop on a huge island. Loot, build, beat the storm. Last one standing wins', offline:true, rules:{ br:true, score:999, time:1800, size:24, map:'island' } };
+MODES.brz = { n:'Battle Royale · Zero Build', s:'Same island, no building, a regenerating overshield instead', offline:true, rules:{ br:true, zb:true, score:999, time:1800, size:24, map:'island' } };
 
 const RAR = [
   { n:'Common', c:0x9aa3ad, k:1 }, { n:'Uncommon', c:0x3fcf5a, k:1.08 }, { n:'Rare', c:0x3a8dff, k:1.16 },
@@ -19,7 +19,7 @@ const brRoll = bias => { const r = Math.random() + (bias || 0) * .25, w = [.42, 
 const brAlive = () => [...M.ents.values()].filter(e => !e.out && (e.alive || e.inBus || e.sky));
 
 /* ---------- Battle Island ---------- */
-const POI_NAMES = ['Sunny Square', 'Pine Hollow', 'Rusty Docks', 'Crater Camp', 'Maple Mews', 'Windy Ridge', 'Lucky Lake', 'Tilted Tents', 'Frosty Farm', 'Pebble Point', 'Cozy Cove', 'Hilltop Huts', 'Breezy Bay'];
+const POI_NAMES = ['Sunny Square', 'Pine Hollow', 'Rusty Docks', 'Crater Camp', 'Maple Mews', 'Windy Ridge', 'Lucky Lake', 'Tilted Tents', 'Frosty Farm', 'Pebble Point', 'Cozy Cove', 'Hilltop Huts', 'Breezy Bay', 'Sandy Shores', 'Mossy Mill', 'Echo Canyon', 'Daisy Dell'];
 function brHouse(cx, cz, w, d, side, m, roofM, ramp) {
   const T = .3, H = 3.2, y0 = 0, dg = 1.9;
   const wall = (x0, x1, z0, z1) => bx(x0, x1, y0, H, z0, z1, m, { bevel:.04 });
@@ -41,13 +41,13 @@ function buildIsland() {
   let seed = 9173; const R = () => (seed = (seed * 16807) % 2147483647) / 2147483647, rr = (a, b) => a + R() * (b - a);
   const H = WORLD.hx;
   floorMesh(H, H);
-  if (typeof water === 'function') water(-3, -600, 600, -600, 600, 0x2b9be8);
+  if (typeof water === 'function') water(-3, -1500, 1500, -1500, 1500, 0x2b9be8);
   invisWalls(H, H, 60);
   BR.pois = []; BR.spots = []; BR.chestSpots = [];
   const cols = [0xe8b07a, 0xd9e2ec, 0xf2d27a, 0xb9d98c, 0xe89a8a, 0x9ec7e8, 0xd6b3e8], roofs = [0xc0583a, 0x3f6ea8, 0x4f8f4a, 0x8a5a3a];
   const spots = [[0, 0]];   // a big middle town, an inner ring of 5 towns and an outer ring of 7
-  for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2 + .3, r = H * .38; spots.push([Math.cos(a) * r, Math.sin(a) * r]); }
-  for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2 + .9, r = H * .72; spots.push([Math.cos(a) * r, Math.sin(a) * r]); }
+  for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2 + .3, r = H * .36; spots.push([Math.cos(a) * r, Math.sin(a) * r]); }
+  for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2 + .9, r = H * .72; spots.push([Math.cos(a) * r, Math.sin(a) * r]); }
   spots.forEach(([px, pz], i) => {
     const name = POI_NAMES[i % POI_NAMES.length]; BR.pois.push({ n:name, x:px, z:pz });
     const n = i === 0 ? 6 : 4;
@@ -64,21 +64,21 @@ function buildIsland() {
   });
   // forests, rocks and hills of cover between the towns
   let trees = 0;
-  for (let i = 0; i < 900 && trees < 300; i++) {
+  for (let i = 0; i < 2000 && trees < 650; i++) {
     const x = rr(-H + 4, H - 4), z = rr(-H + 4, H - 4);
     if (BR.pois.some(p => Math.hypot(p.x - x, p.z - z) < 21)) continue;
     if (!freeRect(x - 1.5, x + 1.5, z - 1.5, z + 1.5, 0)) continue;
     tree(x, z, rr(.9, 1.5)); trees++;
     if (trees % 9 === 0) BR.spots.push({ x:x + 2, y:0, z:z });
   }
-  for (let i = 0; i < 90; i++) {
+  for (let i = 0; i < 200; i++) {
     const x = rr(-H + 6, H - 6), z = rr(-H + 6, H - 6), w = rr(1.6, 3.4), d = rr(1.4, 3), h = rr(1, 2.4);
     if (BR.pois.some(p => Math.hypot(p.x - x, p.z - z) < 18) || !freeRect(x - w, x + w, z - d, z + d, 0)) continue;
     bc(x, z, w, d, 0, h, mt(0x8d8f94, .95), { bevel:.15 });
     if (i % 3 === 0) BR.chestSpots.push({ x:x + w / 2 + 1, y:0, z:z });
   }
 }
-defMap('island', 'Battle Island', 'Battle Royale island: towns, forests and rocks', 'grass', { hx:150, hz:150, big:true, navStep:6 }, buildIsland);
+defMap('island', 'Battle Island', 'Battle Royale island: towns, forests and rocks', 'grass', { hx:240, hz:240, big:true, navStep:8 }, buildIsland);
 
 /* ---------- loot on the ground ---------- */
 function brLootMesh(it) {
@@ -125,7 +125,7 @@ function brClearWorld() {
 }
 
 /* ---------- the storm ---------- */
-const STORM_PHASES = [ { wait:55, shrink:45, r:105, dps:1 }, { wait:40, shrink:35, r:65, dps:2 }, { wait:35, shrink:30, r:36, dps:4 }, { wait:30, shrink:25, r:16, dps:7 }, { wait:20, shrink:25, r:0, dps:10 } ];
+const STORM_PHASES = [ { wait:60, shrink:60, r:165, dps:1 }, { wait:45, shrink:45, r:100, dps:2 }, { wait:40, shrink:35, r:55, dps:4 }, { wait:30, shrink:30, r:25, dps:7 }, { wait:25, shrink:30, r:0, dps:10 } ];
 function brStormMesh() {
   if (BR.stormMesh) return BR.stormMesh;
   const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 96, 1, true), new THREE.ShaderMaterial({
@@ -183,8 +183,8 @@ function brBlimp() {
 }
 function brBusStart() {
   const a = Math.random() * Math.PI * 2, L = WORLD.hx * 1.15, dir = new V3(Math.cos(a), 0, Math.sin(a));
-  const off = new V3(-dir.z, 0, dir.x).multiplyScalar(rnd(-25, 25));
-  BR.bus = { a:dir.clone().multiplyScalar(-L).add(off).setY(95), b:dir.clone().multiplyScalar(L).add(off).setY(95), t:0, T:32, dir };
+  const off = new V3(-dir.z, 0, dir.x).multiplyScalar(rnd(-60, 60));
+  BR.bus = { a:dir.clone().multiplyScalar(-L).add(off).setY(110), b:dir.clone().multiplyScalar(L).add(off).setY(110), t:0, T:42, dir };
   const bl = brBlimp(); bl.rotation.y = Math.atan2(dir.x, dir.z);
   BR.phase = 'bus';
   for (const e of M.ents.values()) { e.inBus = true; e.sky = null; e.out = false; e.alive = true; e.prot = 0; if (e.bot) e.dropT = rnd(3, BR.bus.T - 2); }
@@ -339,7 +339,11 @@ function brTopHUD() {
     brClearWorld(); BR.on = false; BR.phase = 'off'; BR.storm = null; $('brTint').classList.remove('on');
     const r = _sm(mode, rules, online);
     document.body.classList.toggle('br', !!G.rules.br);
-    if (!G.rules.br) { brInvHUD(); for (const id of ['brBuildB', 'brHealB', 'brPickB']) $(id).hidden = true; return r; }
+    if (!G.rules.br) { if (camera.far !== 600) { camera.far = 600; camera.updateProjectionMatrix(); if (window.SKY) SKY.scale.setScalar(1); } brInvHUD(); for (const id of ['brBuildB', 'brHealB', 'brPickB']) $(id).hidden = true; return r; }
+    // see much further on the big island (light haze instead of a white wall)
+    if (scene.fog) { scene.fog.near = 160; scene.fog.far = 750; }
+    camera.far = 1100; camera.updateProjectionMatrix();
+    if (window.SKY) { SKY.material.depthWrite = false; SKY.renderOrder = -10; SKY.scale.setScalar(2.5); }   // the sky must sit behind far-away land
     BR.on = true; BR.inv = []; BR.items = {}; BR.mats = G.rules.zb ? 0 : 30; BR.buildOn = false; BR.piece = 0; BR.healT = 0; BR.n = M.ents.size; BR.place = 0; BR.ending = 0;
     WEAP.utilN = 0; brSyncSlots(); setSlot(0);
     for (const s of BR.spots) if (Math.random() < .7) brDrop(brRandomItem(s.x, s.y, s.z, 0));
