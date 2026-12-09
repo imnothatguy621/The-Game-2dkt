@@ -39,7 +39,7 @@ function addBot(team) {
 function teamCounts() { const c = [0, 0]; for (const e of M.ents.values()) c[e.team || 0]++; return c; }
 function fillBots() {
   if (!M.authority || !G.rules.bots) return;
-  const size = clamp(G.rules.size || 8, 2, G.rules.br ? 24 : 12);
+  const size = clamp(G.rules.size || 8, 2, G.rules.br ? 50 : 12);
   const humans = [...M.ents.values()].filter(e => !e.bot).length;
   let bots = [...M.ents.values()].filter(e => e.bot);
   while (humans + bots.length > Math.max(size, humans) && bots.length) { const b = bots.pop(); removeEnt(b.id); NET.bcast({ t:'leave', id:b.id }); }

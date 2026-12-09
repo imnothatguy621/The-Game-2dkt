@@ -159,18 +159,18 @@ const UI = {
       <div class="row"><button data-a="go" data-v="settings">⚙ Settings</button><button data-a="go" data-v="help">? Controls</button><button class="no" data-a="leave">Leave match</button></div></div>`;
   },
   s_results(a) {
-    const S = M.myStats, rows = [...M.ents.values()].map(e => [e, M.score(e.id)]).sort((x, y) => G.rules.koth || G.rules.duel ? y[1].s - x[1].s : y[1].k - x[1].k);
-    const title = a.iWon ? 'VICTORY' : G.rules.teams ? (a.win === ME.team ? 'VICTORY' : 'DEFEAT') : (a.winId ? esc(M.name(a.winId)) + ' WINS' : 'MATCH OVER');
+    const S = M.myStats, rows = [...M.ents.values()].map(e => [e, M.score(e.id)]).sort((x, y) => G.rules.br ? (x[0].brPlace || 99) - (y[0].brPlace || 99) : G.rules.koth || G.rules.duel ? y[1].s - x[1].s : y[1].k - x[1].k);
+    const title = G.rules.br ? (a.iWon ? '#1 VICTORY ROYALE' : '#' + (S.brPlace || '?') + ' PLACE') : a.iWon ? 'VICTORY' : G.rules.teams ? (a.win === ME.team ? 'VICTORY' : 'DEFEAT') : (a.winId ? esc(M.name(a.winId)) + ' WINS' : 'MATCH OVER');
     return `<div class="results"><h1 class="${a.iWon ? 'win' : ''}">${title}</h1>
       ${G.rules.koth ? `<p class="d">Blue ${Math.floor(M.ts[0])} · Red ${Math.floor(M.ts[1])}</p>` : ''}
       <div class="stats"><div><b>${S.kills}</b>KOs</div><div><b>${S.deaths}</b>Outs</div><div><b>${S.hs}</b>Headshots</div><div><b>${Math.round(S.longest)}m</b>Longest headshot</div><div><b>${S.best}</b>Best streak</div></div>
-      ${S.brPlace ? `<div class="earn" style="color:${S.brPlace === 1 ? '#ffd23f' : '#fff'}">🪂 #${S.brPlace} of ${S.brN}${S.brPlace === 1 ? ' · LAST ONE STANDING!' : ''}</div>` : ''}
+      ${S.brPlace ? `<div class="earn" style="color:${S.brPlace === 1 ? '#ffd23f' : '#fff'}">🪂 #${S.brPlace} of ${S.brN}${S.brPlace === 1 ? ' · LAST ONE STANDING! You win, however many KOs you got' : ''}</div>` : ''}
       <div class="earn">◆ +${S.credits.toLocaleString()} credits</div>
       ${S.rank ? (() => { const R = S.rank, t = R.rank.t, nx = R.rank.nx, span = nx ? nx.at - t.at : 1, from = Math.max(0, Math.min(1, (R.before - t.at) / span)), to = nx ? Math.max(0, Math.min(1, (R.rp - t.at) / span)) : 1;
         return `<div class="rankr ${R.d >= 0 ? 'up' : 'dn'}" style="--rc:${t.c}"><div class="rk">${R.up ? '<b class="rkup">RANK UP!</b> ' : R.down ? '<b class="rkdn">Rank down</b> ' : ''}${t.i} ${t.n} · <b>${R.d >= 0 ? '+' : ''}${R.d} RP</b></div>
         <i class="rkbar"><s style="--a:${(R.up ? 0 : R.down ? 1 : from) * 100}%;--b:${to * 100}%"></s></i><small>${R.rp} RP${nx ? ' · ' + (nx.at - R.rp) + ' to ' + nx.n : ' · top rank!'}</small></div>`; })() : ''}
       <div id="vote" class="vote"></div>
-      <table class="lbt">${rows.slice(0, 8).map(([e, s], i) => `<tr class="${e === ME ? 'me' : ''}"><td>${i + 1}</td><td>${esc(e.name)}</td><td>${s.k} KOs</td><td>${G.rules.koth ? Math.floor(s.s) + 's on hill' : G.rules.duel ? (s.s || 0) + ' rounds' : s.hs + ' HS'}</td></tr>`).join('')}</table>
+      <table class="lbt">${rows.slice(0, 8).map(([e, s], i) => `<tr class="${e === ME ? 'me' : ''}"><td>${G.rules.br ? '#' + (e.brPlace || i + 1) : i + 1}</td><td>${esc(e.name)}</td><td>${s.k} KOs</td><td>${G.rules.koth ? Math.floor(s.s) + 's on hill' : G.rules.duel ? (s.s || 0) + ' rounds' : s.hs + ' HS'}</td></tr>`).join('')}</table>
       <div class="row center">${G.online ? '' : '<button data-a="voteNow">Start now</button>'}<button data-a="toMenu">Main menu</button></div></div>`;
   },
   results(win, winId, iWon) { $('hud').hidden = true; this.show('results', { win, winId, iWon }); sfx(iWon ? 'ko' : 'click', .8); },

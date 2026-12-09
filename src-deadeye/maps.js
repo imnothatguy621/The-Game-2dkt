@@ -857,7 +857,9 @@ defMap('grid', 'Flat Testing Grid', 'Huge flat grid with two distant spawns for 
 // 24. Big variants: 1.75x footprint, wider lanes, an extra flanking tier
 // is this rectangle on open, safe ground (no solids, spawns or pads nearby)?
 function freeRect(x0, x1, z0, z1, y) {
-  if (SOLIDS.some(s => !s.off && s.x1 > x0 && s.x0 < x1 && s.z1 > z0 && s.z0 < z1 && (s.t === 'ramp' || s.y1 > y + .05) && (s.t === 'ramp' ? true : s.y0 < y + 3))) return false;
+  const hit = s => !s.off && s.x1 > x0 && s.x0 < x1 && s.z1 > z0 && s.z0 < z1 && (s.t === 'ramp' || s.y1 > y + .05) && (s.t === 'ramp' ? true : s.y0 < y + 3);
+  if (SOLIDS.length < 3000 || x1 - x0 > 60 || z1 - z0 > 60) { if (SOLIDS.some(hit)) return false; }
+  else for (let x = x0; x <= x1 + SG.cell; x += SG.cell) for (let z = z0; z <= z1 + SG.cell; z += SG.cell) { for (const s of solidsNear(Math.min(x, x1), Math.min(z, z1))) if (hit(s)) return false; }   // big maps: only look at nearby blocks
   for (const [x, z] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1], [(x0 + x1) / 2, (z0 + z1) / 2]]) if (Math.abs(floorAt(x, z, y + .5, 0) - y) > .05) return false;
   const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
   if (SPAWNS.some(p => Math.hypot(p[0] - cx, p[2] - cz) < 4.5) || PADS.some(p => Math.hypot(p.x - cx, p.z - cz) < 5)) return false;

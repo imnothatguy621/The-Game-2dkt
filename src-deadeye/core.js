@@ -488,14 +488,16 @@ function rampH(s, x, z) { return s.axis === 'x' ? lerp(s.h0, s.h1, clamp((x - s.
 // spatial grid over the solids so collision checks look at nearby blocks only (rebuilt when solids change)
 const SG = { cell:6, map:null, n:-1, off:false, none:[] };
 const sgKey = (i, j) => (i + 4096) * 8192 + (j + 4096);
+function sgAdd(m, s) { const c = SG.cell; for (let i = Math.floor((s.x0 - 1.6) / c); i <= Math.floor((s.x1 + 1.6) / c); i++) for (let j = Math.floor((s.z0 - 1.6) / c); j <= Math.floor((s.z1 + 1.6) / c); j++) { const k = sgKey(i, j); let a = m.get(k); if (!a) m.set(k, a = []); a.push(s); } }
 function sgBuild() {
-  const c = SG.cell, m = new Map();
-  for (const s of SOLIDS) for (let i = Math.floor((s.x0 - 1.6) / c); i <= Math.floor((s.x1 + 1.6) / c); i++) for (let j = Math.floor((s.z0 - 1.6) / c); j <= Math.floor((s.z1 + 1.6) / c); j++) { const k = sgKey(i, j); let a = m.get(k); if (!a) m.set(k, a = []); a.push(s); }
-  SG.map = m; SG.n = SOLIDS.length;
+  // new blocks added at the end only need adding (keeps building a huge map fast); anything else rebuilds
+  if (SG.map && SOLIDS.length > SG.n && SG.n > 0 && SOLIDS[SG.n - 1] === SG.last) { for (let i = SG.n; i < SOLIDS.length; i++) sgAdd(SG.map, SOLIDS[i]); }
+  else { const m = new Map(); for (const s of SOLIDS) sgAdd(m, s); SG.map = m; }
+  SG.n = SOLIDS.length; SG.last = SOLIDS[SG.n - 1];
 }
 function solidsNear(x, z) {
   if (SG.off) return SOLIDS;
-  if (SG.n !== SOLIDS.length || !SG.map) sgBuild();
+  if (SG.n !== SOLIDS.length || !SG.map || SOLIDS[SG.n - 1] !== SG.last) sgBuild();
   return SG.map.get(sgKey(Math.floor(x / SG.cell), Math.floor(z / SG.cell))) || SG.none;
 }
 function floorAt(x, z, maxY, r) {
@@ -540,8 +542,8 @@ function ceilingAt(x, z, fromY, r) {
 // returns sorted list of wall hits along the ray up to maxD: [{d, s, n}]
 const _rs = new Set();
 function solidsAlong(o, dir, maxD) {
-  if (SG.off || maxD > 70) return SOLIDS;
-  if (SG.n !== SOLIDS.length || !SG.map) sgBuild();
+  if (SG.off || (maxD > 70 && SOLIDS.length < 3000) || maxD > 1500) return SOLIDS;
+  if (SG.n !== SOLIDS.length || !SG.map || SOLIDS[SG.n - 1] !== SG.last) sgBuild();
   _rs.clear(); const st = SG.cell * .45, n = Math.ceil(maxD / st);
   for (let i = 0; i <= n; i++) { const t = Math.min(maxD, i * st), a = SG.map.get(sgKey(Math.floor((o.x + dir.x * t) / SG.cell), Math.floor((o.z + dir.z * t) / SG.cell))); if (a) for (const s of a) _rs.add(s); }
   return _rs;

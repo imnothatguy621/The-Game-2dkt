@@ -1,8 +1,8 @@
-/* ================= Battle Royale: 20 players ride the blimp over Battle Island, drop, glide, loot,
+/* ================= Battle Royale: 50 players ride the blimp over the 2 km Battle Island, drop, glide, loot,
    build (or Zero Build with an overshield), and beat the shrinking storm. Last one standing wins.
    Practice vs bots only (offline), so everything stays in sync. ================= */
-MODES.br = { n:'Battle Royale', s:'24 players drop on a huge island. Loot, build, beat the storm. Last one standing wins', offline:true, rules:{ br:true, score:999, time:1800, size:24, map:'island' } };
-MODES.brz = { n:'Battle Royale · Zero Build', s:'Same island, no building, a regenerating overshield instead', offline:true, rules:{ br:true, zb:true, score:999, time:1800, size:24, map:'island' } };
+MODES.br = { n:'Battle Royale', s:'50 players drop on a 2 km island. Loot, build, beat the storm. Last one standing wins', offline:true, rules:{ br:true, score:999, time:1800, size:50, map:'island' } };
+MODES.brz = { n:'Battle Royale · Zero Build', s:'Same island, no building, a regenerating overshield instead', offline:true, rules:{ br:true, zb:true, score:999, time:1800, size:50, map:'island' } };
 
 const RAR = [
   { n:'Common', c:0x9aa3ad, k:1 }, { n:'Uncommon', c:0x3fcf5a, k:1.08 }, { n:'Rare', c:0x3a8dff, k:1.16 },
@@ -19,7 +19,7 @@ const brRoll = bias => { const r = Math.random() + (bias || 0) * .25, w = [.42, 
 const brAlive = () => [...M.ents.values()].filter(e => !e.out && (e.alive || e.inBus || e.sky));
 
 /* ---------- Battle Island ---------- */
-const POI_NAMES = ['Sunny Square', 'Pine Hollow', 'Rusty Docks', 'Crater Camp', 'Maple Mews', 'Windy Ridge', 'Lucky Lake', 'Tilted Tents', 'Frosty Farm', 'Pebble Point', 'Cozy Cove', 'Hilltop Huts', 'Breezy Bay', 'Sandy Shores', 'Mossy Mill', 'Echo Canyon', 'Daisy Dell'];
+const POI_NAMES = ['Central City', 'Sunny Square', 'Pine Hollow', 'Rusty Docks', 'Crater Camp', 'Maple Mews', 'Windy Ridge', 'Lucky Lake', 'Tilted Tents', 'Frosty Farm', 'Pebble Point', 'Cozy Cove', 'Hilltop Huts', 'Breezy Bay', 'Sandy Shores', 'Mossy Mill', 'Echo Canyon', 'Daisy Dell', 'Lazy Links', 'Pleasant Park', 'Berry Bluffs', 'Clover Corner', 'Honey Hills', 'Rainbow Row', 'Puddle Port', 'Acorn Acres', 'Comet Crossing', 'Jelly Junction', 'Marble Meadow', 'Pumpkin Patch', 'Snowy Summit', 'Tumble Town', 'Willow Woods', 'Zigzag Zone', 'Bubble Bay', 'Cookie Cliffs', 'Dino Dunes', 'Fizzy Fields', 'Gadget Grove', 'Kite Keys', 'Lantern Lane', 'Nugget Narrows', 'Orbit Orchard', 'Pickle Pier', 'Robot Ranch', 'Taco Terrace'];
 function brHouse(cx, cz, w, d, side, m, roofM, ramp) {
   const T = .3, H = 3.2, y0 = 0, dg = 1.9, KB = !!(ASSETS.props && ASSETS.props['b-wall']);
   if (KB) return brHouseK(cx, cz, w, d, side, m, roofM, ramp);
@@ -65,7 +65,7 @@ function brHouseK(cx, cz, w, d, side, m, roofM, ramp) {
 function brFurnish(x0, x1, z0, z1, door) {
   const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, w = x1 - x0, d = z1 - z0, pick = Math.abs(Math.round(x0 * 3 + z0 * 7));
   // wooden floor so it feels like a room
-  { const fl = new THREE.Mesh(new THREE.PlaneGeometry(w, d), brMat('wood', w / 2, d / 2)); fl.rotation.x = -Math.PI / 2; fl.position.set(cx, .05, cz); fl.receiveShadow = SET.shadows; ARENA.add(fl); }
+  { const fl = new THREE.Mesh(uvTile(new THREE.PlaneGeometry(w, d), w / 2, d / 2), brMat('wood')); fl.rotation.x = -Math.PI / 2; fl.position.set(cx, .05, cz); fl.receiveShadow = SET.shadows; ARENA.add(fl); }
   if (!ASSETS.props) return;
   const KS = .19;   // Kenney furniture is in big units; this makes a bed about 2 m long
   prop('f-rugRectangle', cx, .06, cz, 0, 0, 0, KS);
@@ -90,6 +90,7 @@ function propInfo(name) {
   src.traverse(o => { if (o.isMesh) parts.push({ geo:o.geometry, mat:o.material, m:o.matrixWorld.clone() }); });
   const inf = { bb, h:Math.max(.01, bb.max.y - bb.min.y), parts }; PROPI.info.set(name, inf); return inf;
 }
+const LOD_FAR = { 'q-CommonTree_3':'n-tree_default', 'q-CommonTree_4':'n-tree_oak', 'q-CommonTree_5':'n-tree_fat', 'q-Pine_1':'n-tree_pineTallA', 'q-Pine_2':'n-tree_pineTallA', 'q-Rock_Medium_1':'n-rock_largeA', 'q-Rock_Medium_2':'n-rock_largeB', 'q-Rock_Medium_3':'n-rock_largeC' };
 // place a prop so it is h metres tall (or scaled by sc if h is 0); solid adds a hidden box to bump into
 function prop(name, x, y, z, h, rot, solid, sc) {
   const inf = propInfo(name); if (!inf) return null;
@@ -97,6 +98,10 @@ function prop(name, x, y, z, h, rot, solid, sc) {
   const M = new THREE.Matrix4().compose(new THREE.Vector3(x, y - bb.min.y * k, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot || 0), new THREE.Vector3(k, k, k));
   M.multiply(new THREE.Matrix4().makeTranslation(-cx, 0, -cz));
   if (!PROPI.list.has(name)) PROPI.list.set(name, []); PROPI.list.get(name).push(M); M.col = PROPI.col;
+  // detailed trees and rocks get a simple Kenney stand-in for far away (level of detail)
+  const far = LOD_FAR[name];
+  if (far && propInfo(far)) { const fi = propInfo(far), fk = inf.h * k / fi.h, fb = fi.bb, F = new THREE.Matrix4().compose(new THREE.Vector3(x, y - fb.min.y * fk, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot || 0), new THREE.Vector3(fk, fk, fk));
+    F.multiply(new THREE.Matrix4().makeTranslation(-(fb.min.x + fb.max.x) / 2, 0, -(fb.min.z + fb.max.z) / 2)); F.col = far.startsWith('n-tree') ? 0x9fd08a : null; const key = far + '@far'; if (!PROPI.list.has(key)) PROPI.list.set(key, []); PROPI.list.get(key).push(F); }
   const w = (bb.max.x - bb.min.x) * k, d = (bb.max.z - bb.min.z) * k, c = Math.abs(Math.cos(rot || 0)), s2 = Math.abs(Math.sin(rot || 0));
   const W = w * c + d * s2, D = w * s2 + d * c;
   if (solid) box(x - W / 2 * solid, x + W / 2 * solid, y, y + inf.h * k * (solid < .5 ? 1 : .9), z - D / 2 * solid, z + D / 2 * solid, null, { hidden:true, pen:0 });
@@ -113,22 +118,24 @@ function propFit(name, x0, x1, y0, y1, z0, z1, rot, col) {
 }
 function propFlush() {
   const sh = SET.shadows;
-  for (const [name, Ms] of PROPI.list) {
-    const inf = propInfo(name);
+  for (const [key, Ms] of PROPI.list) {
+    const name = key.replace('@far', ''), lod = key.endsWith('@far') ? 'far' : LOD_FAR[name] && propInfo(LOD_FAR[name]) ? 'near' : null, inf = propInfo(name);
     // split into 80 m squares so the camera can skip the ones behind you
-    const cells = new Map(); for (const M of Ms) { const k = Math.floor(M.elements[12] / 80) + ',' + Math.floor(M.elements[14] / 80); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(M); }
-    const tinted = Ms.some(q => q.col != null), small = /n-grass|n-flower|q-Clover|n-mushroom/.test(name);
+    const small = /n-grass|n-flower|q-Clover|n-mushroom|q-Fern|q-Flower|n-plant|q-Bush/.test(name), furn = name.startsWith('f-'), CS = small || furn ? 100 : 250;
+    const reach = furn ? 70 : small ? 140 : name.startsWith('k-') ? 300 : name.startsWith('b-') ? 520 : 640;   // how far away each kind is still drawn
+    const cells = new Map(); for (const M of Ms) { const k = Math.floor(M.elements[12] / CS) + ',' + Math.floor(M.elements[14] / CS); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(M); }
+    const tinted = Ms.some(q => q.col != null);
     for (const L of cells.values()) {
       const c = new V3(); L.forEach(M => c.x += M.elements[12] / L.length, c.z += 0); L.forEach(M => c.z += M.elements[14] / L.length);
       for (const p of inf.parts) {
         const geo = new THREE.BufferGeometry(); for (const k in p.geo.attributes) geo.setAttribute(k, p.geo.attributes[k]); geo.setIndex(p.geo.index); geo.groups = p.geo.groups; geo.userData.keep = true;
         geo.boundingSphere = new THREE.Sphere(new V3(), 1);   // replaced below with the cell's own bounds
         const im = new THREE.InstancedMesh(geo, p.mat, L.length), t = new THREE.Matrix4(), col = new THREE.Color();
-        let r = 0; L.forEach((M, i) => { t.multiplyMatrices(M, p.m); im.setMatrixAt(i, t); if (tinted) im.setColorAt(i, col.setHex(M.col != null ? M.col : 0xffffff)); r = Math.max(r, Math.hypot(M.elements[12] - c.x, M.elements[14] - c.z)); });
+        let r = 0; L.forEach((M, i) => { t.multiplyMatrices(M, p.m); im.setMatrixAt(i, t); im.setColorAt(i, col.setHex(M.col != null ? M.col : 0xffffff)); /* always set: materials shared by tinted and plain copies need it */ r = Math.max(r, Math.hypot(M.elements[12] - c.x, M.elements[14] - c.z)); });
         // r128 culls instanced meshes by the geometry's sphere, so give each cell a sphere around all its copies
         const ih = inf.h * 12 + 20; geo.boundingSphere = new THREE.Sphere(new V3(c.x, ih / 2, c.z), r + ih);
         im.castShadow = sh && !small; im.receiveShadow = sh; im.frustumCulled = true;
-        ARENA.add(im);
+        ARENA.add(im); if (BR.cull) BR.cull.push({ o:im, x:c.x, z:c.z, r:reach + r, lod, rr:r, tree:/Tree|tree|Pine/.test(name) });
       }
     }
   }
@@ -136,18 +143,21 @@ function propFlush() {
 }
 const BRT = {};
 const BRTX = {};   // ground photos from Poly Haven (CC0): grass, cobblestones, dirt and wood floor
-function brMat(kind, rx, ry) {
-  rx = rx || 1; ry = ry || rx; const k = kind + rx.toFixed(1) + 'x' + ry.toFixed(1); if (BRT[k]) return BRT[k];
-  const t = new THREE.TextureLoader().load(ASSETS.base + 'tex_' + kind + '.jpg'); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); t.repeat.set(rx, ry);
-  return BRT[k] = new (SET.q >= 1 ? THREE.MeshStandardMaterial : THREE.MeshLambertMaterial)(Object.assign({ map:t, color:kind === 'grass' ? 0xc4cfb4 : 0xffffff }, SET.q >= 1 ? { roughness:.95, metalness:0 } : {}));
+function brMat(kind) {
+  if (BRT[kind]) return BRT[kind];
+  const t = new THREE.TextureLoader().load(ASSETS.base + 'tex_' + kind + '.jpg'); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  return BRT[kind] = new (SET.q >= 1 ? THREE.MeshStandardMaterial : THREE.MeshLambertMaterial)(Object.assign({ map:t, color:kind === 'grass' ? 0xc4cfb4 : 0xffffff }, SET.q >= 1 ? { roughness:.95, metalness:0 } : {}));
 }
+// tile a texture by stretching the UVs instead of making a new material
+function uvTile(geo, rx, ry) { const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * rx, uv.getY(i) * (ry || rx)); return geo; }
 // Kenney grass clumps, flowers, bushes, mushrooms and logs scattered over the island
 function brGrass(H, R) {
   if (!ASSETS.props) return;
   const G = ['n-grass', 'n-grass_large', 'n-grass_leafs'], F = ['n-flower_redA', 'n-flower_yellowA', 'n-flower_purpleA'];
   let cx = 0, cz = 0;
-  for (let i = 0; i < 9000; i++) {
-    if (i % 10 === 0) { cx = (R() * 2 - 1) * (H - 4); cz = (R() * 2 - 1) * (H - 4); }
+  const N = Math.min(60000, Math.round(9000 * (H / 240) ** 2 * .3));
+  for (let i = 0; i < N; i++) {
+    if (i % 12 === 0) { cx = (R() * 2 - 1) * (H - 4); cz = (R() * 2 - 1) * (H - 4); }
     const x = cx + (R() - .5) * 5, z = cz + (R() - .5) * 5;
     if (floorAt(x, z, 1, 0) > .05) continue;
     const r = R();
@@ -167,62 +177,84 @@ function brRock(x, z, s, R) {
   const geo = new THREE.DodecahedronGeometry(s, 0); addGeo(geo, mt(0x8d8f94, .95), x, s * .3, z); box(x - s * .7, x + s * .7, 0, s * .85, z - s * .7, z + s * .7, null, { hidden:true, pen:0 });
 }
 function buildIsland() {
-  let seed = 9173; const R = () => (seed = (seed * 16807) % 2147483647) / 2147483647, rr = (a, b) => a + R() * (b - a);
+  let seed = 9173; const R = () => (seed = (seed * 16807) % 2147483647) / 2147483647, rr = (a, b) => a + R() * (b - a);   // same seed every time: the island never changes
   const H = WORLD.hx;
-  // a real grassy ground instead of tiles
-  { const p = new THREE.Mesh(new THREE.PlaneGeometry(H * 2 + 4, H * 2 + 4), brMat('grass', (H * 2 + 4) / 5)); p.rotation.x = -Math.PI / 2; p.receiveShadow = SET.shadows; ARENA.add(p); }
-  if (typeof water === 'function') water(-3, -1500, 1500, -1500, 1500, 0x2b9be8);
+  BR.cull = [];
+  // grassy ground and the sea around the island
+  { const p = new THREE.Mesh(uvTile(new THREE.PlaneGeometry(H * 2 + 4, H * 2 + 4), (H * 2 + 4) / 5), brMat('grass')); p.rotation.x = -Math.PI / 2; p.receiveShadow = SET.shadows; ARENA.add(p); }
+  if (typeof water === 'function') water(-3, -H * 3, H * 3, -H * 3, H * 3, 0x2b9be8);
   invisWalls(H, H, 60);
   BR.pois = []; BR.spots = []; BR.chestSpots = [];
   const cols = [0xe8b07a, 0xd9e2ec, 0xf2d27a, 0xb9d98c, 0xe89a8a, 0x9ec7e8, 0xd6b3e8], roofs = [0xc0583a, 0x3f6ea8, 0x4f8f4a, 0x8a5a3a];
-  const spots = [[0, 0]];   // a big middle town, an inner ring of 5 towns and an outer ring of 7
-  for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2 + .3, r = H * .36; spots.push([Math.cos(a) * r, Math.sin(a) * r]); }
-  for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2 + .9, r = H * .72; spots.push([Math.cos(a) * r, Math.sin(a) * r]); }
-  const DIRT = brMat('dirt', 1);
-  spots.forEach(([px, pz], i) => {
-    // a cobbled plaza with a dirt road toward the middle town
-    { const r = i === 0 ? 24 : 15, pl = new THREE.Mesh(new THREE.CircleGeometry(r, 40), brMat('stone', r / 1.5)); pl.rotation.x = -Math.PI / 2; pl.position.set(px, .03, pz); pl.receiveShadow = SET.shadows; ARENA.add(pl); }
-    if (i) { const L = Math.hypot(px, pz) - (i <= 6 ? 30 : 20), a = Math.atan2(px, pz), rd = new THREE.Mesh(new THREE.PlaneGeometry(3.4, L), brMat('dirt', 1, Math.round(L / 3.4))); rd.rotation.set(-Math.PI / 2, 0, a); rd.position.set(px - Math.sin(a) * (15 + L / 2), .02, pz - Math.cos(a) * (15 + L / 2)); rd.receiveShadow = SET.shadows; ARENA.add(rd); }
-    const name = POI_NAMES[i % POI_NAMES.length]; BR.pois.push({ n:name, x:px, z:pz });
-    const n = i === 0 ? 6 : 4;
+  // towns on a wobbly 7 x 7 grid, about 270 m apart; the middle one is a big city and a few others are big too
+  const towns = [], GAP = H * .27;
+  for (let gx = -3; gx <= 3; gx++) for (let gz = -3; gz <= 3; gz++) {
+    const mid = gx === 0 && gz === 0, skip = R() < .22 && !mid; if (skip) continue;
+    towns[mid ? 'unshift' : 'push']({ x:mid ? 0 : gx * GAP + rr(-GAP * .28, GAP * .28), z:mid ? 0 : gz * GAP + rr(-GAP * .28, GAP * .28), big:mid || R() < .14 });
+  }
+  // dirt roads joining each town to its two nearest neighbours
+  const roads = new Set(); BR.roads = [];
+  towns.forEach((t, i) => {
+    const near = towns.map((o, j) => [j, Math.hypot(o.x - t.x, o.z - t.z)]).filter(([j]) => j !== i).sort((p, q) => p[1] - q[1]).slice(0, 2);
+    for (const [j] of near) { const k = Math.min(i, j) + '-' + Math.max(i, j); if (roads.has(k)) continue; roads.add(k);
+      const o = towns[j], dx = o.x - t.x, dz = o.z - t.z, D = Math.hypot(dx, dz), r0 = t.big ? 26 : 16, r1 = o.big ? 26 : 16, L = D - r0 - r1; if (L < 4) continue;
+      const a = Math.atan2(dx, dz), mx = t.x + dx / D * (r0 + L / 2), mz = t.z + dz / D * (r0 + L / 2); BR.roads.push([t.x, t.z, o.x, o.z]);
+      const rd = new THREE.Mesh(uvTile(new THREE.PlaneGeometry(3.6, L), 1, Math.round(L / 3.6)), brMat('dirt')); rd.rotation.set(-Math.PI / 2, 0, a); rd.position.set(mx, .02, mz); rd.receiveShadow = SET.shadows; ARENA.add(rd); }
+  });
+  towns.forEach((t, i) => {
+    const px = t.x, pz = t.z, big = t.big;
+    // a cobbled square in the middle of town
+    { const r = big ? 26 : 16, pl = new THREE.Mesh(uvTile(new THREE.CircleGeometry(r, 40), r / 1.5), brMat('stone')); pl.rotation.x = -Math.PI / 2; pl.position.set(px, .03, pz); pl.receiveShadow = SET.shadows; ARENA.add(pl); }
+    BR.pois.push({ n:POI_NAMES[i % POI_NAMES.length], x:px, z:pz, big });
+    // walk-in houses with furniture
+    const n = big ? 8 : 4 + (R() < .5 ? 1 : 0);
     for (let k = 0; k < n; k++) {
-      const a = k / n * Math.PI * 2 + rr(-.3, .3), r = i === 0 ? 13 : 10, cx = px + Math.cos(a) * r, cz = pz + Math.sin(a) * r;
+      const a = k / n * Math.PI * 2 + rr(-.25, .25), r = big ? 15 : 10.5, cx = px + Math.cos(a) * r, cz = pz + Math.sin(a) * r;
       const w = rr(6, 8.5), d = rr(6, 8), m = mt(cols[(i + k) % cols.length], .85), side = Math.abs(Math.cos(a)) > Math.abs(Math.sin(a)) ? (Math.cos(a) > 0 ? 2 : 3) : (Math.sin(a) > 0 ? 1 : 0);
       if (!freeRect(cx - w / 2 - 1, cx + w / 2 + 1, cz - d / 2 - 1, cz + d / 2 + 1, 0)) continue;
-      const s = brHouse(cx, cz, w, d, side, m, mt(roofs[(i + k) % roofs.length], .8), k % 2 === 0);
-      BR.spots.push(s[1], s[2]); BR.chestSpots.push(s[0]);
+      const s2 = brHouse(cx, cz, w, d, side, m, mt(roofs[(i + k) % roofs.length], .8), k % 2 === 0);
+      BR.spots.push(s2[1], s2[2]); BR.chestSpots.push(s2[0]);
     }
-    // real suburban houses ring each town; the middle town gets shops and two towers
+    // a ring of Kenney city houses (shops and towers in the big towns)
     if (ASSETS.city) {
-      const ring = i === 0 ? 30 : 23, m = i === 0 ? 9 : 6;
+      const ring = big ? 36 : 25, m = big ? 12 : 6;
       for (let k = 0; k < m; k++) {
-        const a = k / m * Math.PI * 2 + rr(-.15, .15) + .35, x = px + Math.cos(a) * ring, z = pz + Math.sin(a) * ring;
-        const name = i === 0 ? (k % 4 === 0 ? TOWERS[k % 2] : SHOPS[k % SHOPS.length]) : SUBURB[(i * 3 + k) % SUBURB.length];
-        const size = name.includes('skyscraper') ? 9 : name.startsWith('c-') ? 9 : 7.5;
-        const est = size * 1.4;
+        const a = k / m * Math.PI * 2 + rr(-.12, .12) + .35, x = px + Math.cos(a) * ring, z = pz + Math.sin(a) * ring;
+        const name = big ? (k % 4 === 0 ? TOWERS[k % 2] : SHOPS[(i + k) % SHOPS.length]) : SUBURB[(i * 3 + k) % SUBURB.length];
+        const size = name.includes('skyscraper') ? 9 : name.startsWith('c-') ? 9 : 7.5, est = size * 1.4;
         if (!freeRect(x - est / 2, x + est / 2, z - est / 2, z + est / 2, 0)) continue;
         kitBuild(name, x, z, size, Math.atan2(px - x, pz - z));   // front door faces the middle of town
         if (k % 2 === 0) BR.chestSpots.push({ x:x + Math.cos(a) * -(est / 2 + 2), y:0, z:z + Math.sin(a) * -(est / 2 + 2) });
       }
     }
-    // a few crates and a well in each town
-    for (let k = 0; k < 4; k++) { const cx = px + rr(-6, 6), cz = pz + rr(-6, 6); if (freeRect(cx - 1, cx + 1, cz - 1, cz + 1, 0)) { if (!prop(k % 2 ? 'k-barrel' : 'k-box-large', cx, 0, cz, k % 2 ? 1.3 : 1.2, R() * 6, .9)) bc(cx, cz, 1.4, 1.4, 0, 1.3, mt(0x9a6a3a, .9), { bevel:.06 }); BR.spots.push({ x:cx + 1.6, y:0, z:cz }); } }
+    // crates and barrels to hide behind
+    for (let k = 0; k < (big ? 7 : 4); k++) { const cx = px + rr(-8, 8), cz = pz + rr(-8, 8); if (freeRect(cx - 1, cx + 1, cz - 1, cz + 1, 0)) { if (!prop(k % 2 ? 'k-barrel' : 'k-box-large', cx, 0, cz, k % 2 ? 1.3 : 1.2, R() * 6, .9)) bc(cx, cz, 1.4, 1.4, 0, 1.3, mt(0x9a6a3a, .9), { bevel:.06 }); BR.spots.push({ x:cx + 1.6, y:0, z:cz }); } }
     sp(px + 3, 0, pz + 3);
   });
-  // forests, rocks and hills of cover between the towns
-  let trees = 0;
-  for (let i = 0; i < 2000 && trees < 650; i++) {
-    const x = rr(-H + 4, H - 4), z = rr(-H + 4, H - 4);
-    if (BR.pois.some(p => Math.hypot(p.x - x, p.z - z) < 21)) continue;
-    if (!freeRect(x - 1.5, x + 1.5, z - 1.5, z + 1.5, 0)) continue;
-    if (ASSETS.props && ASSETS.props['q-CommonTree_3']) { if (trees > 460) break; prop(['q-CommonTree_3', 'q-CommonTree_4', 'q-CommonTree_5', 'q-Pine_1', 'q-Pine_2'][trees % 5], x, 0, z, rr(7, 11), R() * 6, .14); } else if (ASSETS.props) prop(['n-tree_default', 'n-tree_oak', 'n-tree_fat', 'n-tree_pineTallA', 'n-tree_detailed'][trees % 5], x, 0, z, rr(6, 10), R() * 6, .18); else tree(x, z, rr(.9, 1.5)); trees++;
-    if (trees % 9 === 0) BR.spots.push({ x:x + 2, y:0, z:z });
+  // forests: clumps of trees with open meadows between them
+  const Q = ASSETS.props && ASSETS.props['q-CommonTree_3'], TREES = Q ? ['q-CommonTree_3', 'q-CommonTree_4', 'q-CommonTree_5', 'q-Pine_1', 'q-Pine_2'] : ['n-tree_default', 'n-tree_oak', 'n-tree_fat', 'n-tree_pineTallA', 'n-tree_detailed'];
+  let trees = 0; const maxT = Q ? 2400 : 3600;
+  for (let c = 0; c < 170 && trees < maxT; c++) {
+    const fx = rr(-H + 30, H - 30), fz = rr(-H + 30, H - 30), fr = rr(35, 90), pine = R() < .4;
+    if (BR.pois.some(p => Math.hypot(p.x - fx, p.z - fz) < (p.big ? 55 : 40))) continue;
+    for (let k = 0; k < fr * .45 && trees < maxT; k++) {
+      const a = R() * 6.283, d = Math.sqrt(R()) * fr, x = fx + Math.cos(a) * d, z = fz + Math.sin(a) * d;
+      if (Math.abs(x) > H - 4 || Math.abs(z) > H - 4 || BR.pois.some(p => Math.hypot(p.x - x, p.z - z) < (p.big ? 46 : 34))) continue;
+      if (!freeRect(x - 1.5, x + 1.5, z - 1.5, z + 1.5, 0)) continue;
+      const nm = pine ? TREES[3 + (trees % 2)] : TREES[trees % 3];
+      if (ASSETS.props) prop(nm, x, 0, z, rr(7, 11), R() * 6, Q ? .14 : .18); else tree(x, z, rr(.9, 1.5));
+      trees++; if (trees % 7 === 0) BR.spots.push({ x:x + 2, y:0, z:z });
+    }
   }
-  for (let i = 0; i < 200; i++) {
-    const x = rr(-H + 6, H - 6), z = rr(-H + 6, H - 6), w = rr(1.6, 3.4), d = rr(1.4, 3), h = rr(1, 2.4);
-    if (BR.pois.some(p => Math.hypot(p.x - x, p.z - z) < 18) || !freeRect(x - w, x + w, z - d, z + d, 0)) continue;
+  // lone trees dotted over the meadows
+  for (let i = 0; i < 900 && trees < maxT + 500; i++) { const x = rr(-H + 6, H - 6), z = rr(-H + 6, H - 6); if (BR.pois.some(p => Math.hypot(p.x - x, p.z - z) < 40) || !freeRect(x - 1.5, x + 1.5, z - 1.5, z + 1.5, 0)) continue; if (ASSETS.props) prop(TREES[i % 5], x, 0, z, rr(6, 10), R() * 6, Q ? .14 : .18); trees++; }
+  // rocks and boulders
+  for (let i = 0; i < 1100; i++) {
+    const x = rr(-H + 6, H - 6), z = rr(-H + 6, H - 6), w = rr(1.6, 3.4), d = rr(1.4, 3);
+    if (BR.pois.some(p => Math.hypot(p.x - x, p.z - z) < 24) || !freeRect(x - w, x + w, z - d, z + d, 0)) continue;
     brRock(x, z, Math.max(w, d) * .8, R); if (i % 4 === 0) { brRock(x + w, z + rr(-1, 1), w * .6, R); brRock(x - w * .8, z + d, d * .7, R); }
     if (i % 3 === 0) BR.chestSpots.push({ x:x + w / 2 + 2, y:0, z:z });
+    if (i % 2 === 0) BR.spots.push({ x:x - w - 1.5, y:0, z:z });
   }
   brGrass(H, R);
 }
@@ -234,7 +266,7 @@ function kitBuild(name, x, z, size, rot) {
   if (name.startsWith('s-building')) { const v = kitVar(Math.round(x * 7 + z * 3)); if (v) o.traverse(m => { if (m.isMesh) m.material = v(m.material); }); } o.rotation.set(0, rot || 0, 0); o.scale.setScalar(size); o.updateMatrixWorld(true);
   const bb = new THREE.Box3().setFromObject(o);
   o.position.set(x - (bb.min.x + bb.max.x) / 2, -bb.min.y, z - (bb.min.z + bb.max.z) / 2);
-  ARENA.add(o);
+  ARENA.add(o); if (BR.cull) BR.cull.push({ o, x, z, r:520 });
   const w = bb.max.x - bb.min.x, d = bb.max.z - bb.min.z, h = bb.max.y - bb.min.y;
   box(x - w / 2 * .92, x + w / 2 * .92, 0, h * (name.includes('tree') ? 1 : .8), z - d / 2 * .92, z + d / 2 * .92, null, { hidden:true, pen:0 });
   return { w, d, h };
@@ -246,7 +278,7 @@ function kitVar(i) {
   return m => { const k = m.uuid + i; if (!KITV.mats.has(k)) { const c = m.clone(); c.map = KITV.tex[i]; KITV.mats.set(k, c); } return KITV.mats.get(k); };
 }
 const SUBURB = 'abcdfhkmpt'.split('').map(c => 's-building-type-' + c), SHOPS = 'acegjl'.split('').map(c => 'c-building-' + c), TOWERS = ['c-building-skyscraper-a', 'c-building-skyscraper-c'];
-defMap('island', 'Battle Island', 'Battle Royale island: towns, forests and rocks', 'grass', { hx:240, hz:240, big:true, navStep:8 }, buildIsland);
+defMap('island', 'Battle Island', 'Battle Royale island: 2 km wide, about 40 towns, forests and rocks', 'grass', { hx:1000, hz:1000, big:true, navStep:16 }, buildIsland);
 
 // a fresh copy of a Kenney model, sized so its biggest side (or height with byH) is `size`, sitting on y=0 and centred
 function kClone(name, size, byH) {
@@ -276,15 +308,26 @@ function brLootMesh(it) {
   ring.rotation.x = -Math.PI / 2; ring.position.y = .04; g.add(ring);
   g.position.set(it.x, it.y, it.z); scene.add(g); it.g = g; it.core = core;
 }
-function brDrop(it) { BR.loot.push(it); brLootMesh(it); return it; }
+function brDrop(it) { BR.loot.push(it); if (Math.hypot(it.x - camera.position.x, it.z - camera.position.z) < 70) { brLootMesh(it); if (BR.nearLoot) BR.nearLoot.push(it); } return it; }
+// on the big island only things near you get 3D models; they are made and thrown away as you move
+function brStream() {
+  const cx = camera.position.x, cz = camera.position.z;
+  BR.nearLoot = [];
+  for (const it of BR.loot) { const d = Math.hypot(it.x - cx, it.z - cz); if (!it.g && d < 70) brLootMesh(it); else if (it.g && d > 100) { it.g.removeFromParent(); disposeTree(it.g); it.g = null; it.core = null; it.beam = null; } if (d < 100) BR.nearLoot.push(it); }
+  BR.nearCh = [];
+  for (const c of BR.chests) { const d = Math.hypot(c.x - cx, c.z - cz); if (c.g || d < 170) BR.nearCh.push(c); if (!c.g && d < 170) brChestMesh(c); else if (c.g && d > 230) { c.g.removeFromParent(); disposeTree(c.g); c.g = null; c.lid = null; } }
+  for (const k of BR.cull || []) { const d = Math.hypot(k.x - cx, k.z - cz); k.o.visible = k.lod === 'near' ? d < 230 + k.rr : k.lod === 'far' ? d >= 230 + k.rr && d < k.r : d < k.r; }
+}
 function brRandomItem(x, y, z, bias) {
   const r = Math.random();
   if (r < .55) return { kind:'gun', id:pick(BR_GUNS), r:brRoll(bias), x, y, z };
   if (r < .85) return { kind:'heal', id:pick(['bandage', 'bandage', 'medkit', 'sshield', 'sshield', 'bshield']), n:pick([1, 2, 3]), x, y, z };
   return { kind:'mats', n:30, x, y, z };
 }
-function brRemoveLoot(it) { const k = BR.loot.indexOf(it); if (k >= 0) BR.loot.splice(k, 1); if (it.g) { it.g.removeFromParent(); disposeTree(it.g); } }
-function brChest(x, y, z) {
+function brRemoveLoot(it) { it.gone = true; const k = BR.loot.indexOf(it); if (k >= 0) BR.loot.splice(k, 1); if (it.g) { it.g.removeFromParent(); disposeTree(it.g); it.g = null; } }
+function brChest(x, y, z) { const c = { x, y, z, g:null, lid:null, open:false, t:0, rot:Math.random() * 6 }; BR.chests.push(c); if (Math.hypot(x - camera.position.x, z - camera.position.z) < 170) brChestMesh(c); }
+function brChestMesh(c) {
+  const { x, y, z } = c;
   let g = kClone('k-chest', 1), lid = null;
   if (g) { g.traverse(o => { if (o.name.startsWith('lid')) lid = o; }); kTint(g, 0xffe6a0); }
   if (!g || !lid) {
@@ -293,24 +336,25 @@ function brChest(x, y, z) {
     lid = new THREE.Mesh(new THREE.BoxGeometry(1.04, .18, .64), new THREE.MeshStandardMaterial({ color:0xf2c040, metalness:.5, roughness:.3, emissive:0x4a3300 })); lid.position.y = .68; g.add(lid);
   }
   lid.userData.r0 = lid.rotation.x;
-  g.position.set(x, y, z); g.rotation.y = Math.random() * 6; scene.add(g);
-  BR.chests.push({ x, y, z, g, lid, open:false, t:0 });
+  g.position.set(x, y, z); g.rotation.y = c.rot; scene.add(g);
+  c.g = g; c.lid = lid; if (c.open) brLidOpen(c);
 }
+function brLidOpen(c) { if (!c.lid) return; if (c.lid.isGroup || c.lid.parent !== c.g) c.lid.rotation.x = c.lid.userData.r0 - 1.3; else { c.lid.rotation.x = -1.2; c.lid.position.z = -.3; c.lid.position.y = .9; } }
 function brOpenChest(c, who) {
-  c.open = true; if (c.lid.isGroup || c.lid.parent !== c.g) c.lid.rotation.x = c.lid.userData.r0 - 1.3; else { c.lid.rotation.x = -1.2; c.lid.position.z = -.3; c.lid.position.y = .9; } sfxAt('power', c.g.position, .8);
-  burst(c.g.position.clone().setY(c.y + .8), 0xffd23f, 16, 4, .5, 1);
+  c.open = true; brLidOpen(c);
+  if (c.g) { sfxAt('power', c.g.position, .8); burst(c.g.position.clone().setY(c.y + .8), 0xffd23f, 16, 4, .5, 1); }
   if (who === ME) { brDrop(brRandomItem(c.x + .8, c.y, c.z, 1)); brDrop({ kind:'heal', id:pick(['bandage', 'sshield', 'bshield', 'medkit']), n:pick([1, 2]), x:c.x - .8, y:c.y, z:c.z }); brDrop({ kind:'mats', n:30, x:c.x, y:c.y, z:c.z + .9 }); }
   else if (who && who.bot) brBotUpgrade(who, 1);
 }
 function brClearWorld() {
   for (const it of BR.loot) if (it.g) { it.g.removeFromParent(); disposeTree(it.g); } BR.loot = [];
-  for (const c of BR.chests) { c.g.removeFromParent(); disposeTree(c.g); } BR.chests = [];
+  for (const c of BR.chests) if (c.g) { c.g.removeFromParent(); disposeTree(c.g); } BR.chests = [];
   for (const p of BR.built) brRemovePiece(p, true); BR.built = [];
   if (BR.stormMesh) BR.stormMesh.visible = false; if (BR.blimp) BR.blimp.visible = false; if (BR.ghost) BR.ghost.visible = false;
 }
 
 /* ---------- the storm ---------- */
-const STORM_PHASES = [ { wait:60, shrink:60, r:165, dps:1 }, { wait:45, shrink:45, r:100, dps:2 }, { wait:40, shrink:35, r:55, dps:4 }, { wait:30, shrink:30, r:25, dps:7 }, { wait:25, shrink:30, r:0, dps:10 } ];
+const STORM_PHASES = [ { wait:90, shrink:80, r:720, dps:1 }, { wait:70, shrink:65, r:420, dps:2 }, { wait:55, shrink:55, r:230, dps:3 }, { wait:45, shrink:45, r:110, dps:5 }, { wait:35, shrink:35, r:45, dps:8 }, { wait:25, shrink:30, r:0, dps:10 } ];
 function brStormMesh() {
   if (BR.stormMesh) return BR.stormMesh;
   const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 96, 1, true), new THREE.ShaderMaterial({
@@ -325,7 +369,7 @@ function brStormMesh() {
 }
 function brStormInit() {
   const H = WORLD.hx;
-  BR.storm = { cx:0, cz:0, r:H * 1.6, fromX:0, fromZ:0, fromR:H * 1.6, nx:rnd(-20, 20), nz:rnd(-20, 20), nr:STORM_PHASES[0].r, i:0, t:STORM_PHASES[0].wait, shrinking:false, dps:STORM_PHASES[0].dps };
+  BR.storm = { cx:0, cz:0, r:H * 1.6, fromX:0, fromZ:0, fromR:H * 1.6, nx:rnd(-H * .2, H * .2), nz:rnd(-H * .2, H * .2), nr:STORM_PHASES[0].r, i:0, t:STORM_PHASES[0].wait, shrinking:false, dps:STORM_PHASES[0].dps };
   brStormMesh().visible = true;
 }
 function brStormTick(dt) {
@@ -342,7 +386,7 @@ function brStormTick(dt) {
     }
   }
   if (S.shrinking) { const P = STORM_PHASES[S.i], k = 1 - Math.max(0, S.t) / P.shrink; S.cx = lerp(S.fromX, S.nx, k); S.cz = lerp(S.fromZ, S.nz, k); S.r = lerp(S.fromR, S.nr, k); }
-  const m = BR.stormMesh; m.position.set(S.cx, 40, S.cz); m.scale.set(Math.max(.5, S.r), 160, Math.max(.5, S.r)); m.material.uniforms.uTime.value += dt;
+  const m = BR.stormMesh; m.position.set(S.cx, 40, S.cz); m.scale.set(Math.max(.5, S.r), 260, Math.max(.5, S.r)); m.material.uniforms.uTime.value += dt;
   // storm damage, once a second, to everyone outside
   BR.stormAcc = (BR.stormAcc || 0) + dt;
   if (BR.stormAcc >= 1) {
@@ -369,24 +413,27 @@ function brBlimp() {
 function brBusStart() {
   const a = Math.random() * Math.PI * 2, L = WORLD.hx * 1.15, dir = new V3(Math.cos(a), 0, Math.sin(a));
   const off = new V3(-dir.z, 0, dir.x).multiplyScalar(rnd(-60, 60));
-  BR.bus = { a:dir.clone().multiplyScalar(-L).add(off).setY(110), b:dir.clone().multiplyScalar(L).add(off).setY(110), t:0, T:42, dir };
+  BR.bus = { a:dir.clone().multiplyScalar(-L).add(off).setY(160), b:dir.clone().multiplyScalar(L).add(off).setY(160), t:0, T:70, dir };
   const bl = brBlimp(); bl.rotation.y = Math.atan2(dir.x, dir.z);
   BR.phase = 'bus';
-  for (const e of M.ents.values()) { e.inBus = true; e.sky = null; e.out = false; e.alive = true; e.prot = 0; if (e.bot) e.dropT = rnd(3, BR.bus.T - 2); }
+  // for each town: when the blimp passes closest to it, and how close that is
+  const A = BR.bus.a, Bv = BR.bus.b, AB = new V3().subVectors(Bv, A), L2 = AB.lengthSq();
+  const reach = BR.pois.map(p => { const k = clamp(((p.x - A.x) * AB.x + (p.z - A.z) * AB.z) / L2, 0, 1); return { p, t:k * BR.bus.T, d:Math.hypot(A.x + AB.x * k - p.x, A.z + AB.z * k - p.z) }; }).filter(o => o.d < 165 && o.t > 2 && o.t < BR.bus.T - 1);
+  for (const e of M.ents.values()) { e.inBus = true; e.sky = null; e.out = false; e.alive = true; e.prot = 0; if (e.bot) { const o = reach.length ? pick(reach) : null; e.dropP = o && o.p; e.dropT = o ? Math.max(1, o.t - rnd(0, 2)) : rnd(3, BR.bus.T - 2); } }
   HUD.big('BATTLE ROYALE', MOBILE ? 'Tap JUMP to drop from the blimp' : 'Press SPACE to drop from the blimp');
 }
 function brBusPos(out) { const B = BR.bus; return out.copy(B.a).lerp(B.b, Math.min(1, B.t / B.T)); }
 function brJump(e) {
   e.inBus = false; brBusPos(e.pos); e.pos.y -= 6; e.vel.copy(BR.bus.dir).multiplyScalar(6); e.vel.y = 0; e.onGround = false;
   e.sky = { glide:false };
-  if (e.bot) { const p = pick(BR.pois); e.sky.tx = p.x + rnd(-14, 14); e.sky.tz = p.z + rnd(-14, 14); }
+  if (e.bot) { const p = e.dropP || BR.pois.reduce((b, q) => Math.hypot(q.x - e.pos.x, q.z - e.pos.z) < Math.hypot(b.x - e.pos.x, b.z - e.pos.z) ? q : b); e.sky.tx = p.x + rnd(-22, 22); e.sky.tz = p.z + rnd(-22, 22); }
   if (e === ME) { sfx('whoosh', .8); HUD.pop('SKYDIVING', 'Steer to where you want to land'); }
 }
 // skydiving falls fast; the glider opens near the ground and floats you in
 function brSkyMove(e, dt, wish) {
   const ground = floorAt(e.pos.x, e.pos.z, e.pos.y + .5, .3), above = e.pos.y - ground;
   if (!e.sky.glide && above < 32) { e.sky.glide = true; if (e === ME) { sfx('slide', .6); HUD.pop('GLIDER OUT', ''); } }
-  const sp = e.sky.glide ? 11 : 17, fall = e.sky.glide ? -7 : -32;
+  const sp = e.sky.glide ? 15 : 26, fall = e.sky.glide ? -7 : -30;
   e.vel.x = lerp(e.vel.x, wish.x * sp, Math.min(1, dt * 2.5)); e.vel.z = lerp(e.vel.z, wish.z * sp, Math.min(1, dt * 2.5));
   e.vel.y = lerp(e.vel.y, fall, Math.min(1, dt * 2));
   e.pos.addScaledVector(e.vel, dt);
@@ -399,6 +446,8 @@ function brSkyMove(e, dt, wish) {
 function brBotUpgrade(e, bias) { const r = brRoll(bias); if (r >= (e.rar || 0)) { e.rar = r; e.w = pick(BR_GUNS); } e.shield = Math.min(100, (e.shield || 0) + 25); }
 function brBotLand(e) { e.rar = brRoll(0); e.w = pick(BR_GUNS); e.shield = Math.random() < .5 ? 50 : 0; e.hp = 100; e.bot.path = null; e.bot.target = null; e.upT = rnd(30, 50); }
 
+// a nav point at most 110 m from the bot toward (x, z)
+function brStep(e, x, z) { const dx = x - e.pos.x, dz = z - e.pos.z, D = Math.hypot(dx, dz), k = D > 110 ? 110 / D : 1, H = WORLD.hx - 6; return nearestNode(clamp(e.pos.x + dx * k, -H, H), 0, clamp(e.pos.z + dz * k, -H, H)); }
 /* ---------- your inventory: a harvesting tool plus 5 slots ---------- */
 function brSyncSlots() {
   WEAP.slots = ['axe', ...BR.inv.map(s => s.id)];
@@ -538,25 +587,56 @@ function brTopHUD() {
   $('timer').textContent = '';
 }
 
+/* ---------- the big map (M) ---------- */
+function brMapOpen(on) { const el = $('brMap'); el.hidden = !on; if (on) brMapDraw(); }
+function brMapDraw() {
+  const el = $('brMap'); if (!el || el.hidden) return;
+  const cv = $('brMapC'), g = cv.getContext('2d'), W = cv.width, H = WORLD.hx, k = W / (H * 2 + 120), X = x => W / 2 + x * k, Z = z => W / 2 + z * k;
+  g.fillStyle = '#2b9be8'; g.fillRect(0, 0, W, W);
+  g.fillStyle = '#6fb04f'; g.fillRect(X(-H), Z(-H), H * 2 * k, H * 2 * k);
+  // forests show as darker green blobs where trees are thick
+  g.strokeStyle = '#b89a6a'; g.lineWidth = 2; for (const [a1, b1, a2, b2] of BR.roads || []) { g.beginPath(); g.moveTo(X(a1), Z(b1)); g.lineTo(X(a2), Z(b2)); g.stroke(); }
+  g.fillStyle = 'rgba(30,90,40,.35)'; for (const c of BR.cull || []) if (c.tree && c.lod !== 'far') { g.beginPath(); g.arc(X(c.x), Z(c.z), 60 * k, 0, 7); g.fill(); }
+  g.font = 'bold 13px system-ui'; g.textAlign = 'center';
+  for (const p of BR.pois) { g.fillStyle = '#c9b48a'; g.beginPath(); g.arc(X(p.x), Z(p.z), (p.big ? 40 : 26) * k, 0, 7); g.fill(); g.fillStyle = '#fff'; g.strokeStyle = 'rgba(0,0,0,.7)'; g.lineWidth = 3; g.strokeText(p.n, X(p.x), Z(p.z) - (p.big ? 46 : 32) * k); g.fillText(p.n, X(p.x), Z(p.z) - (p.big ? 46 : 32) * k); }
+  const S = BR.storm;
+  if (S) {
+    // purple storm outside the circle
+    g.save(); g.beginPath(); g.rect(0, 0, W, W); g.moveTo(X(S.cx) + S.r * k, Z(S.cz)); g.arc(X(S.cx), Z(S.cz), S.r * k, 0, Math.PI * 2, true); g.fillStyle = 'rgba(140,60,220,.38)'; g.fill('evenodd'); g.restore();
+    g.strokeStyle = '#c07bff'; g.lineWidth = 3; g.beginPath(); g.arc(X(S.cx), Z(S.cz), S.r * k, 0, 7); g.stroke();
+    if (S.t < 1e8) { g.strokeStyle = '#fff'; g.lineWidth = 2; g.setLineDash([8, 6]); g.beginPath(); g.arc(X(S.nx), Z(S.nz), S.nr * k, 0, 7); g.stroke(); g.setLineDash([]); }
+  }
+  if (BR.bus && (BR.phase === 'bus' || ME.inBus)) { g.strokeStyle = '#ffd23f'; g.lineWidth = 3; g.setLineDash([12, 8]); g.beginPath(); g.moveTo(X(BR.bus.a.x), Z(BR.bus.a.z)); g.lineTo(X(BR.bus.b.x), Z(BR.bus.b.z)); g.stroke(); g.setLineDash([]); }
+  // you: an arrow pointing where you look
+  const px = X(ME.pos.x), pz = Z(ME.pos.z), a = -ME.yaw;
+  g.save(); g.translate(px, pz); g.rotate(a); g.fillStyle = '#ffd23f'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -12); g.lineTo(8, 9); g.lineTo(0, 4); g.lineTo(-8, 9); g.closePath(); g.fill(); g.stroke(); g.restore();
+  g.fillStyle = '#fff'; g.font = 'bold 15px system-ui'; g.textAlign = 'left'; g.fillText(`👥 ${brAlive().length} left`, 12, 24);
+}
+
 /* ---------- hooks into the game ---------- */
 {
+  // a new Battle Royale after the last one: a fresh drop on the same island, not a respawn on some other map
+  const _rm = rematch;
+  rematch = function (map) { if (G.rules && G.rules.br && !G.online) { VOTE.on = false; VOTE.opts = []; return startMatch(G.mode, {}, false); } return _rm(map); };
   const _sm = startMatch;
   startMatch = function (mode, rules, online) {
     if (MODES[mode] && MODES[mode].rules.br) { online = false; rules = Object.assign({}, rules, { map:'island' }); }
     brClearWorld(); BR.on = false; BR.phase = 'off'; BR.storm = null; $('brTint').classList.remove('on');
     const r = _sm(mode, rules, online);
     document.body.classList.toggle('br', !!G.rules.br);
-    if (!G.rules.br) { if (camera.far !== 600) { camera.far = 600; camera.updateProjectionMatrix(); if (window.SKY) SKY.scale.setScalar(1); } brInvHUD(); for (const id of ['brBuildB', 'brHealB', 'brPickB']) $(id).hidden = true; return r; }
+    if (!G.rules.br) { if (camera.far !== 600) { camera.far = 600; camera.updateProjectionMatrix(); if (window.SKY) SKY.scale.setScalar(1); } brInvHUD(); for (const id of ['brBuildB', 'brHealB', 'brPickB', 'brMapB', 'brMap']) $(id).hidden = true; return r; }
     // see much further on the big island (light haze instead of a white wall)
-    if (scene.fog) { scene.fog.near = 160; scene.fog.far = 750; }
+    if (scene.fog) { scene.fog.near = 140; scene.fog.far = 680; }
     camera.far = 1100; camera.updateProjectionMatrix();
     if (window.SKY) { SKY.material.depthWrite = false; SKY.renderOrder = -10; SKY.scale.setScalar(2.5); }   // the sky must sit behind far-away land
+    for (const e of M.ents.values()) e.brPlace = 0;
+    BR.nearLoot = null; BR.nearCh = null;
     BR.on = true; BR.inv = []; BR.items = {}; BR.mats = G.rules.zb ? 0 : 30; BR.buildOn = false; BR.piece = 0; BR.healT = 0; BR.n = M.ents.size; BR.place = 0; BR.ending = 0;
     WEAP.utilN = 0; brSyncSlots(); setSlot(0);
     for (const s of BR.spots) if (Math.random() < .7) brDrop(brRandomItem(s.x, s.y, s.z, 0));
     for (const s of BR.chestSpots) if (Math.random() < .75) brChest(s.x, s.y, s.z);
     brBusStart(); brStormInit();
-    $('brHealB').hidden = false; $('brPickB').hidden = true; brInvHUD();
+    $('brHealB').hidden = false; $('brMapB').hidden = false; $('brPickB').hidden = true; brMapOpen(false); brInvHUD();
     return r;
   };
   // fall back to random maps: the island is only for Battle Royale
@@ -582,14 +662,14 @@ function brTopHUD() {
     if (!G.rules.br) return;
     const V = M.ents.get(M.lid(ev.v)); if (!V) return;
     V.out = true;
-    const left = brAlive().length;
+    const left = brAlive().length; V.brPlace = left + 1;
     if (V === ME) { BR.place = left + 1; HUD.big('#' + BR.place + ' PLACE', 'You were knocked out'); BR.ending = 3; }
     else {
       // knocked-out players drop some loot
       if (V.w && BR_GUNS.includes(V.w)) brDrop({ kind:'gun', id:V.w, r:V.rar || 0, x:V.pos.x, y:V.pos.y, z:V.pos.z });
       brDrop({ kind:'heal', id:pick(['bandage', 'sshield']), n:2, x:V.pos.x + .8, y:V.pos.y, z:V.pos.z });
       if (!G.rules.zb) brDrop({ kind:'mats', n:30, x:V.pos.x - .8, y:V.pos.y, z:V.pos.z });
-      if (ME.alive && !ME.out) HUD.pop(left + ' players left', '');
+      if (ME.alive && !ME.out) { if (M.lid(ev.a) === 'me') HUD.pop('YOU KNOCKED OUT ' + esc(V.name).toUpperCase(), left + ' players left'); else HUD.pop(left + ' players left', ''); }
     }
   };
   const _mt = matchTick;
@@ -648,12 +728,15 @@ function brTopHUD() {
   botThink = function (e, dt) {
     if (!G.rules.br) return _bt(e, dt);
     if (e.inBus) { brBusPos(e.pos); return; }
+    // bots far from you think less often (same total time, bigger steps): keeps 50 players smooth
+    if (!e.sky) { const d2 = e.pos.distanceToSquared(camera.position), every = d2 > 500 * 500 ? 3 : d2 > 250 * 250 ? 2 : 1;
+      if (every > 1) { e.thAcc = (e.thAcc || 0) + dt; if (((e.thN = (e.thN || 0) + 1) % every) !== 0) return; dt = Math.min(.1, e.thAcc); } e.thAcc = 0; }
     if (e.sky) { const d = new V3(e.sky.tx - e.pos.x, 0, e.sky.tz - e.pos.z), L = d.length(); brSkyMove(e, dt, L > 2 ? d.divideScalar(L) : d.set(0, 0, 0)); e.yaw = Math.atan2(-e.vel.x, -e.vel.z); return; }
     e.upT = (e.upT || 40) - dt; if (e.upT <= 0) { e.upT = rnd(35, 55); brBotUpgrade(e, 0); }
     // run from the storm
     const S = BR.storm;
     if (S) { const tx = S.shrinking || S.t < 12 ? S.nx : S.cx, tz = S.shrinking || S.t < 12 ? S.nz : S.cz, tr = S.shrinking || S.t < 12 ? S.nr : S.r;
-      if (Math.hypot(e.pos.x - tx, e.pos.z - tz) > tr * .85 + 2 && !(e.bot.target && e.bot.vis)) { if (!e.bot.stormRun || e.bot.path == null) { e.bot.path = findPath(nearestNode(e.pos.x, e.pos.y, e.pos.z), nearestNode(tx + rnd(-tr * .4, tr * .4), 0, tz + rnd(-tr * .4, tr * .4))); e.bot.pi = 1; e.bot.t = 12; e.bot.state = 'roam'; e.bot.stormRun = true; } }
+      if (Math.hypot(e.pos.x - tx, e.pos.z - tz) > tr * .85 + 2 && !(e.bot.target && e.bot.vis)) { if (!e.bot.stormRun || e.bot.path == null || e.bot.pi >= e.bot.path.length) { const g = brStep(e, tx + rnd(-tr * .4, tr * .4), tz + rnd(-tr * .4, tr * .4)); e.bot.path = findPath(nearestNode(e.pos.x, e.pos.y, e.pos.z), g) || [g]; e.bot.pi = e.bot.path.length > 1 ? 1 : 0; e.bot.t = 12; e.bot.state = 'roam'; e.bot.stormRun = true; } }
       else e.bot.stormRun = false; }
     return _bt(e, dt);
   };
@@ -661,11 +744,14 @@ function brTopHUD() {
   botGoal = function (e) {
     if (!G.rules.br || !BR.storm) return _bg(e);
     const S = BR.storm, tr = Math.max(4, (S.shrinking ? S.nr : S.r) * .7), cx = S.shrinking ? S.nx : S.cx, cz = S.shrinking ? S.nz : S.cz;
-    return nearestNode(cx + rnd(-tr, tr), 0, cz + rnd(-tr, tr));
+    // wander around nearby, drifting toward the safe zone (short trips keep path-finding quick on the big island)
+    const inZ = Math.hypot(e.pos.x - cx, e.pos.z - cz) < tr;
+    return inZ ? brStep(e, e.pos.x + rnd(-70, 70), e.pos.z + rnd(-70, 70)) : brStep(e, cx + rnd(-tr, tr), cz + rnd(-tr, tr));
   };
   // bots in the blimp are hidden; gliding bots show a little glider
   const _ao = animOp;
   animOp = function (e, dt) {
+    if (G.rules.br && e.av && e !== ME && e.pos.distanceToSquared(camera.position) > 360 * 360) { e.av.root.visible = false; return; }
     _ao(e, dt); if (!G.rules.br || !e.av) return;
     if (e.inBus) { e.av.root.visible = false; return; }
     if (!e.av.glider) { const g = new THREE.Mesh(new THREE.ConeGeometry(1.3, .5, 4, 1, true), new THREE.MeshStandardMaterial({ color:e.col || 0xff8a3d, side:THREE.DoubleSide })); g.rotation.y = Math.PI / 4; g.position.y = 3.1; e.av.root.add(g); e.av.glider = g; }
@@ -693,9 +779,10 @@ function brTopHUD() {
     _ft(dt); if (!G.rules.br) return;
     const t = performance.now() / 1000;
     let near = null, nd = 2.2;
-    for (const it of BR.loot) {
+    for (const it of BR.nearLoot || BR.loot) {
+      if (it.gone) continue;
       if (it.g) { const far = Math.hypot(it.x - ME.pos.x, it.z - ME.pos.z) > 45; it.g.visible = !far; }   // only nearby loot is drawn: a calmer screen
-      if (it.core && it.g.visible) { it.core.rotation.y += dt * 1.5; it.core.position.y = .55 + Math.sin(t * 2 + it.x) * .08; }
+      if (it.core && it.g && it.g.visible) { it.core.rotation.y += dt * 1.5; it.core.position.y = .55 + Math.sin(t * 2 + it.x) * .08; }
       if (!ME.alive || ME.inBus || ME.sky) continue;
       const d = Math.hypot(it.x - ME.pos.x, it.z - ME.pos.z); if (d > nd || Math.abs(it.y - ME.pos.y) > 1.6) continue;
       // healing items and wood are picked up just by walking over them; guns too while you have a free slot
@@ -705,12 +792,12 @@ function brTopHUD() {
     BR.near = near;
     const pb = $('brPickB');
     pb.hidden = !near; if (near) pb.innerHTML = `✋ Swap for <b style="color:#${new THREE.Color(RAR[near.r].c).getHexString()}">${RAR[near.r].n} ${esc(WBY[near.id].n)}</b>${MOBILE ? '' : ' <small>(E)</small>'}`;
-    // chests open when you walk up to them
-    for (const c of BR.chests) {
-      if (c.open) continue;
-      c.lid.rotation.z = Math.sin(t * 3 + c.x) * .02;
-      for (const e of M.ents.values()) { if (!e.alive || e.inBus || e.sky) continue; if (Math.hypot(c.x - e.pos.x, c.z - e.pos.z) < 1.6 && Math.abs(c.y - e.pos.y) < 1.5) { brOpenChest(c, e); break; } }
-    }
+    // chests open when someone walks up to them (checked a few times a second)
+    BR.chT = (BR.chT || 0) - dt;
+    if (BR.chT <= 0) { BR.chT = .15; const ents = [...M.ents.values()].filter(e => e.alive && !e.inBus && !e.sky);
+      for (const c of BR.chests) { if (c.open) continue; for (const e of ents) { if (Math.abs(c.x - e.pos.x) < 1.6 && Math.abs(c.z - e.pos.z) < 1.6 && Math.abs(c.y - e.pos.y) < 1.5) { brOpenChest(c, e); break; } } } }
+    for (const c of BR.nearCh || []) if (c.lid && !c.open) c.lid.rotation.z = Math.sin(t * 3 + c.x) * .02;
+    BR.stT = (BR.stT || 0) - dt; if (BR.stT <= 0) { BR.stT = .3; brStream(); brMapDraw(); }
     brHealTick(dt); brGhostTick();
     if (IN.brPick) { IN.brPick = false; if (BR.near) { const it = BR.near; if (brSwapFor(it)) brRemoveLoot(it); } }
     if (IN.brHeal) { IN.brHeal = false; brUseHeal(); }
@@ -731,23 +818,36 @@ function brTopHUD() {
   // the result screen shows your placement
   const _em = endMatch;
   endMatch = function (win) {
+    if (G.rules.br) for (const e of brAlive()) e.brPlace = 1;
     if (G.rules.br && M.myStats) { if (!BR.place) BR.place = win === 'me' ? 1 : brAlive().length; M.myStats.brPlace = BR.place; M.myStats.brN = BR.n; M.myStats.credits += Math.max(0, (BR.n - BR.place) * 25); }
     return _em(win);
   };
 }
-// keys: E pick up / swap, H heal, B build, 4-6 more slots
+// keys: E pick up / swap, H heal, B build, 1-6 slots, M map
 addEventListener('keydown', e => {
   if (!G.rules || !G.rules.br || G.state !== 'play' || e.repeat) return;
   if (e.code === 'KeyE') IN.brPick = true;
   if (e.code === 'KeyH') IN.brHeal = true;
   if (e.code === 'KeyB') IN.brBuild = true;
-  if (/^Digit[4-6]$/.test(e.code)) { IN.swapPress = e.code; IN.utilPress = false; }
+  if (e.code === 'KeyM') brMapOpen($('brMap').hidden);
+  // 1 = pickaxe, 2-6 = your five slots (switching also leaves build mode)
+  if (/^Digit[1-6]$/.test(e.code)) { IN.swapPress = e.code; IN.utilPress = false; if (BR.buildOn) { BR.buildOn = false; brInvHUD(); } }
 });
+// mouse wheel flips through your slots in Battle Royale
+addEventListener('wheel', e => {
+  if (!G.rules || !G.rules.br || G.state !== 'play' || !IN.locked || BR.buildOn) return;
+  IN.zoomPress = false; const n = WEAP.slots.length; if (n < 2) return;
+  BR.whT = BR.whT || 0; if (performance.now() - BR.whT < 90) return; BR.whT = performance.now();
+  IN.swapPress = 'Digit' + (((WEAP.slot + (e.deltaY > 0 ? 1 : -1)) % n + n) % n + 1);
+}, { passive:true });
+{ const _ss = setSlot; setSlot = function (i) { _ss(i); if (G.rules && G.rules.br) brInvHUD(); }; }
 document.addEventListener('pointerdown', e => {
-  const b = e.target.closest && e.target.closest('[data-bri],#brHealB,#brBuildB,#brPickB'); if (!b || !G.rules || !G.rules.br) return;
+  const b = e.target.closest && e.target.closest('[data-bri],#brHealB,#brBuildB,#brPickB,#brMapB,#brMap'); if (!b || !G.rules || !G.rules.br) return;
   e.preventDefault(); e.stopPropagation();
   if (b.dataset.bri != null) { BR.buildOn = false; setSlot(+b.dataset.bri); brInvHUD(); }
   else if (b.id === 'brHealB') IN.brHeal = true;
   else if (b.id === 'brBuildB') { if (BR.buildOn) { BR.piece = (BR.piece + 1) % PIECES.length; if (BR.piece === 0) BR.buildOn = false; brInvHUD(); } else IN.brBuild = true; }
   else if (b.id === 'brPickB') IN.brPick = true;
+  else if (b.id === 'brMapB') brMapOpen($('brMap').hidden);
+  else if (b.id === 'brMap') brMapOpen(false);
 }, true);

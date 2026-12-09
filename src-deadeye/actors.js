@@ -146,15 +146,41 @@ function buildNav() {
   }
 }
 function simulateLanding(pd) { if (pd.tp) return new V3(pd.tp[0], pd.tp[1], pd.tp[2]); if (pd.zip) return new V3(pd.zip[0], pd.zip[1], pd.zip[2]); const p = new V3(pd.x, pd.y + .1, pd.z), v = new V3(pd.vx, pd.vy, pd.vz); for (let i = 0; i < 400; i++) { const dt = 1 / 60; v.y -= GRAV.v * dt; p.addScaledVector(v, dt); const f = floorAt(p.x, p.z, p.y + .5, .2); if (v.y < 0 && p.y <= f) { p.y = f; return p; } } return null; }
-function nearestNode(x, y, z, maxDY) { let best = null, bd = 1e9; for (const n of NAV.nodes) { const dy = Math.abs(n.y - y); if (maxDY != null && dy > maxDY) continue; const d = (n.x - x) ** 2 + (n.z - z) ** 2 + dy * dy * 4; if (d < bd) { bd = d; best = n; } } return best; }
+// big maps: look up nav points in a grid of 32 m squares instead of checking every point
+function navGrid() {
+  if (NAV.g && NAV.gN === NAV.nodes.length && NAV.gF === NAV.nodes[0]) return NAV.g;
+  const g = new Map(); for (const n of NAV.nodes) { const k = Math.floor(n.x / 32) + ',' + Math.floor(n.z / 32); let a = g.get(k); if (!a) g.set(k, a = []); a.push(n); }
+  NAV.g = g; NAV.gN = NAV.nodes.length; NAV.gF = NAV.nodes[0]; return g;
+}
+function nearestNode(x, y, z, maxDY) {
+  if (NAV.nodes.length > 3000) {
+    const g = navGrid(), cx = Math.floor(x / 32), cz = Math.floor(z / 32); let best = null, bd = 1e9;
+    for (let r = 0; r < 40; r++) {
+      for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) { if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue; const a = g.get((cx + i) + ',' + (cz + j)); if (!a) continue;
+        for (const n of a) { const dy = Math.abs(n.y - y); if (maxDY != null && dy > maxDY) continue; const d = (n.x - x) ** 2 + (n.z - z) ** 2 + dy * dy * 4; if (d < bd) { bd = d; best = n; } } }
+      if (best && bd < ((r) * 32) ** 2) break;   // nothing in a further ring can be closer
+    }
+    return best;
+  }
+  let best = null, bd = 1e9; for (const n of NAV.nodes) { const dy = Math.abs(n.y - y); if (maxDY != null && dy > maxDY) continue; const d = (n.x - x) ** 2 + (n.z - z) ** 2 + dy * dy * 4; if (d < bd) { bd = d; best = n; } } return best; }
+// A* over the nav points with a binary heap (fast enough for 50 bots on a 2 km island)
+const _AS = { g:null, from:null, stamp:null, gen:0, heap:[], hf:[] };
 function findPath(a, b) {
-  if (!a || !b) return null; const N = NAV.nodes, open = [a.id], g = new Map([[a.id, 0]]), from = new Map(), h = n => Math.hypot(N[n].x - b.x, N[n].y - b.y, N[n].z - b.z);
-  const f = new Map([[a.id, h(a.id)]]); const closed = new Set(); let it = 0;
-  while (open.length && it++ < 3000) {
-    let bi = 0; for (let i = 1; i < open.length; i++) if (f.get(open[i]) < f.get(open[bi])) bi = i;
-    const cur = open.splice(bi, 1)[0]; if (cur === b.id) { const path = [cur]; let c = cur; while (from.has(c)) { c = from.get(c); path.push(c); } return path.reverse().map(i => N[i]); }
-    closed.add(cur);
-    for (const nb of N[cur].e) { if (closed.has(nb)) continue; const ng = g.get(cur) + Math.hypot(N[nb].x - N[cur].x, N[nb].y - N[cur].y, N[nb].z - N[cur].z); if (ng < (g.has(nb) ? g.get(nb) : 1e9)) { from.set(nb, cur); g.set(nb, ng); f.set(nb, ng + h(nb)); if (!open.includes(nb)) open.push(nb); } }
+  if (!a || !b) return null; if (a === b) return [a];
+  const N = NAV.nodes, n = N.length, A = _AS;
+  if (!A.g || A.g.length < n) { A.g = new Float32Array(n); A.from = new Int32Array(n); A.stamp = new Int32Array(n); A.closed = new Int32Array(n); }
+  const gen = ++A.gen, H = A.heap, F = A.hf; H.length = 0; F.length = 0;
+  const h = i => Math.hypot(N[i].x - b.x, N[i].y - b.y, N[i].z - b.z);
+  const push = (i, f) => { H.push(i); F.push(f); let k = H.length - 1; while (k > 0) { const p = (k - 1) >> 1; if (F[p] <= F[k]) break; [H[p], H[k]] = [H[k], H[p]]; [F[p], F[k]] = [F[k], F[p]]; k = p; } };
+  const pop = () => { const top = H[0], li = H.pop(), lf = F.pop(); if (H.length) { H[0] = li; F[0] = lf; let k = 0; for (;;) { const l = k * 2 + 1, r = l + 1; let m = k; if (l < H.length && F[l] < F[m]) m = l; if (r < H.length && F[r] < F[m]) m = r; if (m === k) break; [H[m], H[k]] = [H[k], H[m]]; [F[m], F[k]] = [F[k], F[m]]; k = m; } } return top; };
+  A.stamp[a.id] = gen; A.g[a.id] = 0; A.from[a.id] = -1; push(a.id, h(a.id));
+  let it = 0;
+  while (H.length && it++ < 2500) {
+    const cur = pop(); if (A.closed[cur] === gen) continue; A.closed[cur] = gen;
+    if (cur === b.id) { const path = []; let c = cur; while (c !== -1) { path.push(N[c]); c = A.from[c]; } return path.reverse(); }
+    const gc = A.g[cur], C = N[cur];
+    for (const nb of C.e) { if (A.closed[nb] === gen) continue; const M_ = N[nb], ng = gc + Math.hypot(M_.x - C.x, M_.y - C.y, M_.z - C.z);
+      if (A.stamp[nb] !== gen || ng < A.g[nb]) { A.stamp[nb] = gen; A.g[nb] = ng; A.from[nb] = cur; push(nb, ng + h(nb)); } }
   }
   return null;
 }
@@ -461,7 +487,7 @@ function botTactics(e, T, w, dist, flat, side, want, wish, scoping, dt) {
   const band = w.cat === 'sniper' ? 10 : 4;
   if (dist > want + band) {
     B.fpT = (B.fpT || 0) - dt;
-    if (!B.fpath || B.fpT <= 0) { B.fpT = 1.2; B.fpath = findPath(nearestNode(e.pos.x, e.pos.y, e.pos.z), nearestNode(T.pos.x, T.pos.y, T.pos.z)); B.fpi = 1; }
+    if (!B.fpath || B.fpT <= 0) { B.fpath = findPath(nearestNode(e.pos.x, e.pos.y, e.pos.z), nearestNode(T.pos.x, T.pos.y, T.pos.z)); B.fpT = B.fpath ? 1.2 : 3; B.fpi = 1; }
     const P = B.fpath; let n = P && P[Math.min(B.fpi, P.length - 1)];
     if (n && Math.hypot(n.x - e.pos.x, n.z - e.pos.z) < 1 && B.fpi < P.length - 1) { B.fpi++; n = P[B.fpi]; }
     if (n) wish.set(n.x - e.pos.x, 0, n.z - e.pos.z).normalize().multiplyScalar(.9); else wish.addScaledVector(flat, .8);

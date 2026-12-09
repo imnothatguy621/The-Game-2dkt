@@ -260,6 +260,12 @@ body.br #timer,body.br #utilB,body.br #utilH{display:none!important}
 #brPickB{border-radius:12px;width:auto;height:auto;padding:10px 16px;font:700 15px system-ui;left:50%;transform:translateX(-50%);bottom:calc(140px + env(safe-area-inset-bottom));background:rgba(6,10,22,.75)}
 #brHealB{right:calc(24px + env(safe-area-inset-right));top:calc(46% - 66px)} #brBuildB{right:calc(24px + env(safe-area-inset-right));top:46%}
 #brBuildB.on{background:#4ea1ff;color:#06101e}
+#brMapB{right:calc(24px + env(safe-area-inset-right));top:calc(46% + 66px)}
+body.touch #brMapB{right:auto;left:calc(190 * var(--u,1px) + env(safe-area-inset-left));top:calc(10 * var(--u,1px) + env(safe-area-inset-top));width:46px;height:46px;font-size:20px}
+#brMap{position:absolute;inset:0;z-index:7;display:grid;place-items:center;background:rgba(4,8,16,.72);pointer-events:auto}
+#brMap[hidden]{display:none!important}
+#brMapC{width:min(86vh,92vw);height:min(86vh,92vw);border-radius:14px;box-shadow:0 10px 40px rgba(0,0,0,.6)}
+.brMapT{position:absolute;bottom:12px;left:0;right:0;text-align:center;color:#fff;font:600 13px system-ui;opacity:.8}
 body.touch #brHealB{right:calc(310 * var(--u,1px) + env(safe-area-inset-right));top:auto;bottom:calc(20 * var(--u,1px) + env(safe-area-inset-bottom))}
 body.touch #brBuildB{right:calc(390 * var(--u,1px) + env(safe-area-inset-right));top:auto;bottom:calc(113 * var(--u,1px) + env(safe-area-inset-bottom))}
 body.touch #brInv .bri{width:54px;height:48px}
@@ -293,6 +299,8 @@ body.touch #brInv .bri{width:54px;height:48px}
   <button id="brPickB" class="brB" hidden></button>
   <button id="brHealB" class="brB" hidden>✚</button>
   <button id="brBuildB" class="brB" hidden>🧱</button>
+  <button id="brMapB" class="brB" hidden>🗺</button>
+  <div id="brMap" hidden><canvas id="brMapC" width="720" height="720"></canvas><div class="brMapT">Battle Island map · <b>M</b> or 🗺 to close</div></div>
   <div id="hpBox"><div id="hpN">100</div><div id="hpW"><div id="hpBar"></div></div></div>
   <div id="wBox"><div id="ammo"></div><div id="wname"></div><div id="wslots"></div><div id="utilH" hidden></div></div>
   <div id="buffs"></div><div id="medal"></div><div id="fxO"></div>
