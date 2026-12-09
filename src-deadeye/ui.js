@@ -24,6 +24,7 @@ const UI = {
       ${room ? `<button class="big pink" data-a="join" data-v="${esc(room.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8))}">Join your friend's lobby ${esc(room.toUpperCase())}</button>` : ''}
       <button class="big pri" data-a="quick" data-v="ffa">▶ QUICK PLAY<small>Free-for-All online · bots fill empty spots</small></button>
       ${(() => { const R = PROG.rank(); return `<div class="rankrow" style="--rc:${R.t.c}"><button class="big rankbtn" data-a="quick" data-v="ranked">${R.t.i} RANKED<small>${R.t.n} · win rank points · bots match your rank</small></button><button class="rankbots" data-a="bots" data-v="ranked">Vs bots only</button></div>`; })()}
+      <div class="duelrow brrow"><b>🪂 BATTLE ROYALE</b><button data-a="bots" data-v="br">Build</button><button data-a="bots" data-v="brz">Zero Build</button></div>
       <div class="duelrow"><b>⚔ 1v1 DUEL</b><button data-a="quick" data-v="duel">Online</button><button data-a="duelBot">Vs a bot</button><button data-a="duelFriend">Vs a friend</button></div>
       <div class="grid2">
         <button class="card" data-a="go" data-v="modes"><b>Game modes</b><small>FFA · Infected (new!) · Gun Game · One in the Chamber · King of the Hill</small></button>
@@ -163,6 +164,7 @@ const UI = {
     return `<div class="results"><h1 class="${a.iWon ? 'win' : ''}">${title}</h1>
       ${G.rules.koth ? `<p class="d">Blue ${Math.floor(M.ts[0])} · Red ${Math.floor(M.ts[1])}</p>` : ''}
       <div class="stats"><div><b>${S.kills}</b>KOs</div><div><b>${S.deaths}</b>Outs</div><div><b>${S.hs}</b>Headshots</div><div><b>${Math.round(S.longest)}m</b>Longest headshot</div><div><b>${S.best}</b>Best streak</div></div>
+      ${S.brPlace ? `<div class="earn" style="color:${S.brPlace === 1 ? '#ffd23f' : '#fff'}">🪂 #${S.brPlace} of ${S.brN}${S.brPlace === 1 ? ' · LAST ONE STANDING!' : ''}</div>` : ''}
       <div class="earn">◆ +${S.credits.toLocaleString()} credits</div>
       ${S.rank ? (() => { const R = S.rank, t = R.rank.t, nx = R.rank.nx, span = nx ? nx.at - t.at : 1, from = Math.max(0, Math.min(1, (R.before - t.at) / span)), to = nx ? Math.max(0, Math.min(1, (R.rp - t.at) / span)) : 1;
         return `<div class="rankr ${R.d >= 0 ? 'up' : 'dn'}" style="--rc:${t.c}"><div class="rk">${R.up ? '<b class="rkup">RANK UP!</b> ' : R.down ? '<b class="rkdn">Rank down</b> ' : ''}${t.i} ${t.n} · <b>${R.d >= 0 ? '+' : ''}${R.d} RP</b></div>

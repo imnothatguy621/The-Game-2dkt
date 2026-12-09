@@ -207,7 +207,7 @@ function hitscan(org, dir, maxD, shooterId, pen) {
   return { ent:null, d:end, point:org.clone().addScaledVector(dir, end), wall:limit < maxD, walls:wallsPassed, n:wh && wh.n };
 }
 const falloff = (w, d) => !w.fall ? 1 : d <= w.fall[0] ? 1 : d >= w.fall[1] ? w.fall[2] : lerp(1, w.fall[2], (d - w.fall[0]) / (w.fall[1] - w.fall[0]));
-const dmgBoost = id => { const e = id === 'me' ? ME : M.ents.get(id); return e && e.boostT > 0 ? 1.5 : 1; };
+function dmgBoost(id) { const e = id === 'me' ? ME : M.ents.get(id); return e && e.boostT > 0 ? 1.5 : 1; }
 // fires one trigger pull of weapon w from org along dir (spread already applied for single shots)
 function fireShot(owner, w, org, dir, mz, spread, power) {
   if (owner !== 'me' && !w.silent) { const fe = M.ents.get(owner); if (fe) fe.firedAt = performance.now(); }

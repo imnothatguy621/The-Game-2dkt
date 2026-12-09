@@ -244,6 +244,25 @@ body.touch #buffs{top:auto;left:50%;transform:translateX(-50%);bottom:calc(74px 
 .rkbar{display:block;width:min(420px,80vw);height:10px;margin:0 auto 4px;border-radius:6px;background:rgba(255,255,255,.12);overflow:hidden}
 .rkbar s{display:block;height:100%;background:var(--rc);width:var(--b);animation:rkFill 1.4s ease-out}
 @keyframes rkFill{from{width:var(--a)}to{width:var(--b)}}
+/* ----- Battle Royale ----- */
+#brTint{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,rgba(140,60,255,.08),rgba(120,40,220,.45));opacity:0;transition:opacity .4s}
+#brTint.on{opacity:1}
+#brInv{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom));display:flex;gap:6px;align-items:flex-end;pointer-events:auto;z-index:6}
+#brInv .bri{width:62px;height:52px;border-radius:10px;background:rgba(6,10,22,.6);border:2px solid var(--rc,#556);color:#fff;font:700 11px system-ui;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:2px}
+#brInv .bri b{font-size:10px;opacity:.6} #brInv .bri.on{background:var(--rc);box-shadow:0 0 12px var(--rc);color:#06101e} #brInv .bri.empty{opacity:.35}
+#brInv .brStock{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(100% + 6px);font:700 12px system-ui;color:#fff;background:rgba(6,10,22,.6);border-radius:10px;padding:4px 10px;white-space:nowrap}
+body.br #timer,body.br #utilB,body.br #utilH{display:none!important}
+#buffs:empty{display:none}
+#brHeal{position:absolute;left:50%;top:62%;transform:translateX(-50%);color:#fff;font:800 15px system-ui;text-align:center;text-shadow:0 2px 4px #000}
+#brHeal i{display:block;width:160px;height:7px;margin-top:5px;background:rgba(255,255,255,.2);border-radius:4px;overflow:hidden} #brHeal s{display:block;height:100%;background:#4ade80}
+.brB{position:absolute;pointer-events:auto;z-index:6;border-radius:50%;width:58px;height:58px;background:rgba(6,10,22,.55);border:2px solid rgba(255,255,255,.35);color:#fff;font-size:24px}
+#brPickB{border-radius:12px;width:auto;height:auto;padding:10px 16px;font:700 15px system-ui;left:50%;transform:translateX(-50%);bottom:calc(140px + env(safe-area-inset-bottom));background:rgba(6,10,22,.75)}
+#brHealB{right:calc(24px + env(safe-area-inset-right));top:calc(46% - 66px)} #brBuildB{right:calc(24px + env(safe-area-inset-right));top:46%}
+#brBuildB.on{background:#4ea1ff;color:#06101e}
+body.touch #brHealB{right:calc(310 * var(--u,1px) + env(safe-area-inset-right));top:auto;bottom:calc(20 * var(--u,1px) + env(safe-area-inset-bottom))}
+body.touch #brBuildB{right:calc(390 * var(--u,1px) + env(safe-area-inset-right));top:auto;bottom:calc(113 * var(--u,1px) + env(safe-area-inset-bottom))}
+body.touch #brInv .bri{width:54px;height:48px}
+@media (max-height:430px){#brInv{bottom:calc(50px + env(safe-area-inset-bottom))} #brInv .bri{width:44px!important;height:40px!important;font-size:9px} #brInv .brStock{display:none} #brPickB{bottom:calc(100px + env(safe-area-inset-bottom))}}
 </style>
 </head>
 <body>
@@ -267,6 +286,12 @@ body.touch #buffs{top:auto;left:50%;transform:translateX(-50%);bottom:calc(74px 
   <div id="feed"></div>
   <canvas id="radar" width="132" height="132" hidden></canvas>
   <div id="koRing"></div>
+  <div id="brTint"></div>
+  <div id="brInv" hidden></div>
+  <div id="brHeal" hidden></div>
+  <button id="brPickB" class="brB" hidden></button>
+  <button id="brHealB" class="brB" hidden>✚</button>
+  <button id="brBuildB" class="brB" hidden>🧱</button>
   <div id="hpBox"><div id="hpN">100</div><div id="hpW"><div id="hpBar"></div></div></div>
   <div id="wBox"><div id="ammo"></div><div id="wname"></div><div id="wslots"></div><div id="utilH" hidden></div></div>
   <div id="buffs"></div><div id="medal"></div><div id="fxO"></div>

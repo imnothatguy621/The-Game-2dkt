@@ -1,0 +1,529 @@
+/* ================= Battle Royale: 20 players ride the blimp over Battle Island, drop, glide, loot,
+   build (or Zero Build with an overshield), and beat the shrinking storm. Last one standing wins.
+   Practice vs bots only (offline), so everything stays in sync. ================= */
+MODES.br = { n:'Battle Royale', s:'20 players drop on an island. Loot, build, beat the storm. Last one standing wins', offline:true, rules:{ br:true, score:999, time:1800, size:20, map:'island' } };
+MODES.brz = { n:'Battle Royale · Zero Build', s:'Same island, no building, a regenerating overshield instead', offline:true, rules:{ br:true, zb:true, score:999, time:1800, size:20, map:'island' } };
+
+const RAR = [
+  { n:'Common', c:0x9aa3ad, k:1 }, { n:'Uncommon', c:0x3fcf5a, k:1.08 }, { n:'Rare', c:0x3a8dff, k:1.16 },
+  { n:'Epic', c:0xb04dff, k:1.25 }, { n:'Legendary', c:0xffb020, k:1.35 } ];
+const BR_GUNS = ['ar', 'burst', 'shotgun', 'shorty', 'uzi', 'handgun', 'revolver', 'scout', 'minigun', 'rpg', 'glauncher', 'energy', 'paint', 'burstp', 'apex', 'viper'];
+const HEALS = {
+  bandage:{ n:'Bandages', i:'🩹', hp:15, cap:75, t:1.5 }, medkit:{ n:'Med Kit', i:'💊', hp:100, cap:100, t:3.2 },
+  sshield:{ n:'Small Shield', i:'🔹', sh:25, cap:50, t:1 }, bshield:{ n:'Shield Potion', i:'🛡', sh:50, cap:100, t:2.2 } };
+const BR = {
+  on:false, phase:'off', t:0, bus:null, loot:[], chests:[], built:[], inv:[], items:{}, mats:0, place:0, n:0,
+  storm:null, stormMesh:null, buildOn:false, piece:0, healT:0, healK:null, pois:[], ghost:null, zbT:0,
+};
+const brRoll = bias => { const r = Math.random() + (bias || 0) * .25, w = [.42, .72, .89, .97]; let i = 0; while (i < 4 && r > w[i]) i++; return i; };
+const brAlive = () => [...M.ents.values()].filter(e => !e.out && (e.alive || e.inBus || e.sky));
+
+/* ---------- Battle Island ---------- */
+const POI_NAMES = ['Sunny Square', 'Pine Hollow', 'Rusty Docks', 'Crater Camp', 'Maple Mews', 'Windy Ridge', 'Lucky Lake', 'Tilted Tents'];
+function brHouse(cx, cz, w, d, side, m, roofM, ramp) {
+  const T = .3, H = 3.2, y0 = 0, dg = 1.9;
+  const wall = (x0, x1, z0, z1) => bx(x0, x1, y0, H, z0, z1, m, { bevel:.04 });
+  const X0 = cx - w / 2, X1 = cx + w / 2, Z0 = cz - d / 2, Z1 = cz + d / 2;
+  const doorWall = (a0, a1, fixed, axis) => {   // a wall with a door gap in the middle and a lintel over it
+    const mid = (a0 + a1) / 2;
+    if (axis === 'x') { wall(a0, mid - dg / 2, fixed - T / 2, fixed + T / 2); wall(mid + dg / 2, a1, fixed - T / 2, fixed + T / 2); bx(mid - dg / 2, mid + dg / 2, 2.4, H, fixed - T / 2, fixed + T / 2, m, { bevel:.03 }); }
+    else { wall(fixed - T / 2, fixed + T / 2, a0, mid - dg / 2); wall(fixed - T / 2, fixed + T / 2, mid + dg / 2, a1); bx(fixed - T / 2, fixed + T / 2, 2.4, H, mid - dg / 2, mid + dg / 2, m, { bevel:.03 }); }
+  };
+  side === 0 ? doorWall(X0, X1, Z1, 'x') : wall(X0, X1, Z1 - T, Z1);
+  side === 1 ? doorWall(X0, X1, Z0, 'x') : wall(X0, X1, Z0, Z0 + T);
+  side === 2 ? doorWall(Z0 + T, Z1 - T, X0, 'z') : wall(X0, X0 + T, Z0 + T, Z1 - T);
+  side === 3 ? doorWall(Z0 + T, Z1 - T, X1, 'z') : wall(X1 - T, X1, Z0 + T, Z1 - T);
+  slab(X0 - .2, X1 + .2, Z0 - .2, Z1 + .2, H + .3, roofM, .3);   // flat roof you can stand on
+  if (ramp) rp(X1 + .2, X1 + 5.2, cz - 1.2, cz + 1.2, 'x', H + .3, 0, MAT.metal, .25);
+  return [{ x:cx, y:0, z:cz }, { x:cx + (w / 4), y:0, z:cz - d / 4 }, { x:cx, y:H + .3, z:cz }];
+}
+function buildIsland() {
+  let seed = 9173; const R = () => (seed = (seed * 16807) % 2147483647) / 2147483647, rr = (a, b) => a + R() * (b - a);
+  const H = WORLD.hx;
+  floorMesh(H, H);
+  if (typeof water === 'function') water(-.6, -400, 400, -400, 400, 0x2b9be8);
+  invisWalls(H, H, 60);
+  BR.pois = []; BR.spots = []; BR.chestSpots = [];
+  const cols = [0xe8b07a, 0xd9e2ec, 0xf2d27a, 0xb9d98c, 0xe89a8a, 0x9ec7e8, 0xd6b3e8], roofs = [0xc0583a, 0x3f6ea8, 0x4f8f4a, 0x8a5a3a];
+  const spots = [[0, 0]];
+  for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2 + .4, r = H * .6; spots.push([Math.cos(a) * r, Math.sin(a) * r]); }
+  spots.forEach(([px, pz], i) => {
+    const name = POI_NAMES[i % POI_NAMES.length]; BR.pois.push({ n:name, x:px, z:pz });
+    const n = i === 0 ? 6 : 4;
+    for (let k = 0; k < n; k++) {
+      const a = k / n * Math.PI * 2 + rr(-.3, .3), r = i === 0 ? 13 : 10, cx = px + Math.cos(a) * r, cz = pz + Math.sin(a) * r;
+      const w = rr(6, 8.5), d = rr(6, 8), m = mt(cols[(i + k) % cols.length], .85), side = Math.abs(Math.cos(a)) > Math.abs(Math.sin(a)) ? (Math.cos(a) > 0 ? 2 : 3) : (Math.sin(a) > 0 ? 1 : 0);
+      if (!freeRect(cx - w / 2 - 1, cx + w / 2 + 1, cz - d / 2 - 1, cz + d / 2 + 1, 0)) continue;
+      const s = brHouse(cx, cz, w, d, side, m, mt(roofs[(i + k) % roofs.length], .8), k % 2 === 0);
+      BR.spots.push(s[1], s[2]); BR.chestSpots.push(s[0]);
+    }
+    // a few crates and a well in each town
+    for (let k = 0; k < 4; k++) { const cx = px + rr(-6, 6), cz = pz + rr(-6, 6); if (freeRect(cx - 1, cx + 1, cz - 1, cz + 1, 0)) { bc(cx, cz, 1.4, 1.4, 0, 1.3, mt(0x9a6a3a, .9), { bevel:.06 }); BR.spots.push({ x:cx + 1.6, y:0, z:cz }); } }
+    sp(px + 3, 0, pz + 3);
+  });
+  // forests, rocks and hills of cover between the towns
+  let trees = 0;
+  for (let i = 0; i < 400 && trees < 150; i++) {
+    const x = rr(-H + 4, H - 4), z = rr(-H + 4, H - 4);
+    if (BR.pois.some(p => Math.hypot(p.x - x, p.z - z) < 21)) continue;
+    if (!freeRect(x - 1.5, x + 1.5, z - 1.5, z + 1.5, 0)) continue;
+    tree(x, z, rr(.9, 1.5)); trees++;
+    if (trees % 9 === 0) BR.spots.push({ x:x + 2, y:0, z:z });
+  }
+  for (let i = 0; i < 45; i++) {
+    const x = rr(-H + 6, H - 6), z = rr(-H + 6, H - 6), w = rr(1.6, 3.4), d = rr(1.4, 3), h = rr(1, 2.4);
+    if (BR.pois.some(p => Math.hypot(p.x - x, p.z - z) < 18) || !freeRect(x - w, x + w, z - d, z + d, 0)) continue;
+    bc(x, z, w, d, 0, h, mt(0x8d8f94, .95), { bevel:.15 });
+    if (i % 3 === 0) BR.chestSpots.push({ x:x + w / 2 + 1, y:0, z:z });
+  }
+}
+defMap('island', 'Battle Island', 'Battle Royale island: towns, forests and rocks', 'grass', { hx:96, hz:96, big:true, navStep:5 }, buildIsland);
+
+/* ---------- loot on the ground ---------- */
+function brLootMesh(it) {
+  const g = new THREE.Group(), col = it.kind === 'gun' ? RAR[it.r].c : it.kind === 'mats' ? 0xc8a06a : 0x4ade80;
+  let core;
+  if (it.kind === 'gun') { core = gunMesh(WBY[it.id], 'none', true); core.scale.multiplyScalar(1.3); }
+  else if (it.kind === 'mats') core = new THREE.Mesh(new THREE.BoxGeometry(.5, .3, .35), new THREE.MeshStandardMaterial({ color:0xb98a52, roughness:.8 }));
+  else core = new THREE.Mesh(new THREE.BoxGeometry(.32, .42, .32), new THREE.MeshStandardMaterial({ color:it.id.includes('shield') ? 0x3a8dff : 0xf2f2f2, emissive:it.id.includes('shield') ? 0x0a2a6a : 0x222222, roughness:.4 }));
+  core.position.y = .55; g.add(core);
+  // a glowing beam in the rarity colour so you can spot good loot from far away
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(.05, .05, 3, 6, 1, true), new THREE.MeshBasicMaterial({ color:col, transparent:true, opacity:.45, blending:THREE.AdditiveBlending, depthWrite:false }));
+  beam.position.y = 1.6; g.add(beam);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(.35, .5, 20), new THREE.MeshBasicMaterial({ color:col, transparent:true, opacity:.7, side:THREE.DoubleSide, depthWrite:false }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = .04; g.add(ring);
+  g.position.set(it.x, it.y, it.z); scene.add(g); it.g = g; it.core = core;
+}
+function brDrop(it) { BR.loot.push(it); brLootMesh(it); return it; }
+function brRandomItem(x, y, z, bias) {
+  const r = Math.random();
+  if (r < .55) return { kind:'gun', id:pick(BR_GUNS), r:brRoll(bias), x, y, z };
+  if (r < .85) return { kind:'heal', id:pick(['bandage', 'bandage', 'medkit', 'sshield', 'sshield', 'bshield']), n:pick([1, 2, 3]), x, y, z };
+  return { kind:'mats', n:30, x, y, z };
+}
+function brRemoveLoot(it) { const k = BR.loot.indexOf(it); if (k >= 0) BR.loot.splice(k, 1); if (it.g) { it.g.removeFromParent(); disposeTree(it.g); } }
+function brChest(x, y, z) {
+  const g = new THREE.Group();
+  const b = new THREE.Mesh(new THREE.BoxGeometry(1, .6, .6), new THREE.MeshStandardMaterial({ color:0xd9a12a, metalness:.4, roughness:.35, emissive:0x3a2600 }));
+  b.position.y = .3; g.add(b);
+  const lid = new THREE.Mesh(new THREE.BoxGeometry(1.04, .18, .64), new THREE.MeshStandardMaterial({ color:0xf2c040, metalness:.5, roughness:.3, emissive:0x4a3300 })); lid.position.y = .68; g.add(lid);
+  g.position.set(x, y, z); g.rotation.y = Math.random() * 6; scene.add(g);
+  BR.chests.push({ x, y, z, g, lid, open:false, t:0 });
+}
+function brOpenChest(c, who) {
+  c.open = true; c.lid.rotation.x = -1.2; c.lid.position.z = -.3; c.lid.position.y = .9; sfxAt('power', c.g.position, .8);
+  burst(c.g.position.clone().setY(c.y + .8), 0xffd23f, 16, 4, .5, 1);
+  if (who === ME) { brDrop(brRandomItem(c.x + .8, c.y, c.z, 1)); brDrop({ kind:'heal', id:pick(['bandage', 'sshield', 'bshield', 'medkit']), n:pick([1, 2]), x:c.x - .8, y:c.y, z:c.z }); brDrop({ kind:'mats', n:30, x:c.x, y:c.y, z:c.z + .9 }); }
+  else if (who && who.bot) brBotUpgrade(who, 1);
+}
+function brClearWorld() {
+  for (const it of BR.loot) if (it.g) { it.g.removeFromParent(); disposeTree(it.g); } BR.loot = [];
+  for (const c of BR.chests) { c.g.removeFromParent(); disposeTree(c.g); } BR.chests = [];
+  for (const p of BR.built) brRemovePiece(p, true); BR.built = [];
+  if (BR.stormMesh) BR.stormMesh.visible = false; if (BR.blimp) BR.blimp.visible = false; if (BR.ghost) BR.ghost.visible = false;
+}
+
+/* ---------- the storm ---------- */
+const STORM_PHASES = [ { wait:45, shrink:35, r:68, dps:1 }, { wait:35, shrink:30, r:42, dps:2 }, { wait:30, shrink:25, r:22, dps:4 }, { wait:25, shrink:20, r:10, dps:7 }, { wait:15, shrink:20, r:0, dps:10 } ];
+function brStormMesh() {
+  if (BR.stormMesh) return BR.stormMesh;
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 96, 1, true), new THREE.ShaderMaterial({
+    uniforms:{ uTime:{ value:0 } }, transparent:true, depthWrite:false, side:THREE.DoubleSide, fog:false,
+    vertexShader:'varying vec2 vUv; varying vec3 vW; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader:`uniform float uTime; varying vec2 vUv; varying vec3 vW;
+      void main(){ float a = atan(vW.z, vW.x); float s = sin(a * 60. + uTime * 1.5 + vW.y * .15) * .5 + .5, s2 = sin(a * 23. - uTime * .8 + vW.y * .07) * .5 + .5;
+        float fade = smoothstep(0., .08, vUv.y) * (1. - smoothstep(.6, 1., vUv.y));
+        gl_FragColor = vec4(mix(vec3(.45, .18, .85), vec3(.75, .45, 1.), s * s2), (.28 + .22 * s * s2) * fade); }`,
+  }));
+  m.renderOrder = 3; m.frustumCulled = false; scene.add(m); BR.stormMesh = m; return m;
+}
+function brStormInit() {
+  const H = WORLD.hx;
+  BR.storm = { cx:0, cz:0, r:H * 1.6, fromX:0, fromZ:0, fromR:H * 1.6, nx:rnd(-20, 20), nz:rnd(-20, 20), nr:STORM_PHASES[0].r, i:0, t:STORM_PHASES[0].wait, shrinking:false, dps:STORM_PHASES[0].dps };
+  brStormMesh().visible = true;
+}
+function brStormTick(dt) {
+  const S = BR.storm; if (!S) return;
+  S.t -= dt;
+  if (S.t <= 0) {
+    const P = STORM_PHASES[S.i];
+    if (!S.shrinking) { S.shrinking = true; S.t = P.shrink; S.fromX = S.cx; S.fromZ = S.cz; S.fromR = S.r; HUD.big('THE STORM IS MOVING', 'Get inside the white circle'); sfx('horn', .7); }
+    else {
+      S.shrinking = false; S.cx = S.nx; S.cz = S.nz; S.r = S.nr; S.dps = P.dps; S.i++;
+      const N = STORM_PHASES[S.i];
+      if (N) { const a = Math.random() * 6.28, d = Math.random() * Math.max(0, S.r - N.r); S.nx = S.cx + Math.cos(a) * d; S.nz = S.cz + Math.sin(a) * d; S.nr = N.r; S.t = N.wait; }
+      else { S.t = 1e9; }
+    }
+  }
+  if (S.shrinking) { const P = STORM_PHASES[S.i], k = 1 - Math.max(0, S.t) / P.shrink; S.cx = lerp(S.fromX, S.nx, k); S.cz = lerp(S.fromZ, S.nz, k); S.r = lerp(S.fromR, S.nr, k); }
+  const m = BR.stormMesh; m.position.set(S.cx, 40, S.cz); m.scale.set(Math.max(.5, S.r), 160, Math.max(.5, S.r)); m.material.uniforms.uTime.value += dt;
+  // storm damage, once a second, to everyone outside
+  BR.stormAcc = (BR.stormAcc || 0) + dt;
+  if (BR.stormAcc >= 1) {
+    BR.stormAcc = 0;
+    for (const e of M.ents.values()) {
+      if (!e.alive || e.out || e.inBus || e.sky) continue;
+      if (Math.hypot(e.pos.x - S.cx, e.pos.z - S.cz) > S.r) { const sh = e.shield; e.shield = 0; e.prot = 0; applyDamage(e, null, S.dps * (S.i >= 3 ? 1.5 : 1)); e.shield = sh; if (e.hp <= 0 && e.alive) M.ko(e.id, null, { w:'storm' }); }
+    }
+  }
+  const out = ME.alive && !ME.inBus && Math.hypot(ME.pos.x - S.cx, ME.pos.z - S.cz) > S.r;
+  $('brTint').classList.toggle('on', !!out);
+}
+
+/* ---------- the blimp and the drop ---------- */
+function brBlimp() {
+  if (BR.blimp) { BR.blimp.visible = true; return BR.blimp; }
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), new THREE.MeshStandardMaterial({ color:0x3a8dff, roughness:.5 })); body.scale.set(4, 4, 13); g.add(body);
+  const stripe = new THREE.Mesh(new THREE.SphereGeometry(1.01, 24, 16), new THREE.MeshStandardMaterial({ color:0xffd23f, roughness:.5 })); stripe.scale.set(4.05, 1.1, 13.1); g.add(stripe);
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.6, 5), new THREE.MeshStandardMaterial({ color:0xe8eef6, roughness:.6 })); cab.position.y = -4.6; g.add(cab);
+  for (const s of [-1, 1]) { const fin = new THREE.Mesh(new THREE.BoxGeometry(.3, 3.4, 2.6), new THREE.MeshStandardMaterial({ color:0xff5a3d })); fin.position.set(s * 2.2, 0, 11); fin.rotation.z = s * .5; g.add(fin); }
+  scene.add(g); BR.blimp = g; return g;
+}
+function brBusStart() {
+  const a = Math.random() * Math.PI * 2, L = WORLD.hx * 1.25, dir = new V3(Math.cos(a), 0, Math.sin(a));
+  const off = new V3(-dir.z, 0, dir.x).multiplyScalar(rnd(-25, 25));
+  BR.bus = { a:dir.clone().multiplyScalar(-L).add(off).setY(85), b:dir.clone().multiplyScalar(L).add(off).setY(85), t:0, T:26, dir };
+  const bl = brBlimp(); bl.rotation.y = Math.atan2(dir.x, dir.z);
+  BR.phase = 'bus';
+  for (const e of M.ents.values()) { e.inBus = true; e.sky = null; e.out = false; e.alive = true; e.prot = 0; if (e.bot) e.dropT = rnd(3, BR.bus.T - 2); }
+  HUD.big('BATTLE ROYALE', MOBILE ? 'Tap JUMP to drop from the blimp' : 'Press SPACE to drop from the blimp');
+}
+function brBusPos(out) { const B = BR.bus; return out.copy(B.a).lerp(B.b, Math.min(1, B.t / B.T)); }
+function brJump(e) {
+  e.inBus = false; brBusPos(e.pos); e.pos.y -= 6; e.vel.copy(BR.bus.dir).multiplyScalar(6); e.vel.y = 0; e.onGround = false;
+  e.sky = { glide:false };
+  if (e.bot) { const p = pick(BR.pois); e.sky.tx = p.x + rnd(-14, 14); e.sky.tz = p.z + rnd(-14, 14); }
+  if (e === ME) { sfx('whoosh', .8); HUD.pop('SKYDIVING', 'Steer to where you want to land'); }
+}
+// skydiving falls fast; the glider opens near the ground and floats you in
+function brSkyMove(e, dt, wish) {
+  const ground = floorAt(e.pos.x, e.pos.z, e.pos.y + .5, .3), above = e.pos.y - ground;
+  if (!e.sky.glide && above < 32) { e.sky.glide = true; if (e === ME) { sfx('slide', .6); HUD.pop('GLIDER OUT', ''); } }
+  const sp = e.sky.glide ? 11 : 17, fall = e.sky.glide ? -7 : -32;
+  e.vel.x = lerp(e.vel.x, wish.x * sp, Math.min(1, dt * 2.5)); e.vel.z = lerp(e.vel.z, wish.z * sp, Math.min(1, dt * 2.5));
+  e.vel.y = lerp(e.vel.y, fall, Math.min(1, dt * 2));
+  e.pos.addScaledVector(e.vel, dt);
+  const H = WORLD.hx - 1; e.pos.x = clamp(e.pos.x, -H, H); e.pos.z = clamp(e.pos.z, -H, H);
+  const g2 = floorAt(e.pos.x, e.pos.z, e.pos.y + .5, .3);
+  if (e.pos.y <= g2) { e.pos.y = g2; e.vel.set(0, 0, 0); e.sky = null; e.onGround = true; if (e === ME) { pushOut(e.pos, 1.8, .36, .1); sfx('land', .6); } else brBotLand(e); }
+}
+
+/* ---------- bots ---------- */
+function brBotUpgrade(e, bias) { const r = brRoll(bias); if (r >= (e.rar || 0)) { e.rar = r; e.w = pick(BR_GUNS); } e.shield = Math.min(100, (e.shield || 0) + 25); }
+function brBotLand(e) { e.rar = brRoll(0); e.w = pick(BR_GUNS); e.shield = Math.random() < .5 ? 50 : 0; e.hp = 100; e.bot.path = null; e.bot.target = null; e.upT = rnd(30, 50); }
+
+/* ---------- your inventory: a harvesting tool plus 5 slots ---------- */
+function brSyncSlots() {
+  WEAP.slots = ['axe', ...BR.inv.map(s => s.id)];
+  if (WEAP.slot >= WEAP.slots.length) WEAP.slot = WEAP.slots.length - 1;
+  for (const id of WEAP.slots) if (WEAP.ammo[id] == null) WEAP.ammo[id] = WBY[id].mag;
+  equipVM(); brInvHUD();
+}
+function brGive(it) {
+  if (it.kind === 'heal') { BR.items[it.id] = (BR.items[it.id] || 0) + (it.n || 1); HUD.pop(HEALS[it.id].i + ' ' + HEALS[it.id].n + ' ×' + (it.n || 1), ''); sfx('power', .5); brInvHUD(); return true; }
+  if (it.kind === 'mats') { BR.mats = Math.min(999, BR.mats + it.n); HUD.pop('🪵 +' + it.n + ' wood', ''); sfx('click', .6); brInvHUD(); return true; }
+  if (BR.inv.length < 5) { BR.inv.push({ id:it.id, r:it.r }); WEAP.ammo[it.id] = WBY[it.id].mag; const ns = BR.inv.length; brSyncSlots(); setSlot(ns); brPickedMsg(it); return true; }
+  return false;
+}
+function brPickedMsg(it) { HUD.pop(RAR[it.r].n.toUpperCase() + ' ' + WBY[it.id].n, ''); sfx('power', .7); }
+function brSwapFor(it) {
+  const k = WEAP.slot - 1; if (k < 0) return false;   // can't drop the harvesting tool
+  const old = BR.inv[k]; BR.inv[k] = { id:it.id, r:it.r }; WEAP.ammo[it.id] = WBY[it.id].mag;
+  brDrop({ kind:'gun', id:old.id, r:old.r, x:ME.pos.x + rnd(-.6, .6), y:ME.pos.y, z:ME.pos.z + rnd(-.6, .6) });
+  WEAP.vmW = null; brSyncSlots(); brPickedMsg(it); return true;
+}
+function brUseHeal() {
+  if (BR.healT > 0) return;
+  const hp = ME.hp, sh = ME.shield || 0, I = BR.items;
+  let k = null;
+  if (hp < 75 && I.bandage) k = 'bandage';
+  else if (hp < 100 && I.medkit) k = 'medkit';
+  else if (sh < 50 && I.sshield) k = 'sshield';
+  else if (sh < 100 && I.bshield) k = 'bshield';
+  else if (hp < 100 && I.bandage && hp < 75) k = 'bandage';
+  if (!k) { HUD.pop(Object.values(I).some(v => v) ? 'Already topped up' : 'No healing items', ''); return; }
+  BR.healK = k; BR.healT = HEALS[k].t; sfx('click', .5);
+}
+function brHealTick(dt) {
+  const el = $('brHeal');
+  if (BR.healT <= 0) { el.hidden = true; return; }
+  if (IN.fire || !ME.alive) { BR.healT = 0; BR.healK = null; el.hidden = true; return; }
+  BR.healT -= dt; const H = HEALS[BR.healK];
+  el.hidden = false; el.innerHTML = `${H.i} ${H.n}<i><s style="width:${Math.round((1 - BR.healT / H.t) * 100)}%"></s></i>`;
+  if (BR.healT <= 0) {
+    if (H.hp) ME.hp = Math.max(ME.hp, Math.min(H.cap, ME.hp + H.hp)); else ME.shield = Math.max(ME.shield || 0, Math.min(H.cap, (ME.shield || 0) + H.sh));
+    BR.items[BR.healK]--; BR.healK = null; sfx('power', .7); HUD.hp(); brInvHUD();
+  }
+}
+
+/* ---------- building: wood walls, floors and ramps on a 4 m grid ---------- */
+const PIECES = ['wall', 'floor', 'ramp'], PIECE_ICON = { wall:'▮', floor:'▬', ramp:'◢' }, G4 = 4;
+function brPiecePlan() {
+  const f = new V3(-Math.sin(ME.yaw), 0, -Math.cos(ME.yaw)), type = PIECES[BR.piece];
+  const ax = Math.abs(f.x) > Math.abs(f.z) ? 'x' : 'z', sg = ax === 'x' ? Math.sign(f.x) : Math.sign(f.z);
+  const baseY = Math.max(0, Math.round(floorAt(ME.pos.x, ME.pos.z, ME.pos.y + .5, .3) / 3.2) * 3.2);
+  // the grid cell in front of you
+  const cx = (Math.floor((ME.pos.x + f.x * 2.2) / G4) + .5) * G4, cz = (Math.floor((ME.pos.z + f.z * 2.2) / G4) + .5) * G4;
+  if (type === 'wall') {
+    const ex = ax === 'x' ? (Math.floor(ME.pos.x / G4) + (sg > 0 ? 1 : 0)) * G4 : cx, ez = ax === 'z' ? (Math.floor(ME.pos.z / G4) + (sg > 0 ? 1 : 0)) * G4 : cz;
+    return ax === 'x' ? { type, x0:ex - .15, x1:ex + .15, z0:cz - G4 / 2, z1:cz + G4 / 2, y0:baseY, y1:baseY + 3.2 } : { type, x0:cx - G4 / 2, x1:cx + G4 / 2, z0:ez - .15, z1:ez + .15, y0:baseY, y1:baseY + 3.2 };
+  }
+  if (type === 'floor') return { type, x0:cx - G4 / 2, x1:cx + G4 / 2, z0:cz - G4 / 2, z1:cz + G4 / 2, y0:baseY + 3.0, y1:baseY + 3.2 };
+  return { type, x0:cx - G4 / 2, x1:cx + G4 / 2, z0:cz - G4 / 2, z1:cz + G4 / 2, axis:ax, h0:sg > 0 ? baseY : baseY + 3.2, h1:sg > 0 ? baseY + 3.2 : baseY, y0:baseY, y1:baseY + 3.2 };
+}
+const WOOD = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d'); g.fillStyle = '#c8955a'; g.fillRect(0, 0, 128, 128); g.strokeStyle = '#9a6a3a'; g.lineWidth = 4; for (let i = 0; i <= 4; i++) { g.beginPath(); g.moveTo(0, i * 32); g.lineTo(128, i * 32); g.stroke(); } g.lineWidth = 6; g.strokeRect(3, 3, 122, 122); const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; return t; })();
+const WOODM = new THREE.MeshStandardMaterial({ map:WOOD, roughness:.85 });
+function brPieceGeo(P) {
+  if (P.type !== 'ramp') { const g = new THREE.BoxGeometry(P.x1 - P.x0, P.y1 - P.y0, P.z1 - P.z0); g.translate((P.x0 + P.x1) / 2, (P.y0 + P.y1) / 2, (P.z0 + P.z1) / 2); return g; }
+  const L = G4, rise = 3.2, g = new THREE.BoxGeometry(G4, .25, Math.hypot(L, rise)); const m = new THREE.Matrix4();
+  const up = P.h1 > P.h0 ? 1 : -1, ang = Math.atan2(rise, L) * up;
+  if (P.axis === 'x') { g.rotateY(Math.PI / 2); g.rotateZ(ang); } else g.rotateX(-ang);
+  g.translate((P.x0 + P.x1) / 2, P.y0 + 1.6, (P.z0 + P.z1) / 2); return g;
+}
+function brPlace() {
+  if (BR.mats < 10) { HUD.pop('Need 10 wood', 'Hit trees, rocks and walls with your harvesting tool'); sfx('click', .4); return; }
+  const P = brPiecePlan();
+  if (BR.built.some(b => Math.abs(b.P.x0 - P.x0) < .2 && Math.abs(b.P.z0 - P.z0) < .2 && Math.abs(b.P.y0 - P.y0) < .2 && b.P.type === P.type && b.P.x1 - b.P.x0 === P.x1 - P.x0)) return;
+  BR.mats -= 10;
+  const s = P.type === 'ramp' ? { t:'ramp', x0:P.x0, x1:P.x1, z0:P.z0, z1:P.z1, axis:P.axis, h0:P.h0, h1:P.h1, y0:P.y0, thick:.25, built:true }
+                              : { t:'box', x0:P.x0, x1:P.x1, y0:P.y0, y1:P.y1, z0:P.z0, z1:P.z1, pen:0, built:true };
+  SOLIDS.push(s);
+  const m = new THREE.Mesh(brPieceGeo(P), WOODM); m.castShadow = m.receiveShadow = SET.shadows; scene.add(m);
+  const piece = { P, s, m, hp:150 }; s.piece = piece; BR.built.push(piece);
+  if (BR.built.length > 120) brRemovePiece(BR.built[0]);
+  sfxAt('thump', m.position, .7); burst(new V3((P.x0 + P.x1) / 2, P.y0 + 1, (P.z0 + P.z1) / 2), 0xc8955a, 6, 3, .4);
+  pushOut(ME.pos, 1.8, .36, .1); brInvHUD();
+}
+function brRemovePiece(p, quiet) {
+  const k = SOLIDS.indexOf(p.s); if (k >= 0) SOLIDS.splice(k, 1);
+  p.m.removeFromParent(); p.m.geometry.dispose();
+  const j = BR.built.indexOf(p); if (j >= 0) BR.built.splice(j, 1);
+  if (!quiet) burst(p.m.position.clone().set((p.P.x0 + p.P.x1) / 2, p.P.y0 + 1.2, (p.P.z0 + p.P.z1) / 2), 0xc8955a, 14, 5, .6, 1);
+}
+function brGhostTick() {
+  if (!BR.buildOn || !ME.alive || ME.inBus || ME.sky) { if (BR.ghost) BR.ghost.visible = false; return; }
+  const P = brPiecePlan();
+  if (!BR.ghost) { BR.ghost = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color:0x4ea1ff, transparent:true, opacity:.35, depthWrite:false })); scene.add(BR.ghost); }
+  const key = P.type + P.x0 + P.z0 + P.y0 + P.axis + P.h0;
+  if (BR.ghost.userData.k !== key) { BR.ghost.geometry.dispose(); BR.ghost.geometry = brPieceGeo(P); BR.ghost.userData.k = key; }
+  BR.ghost.material.color.setHex(BR.mats >= 10 ? 0x4ea1ff : 0xff5a5a); BR.ghost.visible = true;
+}
+
+/* ---------- HUD bits ---------- */
+function brInvHUD() {
+  const el = $('brInv'); if (!el) return;
+  el.hidden = !G.rules.br;
+  if (!G.rules.br) return;
+  const slots = [{ id:'axe', r:-1 }, ...BR.inv];
+  while (slots.length < 6) slots.push(null);
+  el.innerHTML = slots.map((s, i) => s ? `<button class="bri ${i === WEAP.slot ? 'on' : ''}" data-bri="${i}" style="--rc:#${s.r < 0 ? '8a94a6' : new THREE.Color(RAR[s.r].c).getHexString()}"><b>${i + 1}</b>${s.r < 0 ? '⛏' : esc(WBY[s.id].n.split(' ')[0])}</button>` : `<button class="bri empty" disabled><b>${i + 1}</b></button>`).join('')
+    + `<span class="brStock">🩹${BR.items.bandage || 0} 💊${BR.items.medkit || 0} 🔹${BR.items.sshield || 0} 🛡${BR.items.bshield || 0}${G.rules.zb ? '' : ` · 🪵${BR.mats}`}</span>`;
+  $('brBuildB').hidden = !!G.rules.zb; $('brBuildB').classList.toggle('on', BR.buildOn); $('brBuildB').innerHTML = BR.buildOn ? PIECE_ICON[PIECES[BR.piece]] : '🧱';
+}
+function brTopHUD() {
+  const S = BR.storm, left = brAlive().length;
+  let txt = `👥 ${left} left`;
+  if (ME.inBus) txt += ' · in the blimp';
+  else if (S) txt += S.shrinking ? ` · ⛈ storm closing ${Math.ceil(S.t)}s` : S.t < 1e8 ? ` · ⛈ storm moves in ${Math.ceil(S.t)}s` : ' · ⛈ final circle';
+  $('score').innerHTML = `<i>${txt}</i>`;
+  $('timer').textContent = '';
+}
+
+/* ---------- hooks into the game ---------- */
+{
+  const _sm = startMatch;
+  startMatch = function (mode, rules, online) {
+    if (MODES[mode] && MODES[mode].rules.br) { online = false; rules = Object.assign({}, rules, { map:'island' }); }
+    brClearWorld(); BR.on = false; BR.phase = 'off'; BR.storm = null; $('brTint').classList.remove('on');
+    const r = _sm(mode, rules, online);
+    document.body.classList.toggle('br', !!G.rules.br);
+    if (!G.rules.br) { brInvHUD(); for (const id of ['brBuildB', 'brHealB', 'brPickB']) $(id).hidden = true; return r; }
+    BR.on = true; BR.inv = []; BR.items = {}; BR.mats = G.rules.zb ? 0 : 30; BR.buildOn = false; BR.piece = 0; BR.healT = 0; BR.n = M.ents.size; BR.place = 0; BR.ending = 0;
+    WEAP.utilN = 0; brSyncSlots(); setSlot(0);
+    for (const s of BR.spots) if (Math.random() < .7) brDrop(brRandomItem(s.x, s.y, s.z, 0));
+    for (const s of BR.chestSpots) if (Math.random() < .75) brChest(s.x, s.y, s.z);
+    brBusStart(); brStormInit();
+    $('brHealB').hidden = false; $('brPickB').hidden = true; brInvHUD();
+    return r;
+  };
+  // fall back to random maps: the island is only for Battle Royale
+  const _pm = pickMap;
+  pickMap = function (pref) { const m = _pm(pref); return m === 'island' && !(G.rules && G.rules.br) ? _pm('foundry') : m; };
+  const _rw = resetWeapons;
+  resetWeapons = function (oitc) { _rw(oitc); if (G.rules.br) { WEAP.utilN = 0; brSyncSlots(); } };
+  // no respawns, placement and the win
+  const _ko = onKO;
+  onKO = function (ev) {
+    _ko(ev);
+    if (!G.rules.br) return;
+    const V = M.ents.get(M.lid(ev.v)); if (!V) return;
+    V.out = true;
+    const left = brAlive().length;
+    if (V === ME) { BR.place = left + 1; HUD.big('#' + BR.place + ' PLACE', 'You were knocked out'); BR.ending = 3; }
+    else {
+      // knocked-out players drop some loot
+      if (V.w && BR_GUNS.includes(V.w)) brDrop({ kind:'gun', id:V.w, r:V.rar || 0, x:V.pos.x, y:V.pos.y, z:V.pos.z });
+      brDrop({ kind:'heal', id:pick(['bandage', 'sshield']), n:2, x:V.pos.x + .8, y:V.pos.y, z:V.pos.z });
+      if (!G.rules.zb) brDrop({ kind:'mats', n:30, x:V.pos.x - .8, y:V.pos.y, z:V.pos.z });
+      if (ME.alive && !ME.out) HUD.pop(left + ' players left', '');
+    }
+  };
+  const _mt = matchTick;
+  matchTick = function (dt) {
+    if (!G.rules.br) return _mt(dt);
+    G.timeLeft = 999;   // no clock in Battle Royale: the storm is the clock
+    _mt(dt);            // spawn protection, timers and the rest of the normal match upkeep
+    if (BR.phase === 'bus') {
+      BR.bus.t += dt; brBusPos(BR.blimp.position); BR.blimp.position.y += 5;
+      for (const e of M.ents.values()) if (e.inBus && e.bot && BR.bus.t >= e.dropT) brJump(e);
+      if (BR.bus.t >= BR.bus.T) { for (const e of M.ents.values()) if (e.inBus) brJump(e); BR.phase = 'drop'; }
+    } else if (BR.blimp && BR.blimp.visible) { BR.bus.t += dt; brBusPos(BR.blimp.position); BR.blimp.position.y += 5; if (BR.bus.t > BR.bus.T + 12) BR.blimp.visible = false; }
+    if (BR.phase !== 'bus') brStormTick(dt);
+    // overshield in Zero Build: refills after 6 s without taking damage
+    if (G.rules.zb && ME.alive) { BR.zbT = (BR.zbT || 0) + dt; if (BR.zbT > 6 && (ME.shield || 0) < 50) { ME.shield = Math.min(50, (ME.shield || 0) + dt * 12); HUD.hp(); } }
+    if (BR.ending > 0) { BR.ending -= dt; if (BR.ending <= 0) { const al = brAlive(); return endMatch(al.length === 1 ? al[0].id : 'nobody'); } }
+    else { const al = brAlive(); if (al.length <= 1 && BR.phase !== 'bus') { if (al[0] === ME) { BR.place = 1; HUD.big('#1 LAST ONE STANDING', 'You won the Battle Royale!'); sfx('streak', 1); } BR.ending = 3; } }
+    brTopHUD();
+  };
+  const _ad = applyDamage;
+  applyDamage = function (T, attacker, dmg, info) {
+    if (G.rules.br) { if (T.inBus || T.sky) return; if (T === ME) BR.zbT = 0;
+      const A = attacker && M.ents.get(attacker); if (A && A.bot && T.bot) dmg *= .4; }   // bots go easier on each other so you get to fight
+    return _ad.call(this, T, attacker, dmg, info);
+  };
+  // rarity makes guns hit harder
+  const _db = dmgBoost;
+  dmgBoost = function (id) {
+    let k = _db(id); if (!G.rules.br) return k;
+    if (id === 'me') { const s = BR.inv[WEAP.slot - 1]; if (s) k *= RAR[s.r].k; }
+    else { const e = M.ents.get(id); if (e && e.rar) k *= RAR[e.rar].k; }
+    return k;
+  };
+  // your movement in the blimp and while skydiving
+  const _mp = movePlayer;
+  movePlayer = function (dt, pad) {
+    if (!G.rules.br) return _mp(dt, pad);
+    if (ME.inBus) { brBusPos(ME.pos); ME.pos.y -= 2; ME.vel.set(0, 0, 0); if (IN.jumpPress) { IN.jumpPress = false; brJump(ME); } return; }
+    if (ME.sky) { brSkyMove(ME, dt, wishDir(pad)); IN.jumpPress = false; return; }
+    return _mp(dt, pad);
+  };
+  const _wt = weaponTick;
+  weaponTick = function (dt) {
+    if (!G.rules.br) return _wt(dt);
+    if (ME.inBus || ME.sky) { if (WEAP.vm) WEAP.vm.visible = false; IN.firePress = false; return; }
+    if (BR.buildOn) {
+      if (WEAP.vm) WEAP.vm.visible = false;
+      if (IN.firePress) { IN.firePress = false; brPlace(); }
+      if (IN.reloadPress) { IN.reloadPress = false; BR.piece = (BR.piece + 1) % PIECES.length; brInvHUD(); }
+      if (IN.swapPress) { BR.buildOn = false; brInvHUD(); } else return;
+    }
+    return _wt(dt);
+  };
+  // bots: hidden in the blimp, then glide to a town, then fight (and keep inside the storm)
+  const _bt = botThink;
+  botThink = function (e, dt) {
+    if (!G.rules.br) return _bt(e, dt);
+    if (e.inBus) { brBusPos(e.pos); return; }
+    if (e.sky) { const d = new V3(e.sky.tx - e.pos.x, 0, e.sky.tz - e.pos.z), L = d.length(); brSkyMove(e, dt, L > 2 ? d.divideScalar(L) : d.set(0, 0, 0)); e.yaw = Math.atan2(-e.vel.x, -e.vel.z); return; }
+    e.upT = (e.upT || 40) - dt; if (e.upT <= 0) { e.upT = rnd(35, 55); brBotUpgrade(e, 0); }
+    // run from the storm
+    const S = BR.storm;
+    if (S) { const tx = S.shrinking || S.t < 12 ? S.nx : S.cx, tz = S.shrinking || S.t < 12 ? S.nz : S.cz, tr = S.shrinking || S.t < 12 ? S.nr : S.r;
+      if (Math.hypot(e.pos.x - tx, e.pos.z - tz) > tr * .85 + 2 && !(e.bot.target && e.bot.vis)) { if (!e.bot.stormRun || e.bot.path == null) { e.bot.path = findPath(nearestNode(e.pos.x, e.pos.y, e.pos.z), nearestNode(tx + rnd(-tr * .4, tr * .4), 0, tz + rnd(-tr * .4, tr * .4))); e.bot.pi = 1; e.bot.t = 12; e.bot.state = 'roam'; e.bot.stormRun = true; } }
+      else e.bot.stormRun = false; }
+    return _bt(e, dt);
+  };
+  const _bg = botGoal;
+  botGoal = function (e) {
+    if (!G.rules.br || !BR.storm) return _bg(e);
+    const S = BR.storm, tr = Math.max(4, (S.shrinking ? S.nr : S.r) * .7), cx = S.shrinking ? S.nx : S.cx, cz = S.shrinking ? S.nz : S.cz;
+    return nearestNode(cx + rnd(-tr, tr), 0, cz + rnd(-tr, tr));
+  };
+  // bots in the blimp are hidden; gliding bots show a little glider
+  const _ao = animOp;
+  animOp = function (e, dt) {
+    _ao(e, dt); if (!G.rules.br || !e.av) return;
+    if (e.inBus) { e.av.root.visible = false; return; }
+    if (!e.av.glider) { const g = new THREE.Mesh(new THREE.ConeGeometry(1.3, .5, 4, 1, true), new THREE.MeshStandardMaterial({ color:e.col || 0xff8a3d, side:THREE.DoubleSide })); g.rotation.y = Math.PI / 4; g.position.y = 3.1; e.av.root.add(g); e.av.glider = g; }
+    e.av.glider.visible = !!(e.sky && e.sky.glide);
+  };
+  // harvesting: the axe gives wood when it hits the world
+  const _ms = meleeSwing;
+  meleeSwing = function (w, quick) {
+    _ms(w, quick);
+    if (!G.rules.br || G.rules.zb) return;
+    const h = rayWorld(camera.position, aimDir(0), 2.6);
+    if (h) {
+      if (h.s && h.s.piece) { h.s.piece.hp -= 50; if (h.s.piece.hp <= 0) brRemovePiece(h.s.piece); }
+      else { BR.mats = Math.min(999, BR.mats + 6); burst(camera.position.clone().addScaledVector(aimDir(0), h.d), 0xc8955a, 5, 3, .3); sfx('thump', .4); brInvHUD(); }
+    }
+  };
+  // bullets break built pieces
+  const _fs = fireShot;
+  fireShot = function (owner, w, org, dir, mz, spread, power) {
+    if (G.rules.br && BR.built.length && !w.proj) { const h = rayWorld(org, dir, 300); if (h && h.s && h.s.piece) { const p = h.s.piece; p.hp -= (w.body || 20) * (w.pellets ? 3 : 1); if (p.hp <= 0) brRemovePiece(p); } }
+    return _fs(owner, w, org, dir, mz, spread, power);
+  };
+  const _ft = fxTick;
+  fxTick = function (dt) {
+    _ft(dt); if (!G.rules.br) return;
+    const t = performance.now() / 1000;
+    let near = null, nd = 2.2;
+    for (const it of BR.loot) {
+      if (it.core) { it.core.rotation.y += dt * 1.5; it.core.position.y = .55 + Math.sin(t * 2 + it.x) * .08; }
+      if (!ME.alive || ME.inBus || ME.sky) continue;
+      const d = Math.hypot(it.x - ME.pos.x, it.z - ME.pos.z); if (d > nd || Math.abs(it.y - ME.pos.y) > 1.6) continue;
+      // healing items and wood are picked up just by walking over them; guns too while you have a free slot
+      if (d < 1.4 && (it.kind !== 'gun' || BR.inv.length < 5)) { if (brGive(it)) { brRemoveLoot(it); break; } }
+      if (it.kind === 'gun') { near = it; nd = d; }
+    }
+    BR.near = near;
+    const pb = $('brPickB');
+    pb.hidden = !near; if (near) pb.innerHTML = `✋ Swap for <b style="color:#${new THREE.Color(RAR[near.r].c).getHexString()}">${RAR[near.r].n} ${esc(WBY[near.id].n)}</b>${MOBILE ? '' : ' <small>(E)</small>'}`;
+    // chests open when you walk up to them
+    for (const c of BR.chests) {
+      if (c.open) continue;
+      c.lid.rotation.z = Math.sin(t * 3 + c.x) * .02;
+      for (const e of M.ents.values()) { if (!e.alive || e.inBus || e.sky) continue; if (Math.hypot(c.x - e.pos.x, c.z - e.pos.z) < 1.6 && Math.abs(c.y - e.pos.y) < 1.5) { brOpenChest(c, e); break; } }
+    }
+    brHealTick(dt); brGhostTick();
+    if (IN.brPick) { IN.brPick = false; if (BR.near) { const it = BR.near; if (brSwapFor(it)) brRemoveLoot(it); } }
+    if (IN.brHeal) { IN.brHeal = false; brUseHeal(); }
+    if (IN.brBuild) { IN.brBuild = false; if (!G.rules.zb && ME.alive) { BR.buildOn = !BR.buildOn; if (!BR.buildOn && WEAP.vm) WEAP.vm.visible = true; brInvHUD(); } }
+  };
+  const _top = HUD.top;
+  HUD.top = function () { if (!G.rules.br) return _top.call(this); brTopHUD(); $('hillI').hidden = true; };
+  // radar: storm circle and the next safe zone
+  const _rt = radarTick;
+  radarTick = function (dt) {
+    _rt(dt); if (!G.rules.br || !BR.storm) return;
+    const cv = RADAR.cv; if (!cv || cv.hidden) return;
+    const g = cv.getContext('2d'), W = cv.width, R = W / 2, range = 38, k = (R - 6) / range, cy = Math.cos(ME.yaw), sy = Math.sin(ME.yaw), S = BR.storm;
+    const circ = (x, z, r, col, lw) => { const dx = x - ME.pos.x, dz = z - ME.pos.z; g.save(); g.beginPath(); g.arc(R, R, R - 2, 0, 7); g.clip(); g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); g.arc(R + (dx * cy - dz * sy) * k, R + (dx * sy + dz * cy) * k, r * k, 0, 7); g.stroke(); g.restore(); };
+    circ(S.cx, S.cz, S.r, 'rgba(190,120,255,.95)', 2.5);
+    if (S.t < 1e8) circ(S.nx, S.nz, S.nr, 'rgba(255,255,255,.9)', 1.5);
+  };
+  // the result screen shows your placement
+  const _em = endMatch;
+  endMatch = function (win) {
+    if (G.rules.br && M.myStats) { if (!BR.place) BR.place = win === 'me' ? 1 : brAlive().length; M.myStats.brPlace = BR.place; M.myStats.brN = BR.n; M.myStats.credits += Math.max(0, (BR.n - BR.place) * 25); }
+    return _em(win);
+  };
+}
+// keys: E pick up / swap, H heal, B build, 4-6 more slots
+addEventListener('keydown', e => {
+  if (!G.rules || !G.rules.br || G.state !== 'play' || e.repeat) return;
+  if (e.code === 'KeyE') IN.brPick = true;
+  if (e.code === 'KeyH') IN.brHeal = true;
+  if (e.code === 'KeyB') IN.brBuild = true;
+  if (/^Digit[4-6]$/.test(e.code)) { IN.swapPress = e.code; IN.utilPress = false; }
+});
+document.addEventListener('pointerdown', e => {
+  const b = e.target.closest && e.target.closest('[data-bri],#brHealB,#brBuildB,#brPickB'); if (!b || !G.rules || !G.rules.br) return;
+  e.preventDefault(); e.stopPropagation();
+  if (b.dataset.bri != null) { BR.buildOn = false; setSlot(+b.dataset.bri); brInvHUD(); }
+  else if (b.id === 'brHealB') IN.brHeal = true;
+  else if (b.id === 'brBuildB') { if (BR.buildOn) { BR.piece = (BR.piece + 1) % PIECES.length; if (BR.piece === 0) BR.buildOn = false; brInvHUD(); } else IN.brBuild = true; }
+  else if (b.id === 'brPickB') IN.brPick = true;
+}, true);
