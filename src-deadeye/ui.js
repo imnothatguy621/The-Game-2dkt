@@ -118,7 +118,7 @@ const UI = {
       ${r('vol', 'Volume', 0, 1, .05, v => Math.round(v * 100) + '%')}
       <label>Graphics <select data-s="q"><option value="0" ${SET.q == 0 ? 'selected' : ''}>Fastest</option><option value="1" ${SET.q == 1 ? 'selected' : ''}>Balanced</option><option value="2" ${SET.q == 2 ? 'selected' : ''}>Sharp</option></select></label>
       <label class="chk"><input type="checkbox" data-s="shadows" ${SET.shadows ? 'checked' : ''}> Sun shadows (prettier, slower on tablets)</label>
-      <label class="chk"><input type="checkbox" data-s="post" ${SET.post ? 'checked' : ''}> Effects: soft shading, glow, richer colour</label>
+      <label>Shader effects <select data-s="fx"><option value="auto" ${(SET.fx || 'auto') === 'auto' ? 'selected' : ''}>Auto (by device)</option><option value="on" ${SET.fx === 'on' ? 'selected' : ''}>On</option><option value="off" ${SET.fx === 'off' ? 'selected' : ''}>Off</option></select> <small style="opacity:.7">${POST.on ? 'on now' : 'off now'}${(SET.fx || 'auto') === 'auto' ? ' · your device: ' + (gpuTier() === 'high' ? 'strong' : 'light') : ''}</small></label>
       <label class="chk"><input type="checkbox" data-s="aimAssist" ${SET.aimAssist !== false ? 'checked' : ''}> Aim assist (aim sticks to enemies a little)</label>
       <label>Bot difficulty <select data-k="skill">${BOT_SKILL.map((b, i) => `<option value="${i}" ${G.botSkill === i ? 'selected' : ''}>${b.n}</option>`).join('')}</select></label>
       <label class="tog"><input type="checkbox" data-s="dyn" ${SET.dyn ? 'checked' : ''}> Dynamic resolution (keeps frame rate smooth)</label>
@@ -177,11 +177,11 @@ const UI = {
     if (i.dataset.k === 'armSel') { this.arm.sel = i.value; this.show('armory'); return; }
     if (i.dataset.c) { const k = i.dataset.c; this.custom[k] = i.type === 'checkbox' ? i.checked : i.value; if (i.type === 'range') i.previousElementSibling.textContent = Math.round(i.value * 100) + '%'; if (k === 'mode') { this.custom.score = this.custom.mode === 'koth' ? 25 : 25; this.show('custom'); } return; }
     if (i.dataset.s) {
-      const k = i.dataset.s; const v = i.type === 'checkbox' ? i.checked : i.tagName === 'SELECT' ? +i.value : +i.value;
+      const k = i.dataset.s; const v = i.type === 'checkbox' ? i.checked : k === 'fx' ? i.value : +i.value;
       if (k === 'q' && v !== SET.q) this._qchg = true;
       if (k === 'shadows') this._qchg = true;
-      if (k === 'post') setupPost();
       SET[k] = v; saveSet();
+      if (k === 'fx') { POST.auto = true; POST.flips = 0; setupPost(); this.show('settings'); }
       if (k === 'fov') { camera.fov = vfov(SET.fov); camera.updateProjectionMatrix(); }
       if (k === 'vol' && AU.out) AU.out.gain.value = SET.vol;
       if (k === 'dyn' && !v) dynInit();

@@ -312,10 +312,12 @@ function dynTick(dt) {
   // so the picture stays sharp; never below 0.8x so it doesn't go blurry
   let pr = DYN.pr;
   if (avg > 1 / 50) {
-    if (POST.on) { SET.post = false; setupPost(); SET.post = true; }
+    if (POST.on && (SET.fx || 'auto') === 'auto') { POST.auto = false; POST.offAt = performance.now(); POST.flips++; setupPost(); }
     else if (renderer.shadowMap.enabled) { renderer.shadowMap.enabled = false; MOON.castShadow = false; scene.traverse(o => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; for (const m of ms) m.needsUpdate = true; } }); }
     else pr = Math.max(Math.min(1, DYN.max), pr - (avg > 1 / 35 ? .15 : .08));   // never below 1x: no blur
   } else if (avg < 1 / 58 && pr < DYN.max) pr = Math.min(DYN.max, pr + .05);
+  // lots of spare speed for a while after auto turned the effects off: try them again (gives up after 2 tries)
+  else if (!POST.on && !POST.auto && (SET.fx || 'auto') === 'auto' && POST.flips < 2 && avg < 1 / 90 && pr >= DYN.max - .01 && performance.now() - (POST.offAt || 0) > 20000) { POST.auto = true; setupPost(); }
   if (Math.abs(pr - DYN.pr) > .01) { DYN.pr = pr; renderer.setPixelRatio(pr); resize(); }
 }
 
