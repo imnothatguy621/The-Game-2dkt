@@ -13327,8 +13327,8 @@ window.__SW = { SA, saPower, saEnable, CR, modPrice, PROF, STATS, profEdit, prof
   const box = document.createElement('div'); box.id = 'socBox'; box.hidden = true; box.innerHTML = '<div class="sc" id="socCard"></div>';
   const toasts = document.createElement('div'); toasts.id = 'socToast';
   document.body.append(btn, box, toasts);
-  // Quickswitch: one tap to the school courses page, always in the top-right corner
-  const qs = document.createElement('a'); qs.id = 'qsBtn'; qs.href = 'https://web.toddleapp.com/platform/371515084452762303/courses'; qs.target = '_blank'; qs.rel = 'noopener'; qs.textContent = '⇄ Quickswitch';
+  // Quickswitch: one tap swaps this tab over to the school courses page (the game tab goes away), always in the top-right corner
+  const qs = document.createElement('a'); qs.id = 'qsBtn'; qs.href = 'https://web.toddleapp.com/platform/371515084452762303/courses'; qs.target = '_self'; qs.textContent = '⇄ Quickswitch';
   qs.style.cssText = 'position:fixed;top:calc(8px + env(safe-area-inset-top));right:calc(8px + env(safe-area-inset-right));z-index:9500;padding:7px 13px;border-radius:999px;background:rgba(8,16,30,.85);border:1px solid rgba(160,200,255,.4);color:#eaf2ff;font:700 13px system-ui,-apple-system,Segoe UI,sans-serif;text-decoration:none;box-shadow:0 4px 14px rgba(0,0,0,.35);-webkit-tap-highlight-color:transparent';
   for (const ev of ['pointerdown', 'touchstart', 'mousedown', 'keydown']) qs.addEventListener(ev, e => e.stopPropagation(), { passive:true });
   document.body.appendChild(qs); document.body.classList.add('has-qs');
