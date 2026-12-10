@@ -87,13 +87,51 @@ function netOpenPeer(Peer, id) {
   });
 }
 const PID = code => 'dpro-' + code.toLowerCase();
+/* ---------- relay: when a direct link can't be made (school wifi, phones, strict home routers) messages go through
+   the game's Supabase server instead (a websocket, which almost every network allows). Same shape as a PeerJS connection. ---------- */
+class RelayConn {
+  constructor(ch, me, peer) { this.ch = ch; this.me = me; this.peer = peer; this.open = true; this.h = {}; }
+  on(ev, fn) { (this.h[ev] = this.h[ev] || []).push(fn); return this; }
+  emit(ev, a) { for (const f of this.h[ev] || []) try { f(a); } catch (e) { console.warn(e); } }
+  send(d) { if (this.open) this.ch.send({ type:'broadcast', event:'m', payload:{ to:this.peer, from:this.me, d } }); }
+  close() { if (!this.open) return; this.open = false; try { this.ch.send({ type:'broadcast', event:'m', payload:{ to:this.peer, from:this.me, bye:1 } }); } catch (e) {} this.emit('close'); }
+}
+async function relayOpen(code) {
+  const sb = window.SOC_ADAPTER && await window.SOC_ADAPTER.getClient().catch(() => null); if (!sb) return null;
+  const ch = sb.channel('dpro-relay-' + code.toLowerCase(), { config:{ broadcast:{ self:false, ack:false } } });
+  const ok = await new Promise(res => { const to = setTimeout(() => res(false), 8000); ch.subscribe(st => { if (st === 'SUBSCRIBED') { clearTimeout(to); res(true); } else if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT') { clearTimeout(to); res(false); } }); });
+  if (!ok) { try { sb.removeChannel(ch); } catch (e) {} return null; }
+  ch._kill = () => { try { sb.removeChannel(ch); } catch (e) {} };
+  return ch;
+}
+// host side: every guest that says hello on the relay becomes a connection
+async function relayHost(code) {
+  const ch = await relayOpen(code); if (!ch) return null;
+  const conns = new Map();
+  ch.on('broadcast', { event:'m' }, ({ payload:p }) => {
+    if (!p || p.to !== 'host' || typeof p.from !== 'string') return;
+    let c = conns.get(p.from);
+    if (p.bye) { if (c) { c.open = false; conns.delete(p.from); c.emit('close'); } return; }
+    if (!c) { if (!p.d || p.d.t !== 'hello') return; c = new RelayConn(ch, 'host', p.from); conns.set(p.from, c); c.on('close', () => conns.delete(p.from)); hostConn(c); }
+    c.emit('data', p.d);
+  });
+  return ch;
+}
+// guest side: one connection to the host of this code
+async function relayGuest(code) {
+  const ch = await relayOpen(code); if (!ch) return null;
+  const me = 'r' + Math.random().toString(36).slice(2, 10), c = new RelayConn(ch, me, 'host');
+  ch.on('broadcast', { event:'m' }, ({ payload:p }) => { if (!p || p.from !== 'host' || p.to !== me) return; if (p.bye) { c.open = false; c.emit('close'); return; } c.emit('data', p.d); });
+  c.ch = ch; return c;
+}
 function newCode() { const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 5; i++) s += A[(Math.random() * A.length) | 0]; return s; }
 function netLeave(why) {
   const was = NET.role;
   try { if (NET.host) NET.host.close(); } catch (e) {}
   for (const c of NET.conns.values()) try { c.close(); } catch (e) {}
   try { if (NET.peer) NET.peer.destroy(); } catch (e) {}
-  Object.assign(NET, { role:'off', myId:null, peer:null, host:null, code:'', pub:false }); NET.conns = new Map();
+  try { if (NET.relay) NET.relay._kill(); } catch (e) {}
+  Object.assign(NET, { role:'off', myId:null, peer:null, host:null, code:'', pub:false, relay:null }); NET.conns = new Map();
   if (why && was !== 'off') UI.toast(why);
 }
 
@@ -101,13 +139,14 @@ function netLeave(why) {
 async function netHost(code, mode, rules, pub) {
   netLeave();
   UI.busy('Opening your lobby…');
-  let Peer; try { Peer = await netLoadLib(); } catch (e) { UI.busy(null); UI.toast('Could not load online play. Check your internet.'); return 'lib'; }
-  const r = await netOpenPeer(Peer, PID(code));
+  let Peer = null; try { Peer = await netLoadLib(); } catch (e) {}
+  const r = Peer ? await netOpenPeer(Peer, PID(code)) : { err:'lib' };
+  if (r.err === 'unavailable-id') { UI.busy(null); return 'taken'; }
+  const relay = await relayHost(code);
   UI.busy(null);
-  if (!r.peer) return r.err === 'unavailable-id' ? 'taken' : 'error';
-  Object.assign(NET, { role:'host', peer:r.peer, myId:PID(code), code, pub:!!pub }); NET.conns = new Map();
-  r.peer.on('connection', c => hostConn(c));
-  r.peer.on('disconnected', () => { try { r.peer.reconnect(); } catch (e) {} });
+  if (!r.peer && !relay) { UI.toast('Could not open an online lobby. Check your internet.'); return Peer ? 'error' : 'lib'; }
+  Object.assign(NET, { role:'host', peer:r.peer || null, myId:PID(code), code, pub:!!pub, relay }); NET.conns = new Map();
+  if (r.peer) { r.peer.on('connection', c => hostConn(c)); r.peer.on('disconnected', () => { try { r.peer.reconnect(); } catch (e) {} }); }
   startMatch(mode, rules, true);
   return 'ok';
 }
@@ -150,23 +189,24 @@ function netJoin(code, quiet, wait) {
   return new Promise(async res => {
     netLeave();
     if (!quiet) UI.busy('Joining ' + codes[0] + '…');
-    let Peer; try { Peer = await netLoadLib(); } catch (e) { UI.busy(null); UI.toast('Could not load online play. Check your internet.'); return res('lib'); }
-    const r = await netOpenPeer(Peer);
-    if (!r.peer) { UI.busy(null); return res(r.err === 'timeout' ? 'timeout' : 'error'); }
-    let done = false, dead = 0, full = 0; const conns = [];
-    const fin = v => { if (done) return; done = true; clearTimeout(to); if (!quiet || v === 'ok') UI.busy(null); if (v !== 'ok') { try { r.peer.destroy(); } catch (e) {} } res(v); };
-    const to = setTimeout(() => fin('timeout'), wait || 9000);
-    const gone = () => { if (dead + full >= codes.length) fin(full && !dead ? 'full' : full ? 'full' : 'none'); };
-    r.peer.on('error', e => { if (e && e.type === 'peer-unavailable') { dead++; gone(); } });
-    for (const cd of codes) {
-      const c = r.peer.connect(PID(cd), { reliable:true, serialization:'json' }); conns.push(c);
-      c.on('open', () => c.send({ t:'hello', name:PROG.name(), w:PROG.loadout().primary, camo:PROG.camoFor(PROG.loadout().primary) }));
+    let Peer = null; try { Peer = await netLoadLib(); } catch (e) {}
+    const r = Peer ? await netOpenPeer(Peer) : { err:'lib' };
+    let done = false, dead = 0, full = 0; const conns = [], relays = [];
+    const total = codes.length * 2;   // each lobby can answer directly or through the relay
+    const fin = v => { if (done) return; done = true; clearTimeout(to); if (!quiet || v === 'ok') UI.busy(null);
+      if (v !== 'ok') { try { r.peer && r.peer.destroy(); } catch (e) {} for (const c of relays) if (c.ch) c.ch._kill(); } res(v); };
+    const to = setTimeout(() => fin(full ? 'full' : 'timeout'), (wait || 9000) + 3000);
+    const gone = () => { if (dead + full >= total) fin(full ? 'full' : 'none'); };
+    if (r.peer) r.peer.on('error', e => { if (e && e.type === 'peer-unavailable') { dead++; gone(); } }); else dead += codes.length;
+    const hello = c => c.send({ t:'hello', name:PROG.name(), w:PROG.loadout().primary, camo:PROG.camoFor(PROG.loadout().primary) });
+    const wire = (c, cd) => {
       c.on('data', m => {
         if (!m || typeof m !== 'object') return;
         if (!done && m.t === 'full') { full++; try { c.close(); } catch (e) {} return gone(); }
         if (!done && m.t === 'welcome') {
-          for (const o of conns) if (o !== c) try { o.close(); } catch (e) {}
-          Object.assign(NET, { role:'guest', peer:r.peer, host:c, myId:m.you, code:m.code || cd, pub:/^PUB/.test(cd) });
+          for (const o of conns.concat(relays)) if (o !== c) try { o.close(); if (o.ch) o.ch._kill(); } catch (e) {}
+          if (c instanceof RelayConn) { try { r.peer && r.peer.destroy(); } catch (e) {} }
+          Object.assign(NET, { role:'guest', peer:c instanceof RelayConn ? null : r.peer, host:c, myId:m.you, code:m.code || cd, pub:/^PUB/.test(cd), relay:c instanceof RelayConn ? c.ch : null });
           startMatch(m.mode, m.rules, true);
           ME.team = m.team; G.timeLeft = m.tl; M.hillI = m.hill || 0; if (G.rules.koth) { M.hill = HILLS[M.hillI]; hillMesh(); }
           for (const x of m.ents) { const e = upsertEnt(x); if (e) e.alive = false; }
@@ -177,7 +217,10 @@ function netJoin(code, quiet, wait) {
       });
       c.on('close', () => { if (done && NET.host === c) { netLeave(); if (G.state === 'play' || G.state === 'paused') { UI.toast('The host left the match.'); leaveMatch(); } } });
       c.on('error', () => { if (!done) { dead++; gone(); } });
-    }
+    };
+    if (r.peer) for (const cd of codes) { const c = r.peer.connect(PID(cd), { reliable:true, serialization:'json' }); conns.push(c); c.on('open', () => hello(c)); wire(c, cd); }
+    // the relay at the same time (only for a few codes: quick play knocks on four)
+    for (const cd of codes) relayGuest(cd).then(c => { if (!c) { dead++; return gone(); } if (done) { c.ch._kill(); return; } relays.push(c); wire(c, cd); hello(c); setTimeout(() => { if (!done && NET.host !== c) { dead++; gone(); } }, wait || 9000); });
   });
 }
 function guestMsg(m) {

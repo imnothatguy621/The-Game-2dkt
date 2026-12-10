@@ -11,6 +11,9 @@ const BR_GUNS = ['ar', 'burst', 'shotgun', 'shorty', 'uzi', 'handgun', 'revolver
 const HEALS = {
   bandage:{ n:'Bandages', i:'🩹', hp:15, cap:75, t:1.5 }, medkit:{ n:'Med Kit', i:'💊', hp:100, cap:100, t:3.2 },
   sshield:{ n:'Small Shield', i:'🔹', sh:25, cap:50, t:1 }, bshield:{ n:'Shield Potion', i:'🛡', sh:50, cap:100, t:2.2 } };
+const HEAL_MAX = { bandage:15, medkit:3, sshield:6, bshield:3 };
+// heals sit in the hotbar like guns (Fortnite style): each one gets a pretend weapon that doesn't shoot
+for (const k of Object.keys(HEALS)) WBY['heal_' + k] = Object.assign({}, WBY.fists, { id:'heal_' + k, n:HEALS[k].n, fire:'none', mag:0, body:0, head:0, move:1, heal:k, desc:'Click to use' });
 const BR = {
   on:false, phase:'off', t:0, bus:null, loot:[], chests:[], built:[], inv:[], items:{}, mats:0, place:0, n:0,
   storm:null, stormMesh:null, buildOn:false, piece:0, healT:0, healK:null, pois:[], ghost:null, zbT:0,
@@ -154,12 +157,12 @@ function uvTile(geo, rx, ry) { const uv = geo.attributes.uv; for (let i = 0; i <
 function brGrass(H, R) {
   if (!ASSETS.props) return;
   const G = ['n-grass', 'n-grass_large', 'n-grass_leafs'], F = ['n-flower_redA', 'n-flower_yellowA', 'n-flower_purpleA'];
-  let cx = 0, cz = 0;
+  let cx = 0, cz = 0, town = false;
   const N = Math.min(36000, Math.round(9000 * (H / 240) ** 2 * .3));   // spread thin: open fields, not a crowded lawn
   for (let i = 0; i < N; i++) {
-    if (i % 12 === 0) { cx = (R() * 2 - 1) * (H - 4); cz = (R() * 2 - 1) * (H - 4); }
+    if (i % 12 === 0) { cx = (R() * 2 - 1) * (H - 4); cz = (R() * 2 - 1) * (H - 4); town = BR.pois.some(p => Math.abs(p.x - cx) < 70 && Math.abs(p.z - cz) < 70); }
     const x = cx + (R() - .5) * 5, z = cz + (R() - .5) * 5;
-    if (floorAt(x, z, 1, 0) > .05) continue;
+    if (town && floorAt(x, z, 1, 0) > .05) continue;   // only towns have floors to keep grass out of (saves a lot of loading time)
     const r = R();
     if (r < .8) prop(G[Math.floor(R() * 3)], x, 0, z, .35 + R() * .3, R() * 6);
     else if (r < .95) prop(F[Math.floor(R() * 3)], x, 0, z, .35 + R() * .2, R() * 6);
@@ -250,14 +253,13 @@ function buildIsland() {
     for (let k = 0; k < fr * .45 && trees < maxT; k++) {
       const a = R() * 6.283, d = Math.sqrt(R()) * fr, x = fx + Math.cos(a) * d, z = fz + Math.sin(a) * d;
       if (Math.abs(x) > H - 4 || Math.abs(z) > H - 4 || BR.pois.some(p => Math.hypot(p.x - x, p.z - z) < (p.big ? 46 : 34))) continue;
-      if (!freeRect(x - 1.5, x + 1.5, z - 1.5, z + 1.5, 0)) continue;
       const nm = pine ? TREES[3 + (trees % 2)] : TREES[trees % 3];
       if (ASSETS.props) prop(nm, x, 0, z, rr(7, 11), R() * 6, Q ? .14 : .18); else tree(x, z, rr(.9, 1.5));
       trees++; if (trees % 7 === 0) BR.spots.push({ x:x + 2, y:0, z:z });
     }
   }
   // lone trees dotted over the meadows
-  for (let i = 0; i < 900 && trees < maxT + 500; i++) { const x = rr(-H + 6, H - 6), z = rr(-H + 6, H - 6); if (BR.pois.some(p => Math.hypot(p.x - x, p.z - z) < 40) || !freeRect(x - 1.5, x + 1.5, z - 1.5, z + 1.5, 0)) continue; if (ASSETS.props) prop(TREES[i % 5], x, 0, z, rr(6, 10), R() * 6, Q ? .14 : .18); trees++; }
+  for (let i = 0; i < 900 && trees < maxT + 500; i++) { const x = rr(-H + 6, H - 6), z = rr(-H + 6, H - 6); if (BR.pois.some(p => Math.hypot(p.x - x, p.z - z) < 40)) continue; if (ASSETS.props) prop(TREES[i % 5], x, 0, z, rr(6, 10), R() * 6, Q ? .14 : .18); trees++; }
   // rocks and boulders
   for (let i = 0; i < 900; i++) {
     const x = rr(-H + 6, H - 6), z = rr(-H + 6, H - 6), w = rr(1.6, 3.4), d = rr(1.4, 3);
@@ -339,7 +341,7 @@ function kitVar(i) {
   return m => { const k = m.uuid + i; if (!KITV.mats.has(k)) { const c = m.clone(); c.map = KITV.tex[i]; KITV.mats.set(k, c); } return KITV.mats.get(k); };
 }
 const SUBURB = 'abcdfhkmpt'.split('').map(c => 's-building-type-' + c), SHOPS = 'acegjl'.split('').map(c => 'c-building-' + c), TOWERS = ['c-building-skyscraper-a', 'c-building-skyscraper-c'];
-defMap('island', 'Battle Island', 'Battle Royale island: 3.2 km wide, spread-out towns, forests and open fields', 'grass', { hx:1600, hz:1600, big:true, navStep:20 }, buildIsland);
+defMap('island', 'Battle Island', 'Battle Royale island: 3.2 km wide, spread-out towns, forests and open fields', 'grass', { hx:1600, hz:1600, big:true, navStep:24 }, buildIsland);
 
 // a fresh copy of a Kenney model, sized so its biggest side (or height with byH) is `size`, sitting on y=0 and centred
 function kClone(name, size, byH) {
@@ -512,23 +514,37 @@ function brBotLand(e) { e.rar = brRoll(0); e.w = pick(BR_GUNS); e.shield = Math.
 function brStep(e, x, z) { const dx = x - e.pos.x, dz = z - e.pos.z, D = Math.hypot(dx, dz), k = D > 110 ? 110 / D : 1, H = WORLD.hx - 6; return nearestNode(clamp(e.pos.x + dx * k, -H, H), 0, clamp(e.pos.z + dz * k, -H, H)); }
 /* ---------- your inventory: a harvesting tool plus 5 slots ---------- */
 function brSyncSlots() {
-  WEAP.slots = ['axe', ...BR.inv.map(s => s.id)];
+  BR.inv = BR.inv.filter(s => s.kind !== 'heal' || (BR.items[s.id] || 0) > 0);   // used-up heals leave the hotbar
+  WEAP.slots = ['axe', ...BR.inv.map(s => s.kind === 'heal' ? 'heal_' + s.id : s.id)];
   if (WEAP.slot >= WEAP.slots.length) WEAP.slot = WEAP.slots.length - 1;
   for (const id of WEAP.slots) if (WEAP.ammo[id] == null) WEAP.ammo[id] = WBY[id].mag;
   equipVM(); brInvHUD();
 }
 function brGive(it) {
-  if (it.kind === 'heal') { BR.items[it.id] = (BR.items[it.id] || 0) + (it.n || 1); HUD.pop(HEALS[it.id].i + ' ' + HEALS[it.id].n + ' ×' + (it.n || 1), ''); sfx('power', .5); brInvHUD(); return true; }
+  if (it.kind === 'heal') {
+    // stacks onto the same heal if you have it, otherwise needs a free hotbar slot
+    const have = BR.inv.some(s => s.kind === 'heal' && s.id === it.id);
+    if (!have && BR.inv.length >= 5) return false;
+    if (have && (BR.items[it.id] || 0) >= HEAL_MAX[it.id]) return false;
+    BR.items[it.id] = Math.min(HEAL_MAX[it.id], (BR.items[it.id] || 0) + (it.n || 1));
+    if (!have) BR.inv.push({ kind:'heal', id:it.id, r:-2 });
+    HUD.pop(HEALS[it.id].i + ' ' + HEALS[it.id].n + ' ×' + (it.n || 1), ''); sfx('power', .5); brSyncSlots(); return true;
+  }
   if (it.kind === 'mats') { BR.mats = Math.min(999, BR.mats + it.n); HUD.pop('🪵 +' + it.n + ' wood', ''); sfx('click', .6); brInvHUD(); return true; }
   if (BR.inv.length < 5) { BR.inv.push({ id:it.id, r:it.r }); WEAP.ammo[it.id] = WBY[it.id].mag; const ns = BR.inv.length; brSyncSlots(); setSlot(ns); brPickedMsg(it); return true; }
   return false;
 }
-function brPickedMsg(it) { HUD.pop(RAR[it.r].n.toUpperCase() + ' ' + WBY[it.id].n, ''); sfx('power', .7); }
+function brPickedMsg(it) { if (it.kind === 'heal') HUD.pop(HEALS[it.id].i + ' ' + HEALS[it.id].n, ''); else HUD.pop(RAR[it.r].n.toUpperCase() + ' ' + WBY[it.id].n, ''); sfx('power', .7); }
 function brSwapFor(it) {
-  const k = WEAP.slot - 1; if (k < 0) return false;   // can't drop the harvesting tool
-  const old = BR.inv[k]; BR.inv[k] = { id:it.id, r:it.r }; WEAP.ammo[it.id] = WBY[it.id].mag;
-  brDrop({ kind:'gun', id:old.id, r:old.r, x:ME.pos.x + rnd(-.6, .6), y:ME.pos.y, z:ME.pos.z + rnd(-.6, .6) });
-  WEAP.vmW = null; brSyncSlots(); brPickedMsg(it); return true;
+  if (BR.inv.length < 5 || (it.kind === 'heal' && BR.inv.some(s => s.kind === 'heal' && s.id === it.id))) return brGive(it);   // a free slot or a matching stack: just take it
+  // holding the pickaxe? swap out the gun you used last (or slot 1) instead of refusing
+  let k = WEAP.slot - 1; if (k < 0) k = WEAP.lastSlot > 0 && WEAP.lastSlot <= BR.inv.length ? WEAP.lastSlot - 1 : 0;
+  const old = BR.inv[k];
+  if (it.kind === 'heal') { BR.inv[k] = { kind:'heal', id:it.id, r:-2 }; BR.items[it.id] = Math.min(HEAL_MAX[it.id], it.n || 1); }
+  else { BR.inv[k] = { id:it.id, r:it.r }; WEAP.ammo[it.id] = WBY[it.id].mag; }
+  if (old.kind === 'heal') { brDrop({ kind:'heal', id:old.id, n:BR.items[old.id], x:ME.pos.x + rnd(-.6, .6), y:ME.pos.y, z:ME.pos.z + rnd(-.6, .6) }); BR.items[old.id] = 0; }
+  else brDrop({ kind:'gun', id:old.id, r:old.r, x:ME.pos.x + rnd(-.6, .6), y:ME.pos.y, z:ME.pos.z + rnd(-.6, .6) });
+  WEAP.vmW = null; brSyncSlots(); setSlot(k + 1); brPickedMsg(it); return true;
 }
 function brUseHeal() {
   if (BR.healT > 0) return;
@@ -540,17 +556,24 @@ function brUseHeal() {
   else if (sh < 100 && I.bshield) k = 'bshield';
   else if (hp < 100 && I.bandage && hp < 75) k = 'bandage';
   if (!k) { HUD.pop(Object.values(I).some(v => v) ? 'Already topped up' : 'No healing items', ''); return; }
-  BR.healK = k; BR.healT = HEALS[k].t; sfx('click', .5);
+  brStartHeal(k);
 }
+function brStartHeal(k) {
+  if (BR.healT > 0 || !(BR.items[k] > 0)) return;
+  const H = HEALS[k], hp = ME.hp, sh = ME.shield || 0;
+  if (H.hp ? hp >= H.cap : sh >= H.cap) { HUD.pop(H.hp ? (H.cap < 100 ? 'Bandages only heal to 75' : 'Health is full') : (H.cap < 100 ? 'Small shields only go to 50' : 'Shield is full'), ''); return; }
+  BR.healK = k; BR.healT = H.t; sfx('click', .5);
+}
+function brHoldingHeal() { const id = WEAP.slots[WEAP.slot]; return id && id.startsWith('heal_') ? id.slice(5) : null; }
 function brHealTick(dt) {
   const el = $('brHeal');
   if (BR.healT <= 0) { el.hidden = true; return; }
-  if (IN.fire || !ME.alive) { BR.healT = 0; BR.healK = null; el.hidden = true; return; }
+  if ((IN.fire && !brHoldingHeal()) || !ME.alive || BR.buildOn) { BR.healT = 0; BR.healK = null; el.hidden = true; return; }
   BR.healT -= dt; const H = HEALS[BR.healK];
   el.hidden = false; el.innerHTML = `${H.i} ${H.n}<i><s style="width:${Math.round((1 - BR.healT / H.t) * 100)}%"></s></i>`;
   if (BR.healT <= 0) {
     if (H.hp) ME.hp = Math.max(ME.hp, Math.min(H.cap, ME.hp + H.hp)); else ME.shield = Math.max(ME.shield || 0, Math.min(H.cap, (ME.shield || 0) + H.sh));
-    BR.items[BR.healK]--; BR.healK = null; sfx('power', .7); HUD.hp(); brInvHUD();
+    BR.items[BR.healK]--; BR.healK = null; sfx('power', .7); HUD.hp(); if (!(BR.items[WEAP.slots[WEAP.slot] && WEAP.slots[WEAP.slot].slice(5)] > 0) && brHoldingHeal()) { brSyncSlots(); setSlot(0); } else brSyncSlots();
   }
 }
 
@@ -563,7 +586,9 @@ function brPiecePlan() {
   // the grid cell in front of you
   const cx = (Math.floor((ME.pos.x + f.x * 2.2) / G4) + .5) * G4, cz = (Math.floor((ME.pos.z + f.z * 2.2) / G4) + .5) * G4;
   if (type === 'wall') {
-    const ex = ax === 'x' ? (Math.floor(ME.pos.x / G4) + (sg > 0 ? 1 : 0)) * G4 : cx, ez = ax === 'z' ? (Math.floor(ME.pos.z / G4) + (sg > 0 ? 1 : 0)) * G4 : cz;
+    // the next grid line in front of you, at least a step away (never right on top of you)
+    const edge = (p, d) => d > 0 ? Math.ceil((p + .9) / G4) * G4 : Math.floor((p - .9) / G4) * G4;
+    const ex = ax === 'x' ? edge(ME.pos.x, sg) : cx, ez = ax === 'z' ? edge(ME.pos.z, sg) : cz;
     return ax === 'x' ? { type, x0:ex - .15, x1:ex + .15, z0:cz - G4 / 2, z1:cz + G4 / 2, y0:baseY, y1:baseY + 3.2 } : { type, x0:cx - G4 / 2, x1:cx + G4 / 2, z0:ez - .15, z1:ez + .15, y0:baseY, y1:baseY + 3.2 };
   }
   if (type === 'floor') return { type, x0:cx - G4 / 2, x1:cx + G4 / 2, z0:cz - G4 / 2, z1:cz + G4 / 2, y0:baseY + 3.0, y1:baseY + 3.2 };
@@ -623,7 +648,7 @@ function brRemovePiece(p, quiet) {
 function brGhostTick() {
   if (!BR.buildOn || !ME.alive || ME.inBus || ME.sky) { if (BR.ghost) BR.ghost.visible = false; return; }
   const P = brPiecePlan();
-  if (!BR.ghost) { BR.ghost = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color:0x4ea1ff, transparent:true, opacity:.35, depthWrite:false })); scene.add(BR.ghost); }
+  if (!BR.ghost) { BR.ghost = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color:0x4ea1ff, transparent:true, opacity:.55, depthWrite:false })); scene.add(BR.ghost); }
   const key = P.type + P.x0 + P.z0 + P.y0 + P.axis + P.h0;
   if (BR.ghost.userData.k !== key) { BR.ghost.geometry.dispose(); BR.ghost.geometry = brPieceGeo(P); BR.ghost.userData.k = key; }
   BR.ghost.material.color.setHex(BR.mats >= 10 ? 0x4ea1ff : 0xff5a5a); BR.ghost.visible = true;
@@ -635,9 +660,10 @@ function brInvHUD() {
   el.hidden = !G.rules.br;
   if (!G.rules.br) return;
   const slots = [{ id:'axe', r:-1 }, ...BR.inv];
+  const lab = s => s.r === -1 ? '⛏' : s.kind === 'heal' ? `${HEALS[s.id].i}<small>${BR.items[s.id] || 0}</small>` : esc(WBY[s.id].n.split(' ')[0]);
   while (slots.length < 6) slots.push(null);
-  el.innerHTML = slots.map((s, i) => s ? `<button class="bri ${i === WEAP.slot ? 'on' : ''}" data-bri="${i}" style="--rc:#${s.r < 0 ? '8a94a6' : new THREE.Color(RAR[s.r].c).getHexString()}"><b>${i + 1}</b>${s.r < 0 ? '⛏' : esc(WBY[s.id].n.split(' ')[0])}</button>` : `<button class="bri empty" disabled><b>${i + 1}</b></button>`).join('')
-    + `<span class="brStock">🩹${BR.items.bandage || 0} 💊${BR.items.medkit || 0} 🔹${BR.items.sshield || 0} 🛡${BR.items.bshield || 0}${G.rules.zb ? '' : ` · 🪵${BR.mats}`}</span>`;
+  el.innerHTML = slots.map((s, i) => s ? `<button class="bri ${i === WEAP.slot ? 'on' : ''}" data-bri="${i}" style="--rc:#${s.r === -1 ? '8a94a6' : s.kind === 'heal' ? '4ade80' : new THREE.Color(RAR[s.r].c).getHexString()}"><b>${i === 0 ? 'F' : i}</b>${lab(s)}</button>` : `<button class="bri empty" disabled><b>${i}</b></button>`).join('')
+    + `<span class="brStock">${G.rules.zb ? '' : `🪵${BR.mats}`}${BR.buildOn ? ` · building ${PIECE_ICON[PIECES[BR.piece]]} <small>Q wall · Z floor · C ramp · click to place</small>` : G.rules.zb ? '' : ' <small>B / Q / Z / C to build</small>'}</span>`;
   $('brBuildB').hidden = !!G.rules.zb; $('brBuildB').classList.toggle('on', BR.buildOn); $('brBuildB').innerHTML = BR.buildOn ? PIECE_ICON[PIECES[BR.piece]] : '🧱';
 }
 function brTopHUD() {
@@ -682,6 +708,13 @@ function brMapDraw() {
   rematch = function (map) { if (G.rules && G.rules.br && !G.online) { VOTE.on = false; VOTE.opts = []; return startMatch(G.mode, {}, false); } return _rm(map); };
   const _sm = startMatch;
   startMatch = function (mode, rules, online) {
+    // Battle Island needs its models: wait for them (with a little banner) instead of building an empty island
+    if (MODES[mode] && MODES[mode].rules.br && !ASSETS.ready && THREE.GLTFLoader) {
+      let w = $('brWait'); if (!w) { w = document.createElement('div'); w.id = 'brWait'; w.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:9000;padding:16px 26px;border-radius:14px;background:rgba(8,16,30,.9);color:#fff;font:700 17px system-ui;box-shadow:0 8px 30px rgba(0,0,0,.5)'; document.body.appendChild(w); }
+      w.textContent = '🪂 Loading Battle Island…'; w.hidden = false;
+      const iv = setInterval(() => { if (ASSETS.ready) { clearInterval(iv); w.hidden = true; startMatch(mode, rules, online); } }, 200);
+      return;
+    }
     if (MODES[mode] && MODES[mode].rules.br) { online = false; rules = Object.assign({}, rules, { map:'island' }); }
     brClearWorld(); BR.on = false; BR.phase = 'off'; BR.storm = null; $('brTint').classList.remove('on');
     const r = _sm(mode, rules, online);
@@ -707,6 +740,15 @@ function brMapDraw() {
   // in Battle Royale your harvesting tool is Kenney's pickaxe
   const _gm = gunMesh;
   gunMesh = function (w, camo, third) {
+    if (w && w.heal) {   // holding a heal: show the item in your hand
+      const it = { bandage:['k-bucket', .3], medkit:['k-box', .34], sshield:['k-bottle', .3], bshield:['k-bottle-large', .4] }[w.heal];
+      const m = kClone(it[0], it[1], true) || new THREE.Mesh(new THREE.BoxGeometry(.2, .25, .2), mt(0xffffff, .5));
+      if (w.heal !== 'bandage') kTint(m, w.heal.includes('shield') ? 0x7fb4ff : 0xff9a9a);
+      const g = new THREE.Group(); m.position.set(0, -.08, -.12); g.add(m); g.userData = { muz:.2, grip:[0, 0], fore:null, s:1, custom:true };
+      if (!third && typeof fpArms === 'function') fpArms(g, { s:1, grip:[0, 0], fore:null, knife:true });
+      if (!third) g.traverse(o => { if (o.isMesh) o.renderOrder = 10; });
+      return g;
+    }
     if (!(G.rules && G.rules.br && w.id === 'axe' && ASSETS.props && ASSETS.props['k-tool-pickaxe'])) return _gm(w, camo, third);
     const pk = kClone('k-tool-pickaxe', .5, true); pk.rotation.x = -Math.PI / 2; pk.position.z = .12;   // handle points forward, head at the far end
     const r = new THREE.Group(); r.add(pk); r.rotation.x = .95;
@@ -779,10 +821,12 @@ function brMapDraw() {
     if (ME.inBus || ME.sky) { if (WEAP.vm) WEAP.vm.visible = false; IN.firePress = false; return; }
     if (BR.buildOn) {
       if (WEAP.vm) WEAP.vm.visible = false;
-      if (IN.firePress) { IN.firePress = false; brPlace(); }
+      if (IN.firePress || (IN.fire && (BR.autoT = (BR.autoT || 0) - dt) <= 0)) { IN.firePress = false; BR.autoT = .22; brPlace(); }   // hold to keep building
       if (IN.reloadPress) { IN.reloadPress = false; BR.piece = (BR.piece + 1) % PIECES.length; brInvHUD(); }
       if (IN.swapPress) { BR.buildOn = false; brInvHUD(); } else return;
     }
+    const hk = brHoldingHeal();
+    if (hk) { if (IN.firePress || IN.fire) brStartHeal(hk); IN.firePress = false; IN.fire = false; IN.meleePress = false; }
     return _wt(dt);
   };
   // bots: hidden in the blimp, then glide to a town, then fight (and keep inside the storm)
@@ -849,11 +893,11 @@ function brMapDraw() {
       const d = Math.hypot(it.x - ME.pos.x, it.z - ME.pos.z); if (d > nd || Math.abs(it.y - ME.pos.y) > 1.6) continue;
       // healing items and wood are picked up just by walking over them; guns too while you have a free slot
       if (d < 1.4 && (it.kind !== 'gun' || BR.inv.length < 5)) { if (brGive(it)) { brRemoveLoot(it); break; } }
-      if (it.kind === 'gun') { near = it; nd = d; }
+      if (it.kind === 'gun' || it.kind === 'heal') { near = it; nd = d; }
     }
     BR.near = near;
     const pb = $('brPickB');
-    pb.hidden = !near; if (near) pb.innerHTML = `✋ Swap for <b style="color:#${new THREE.Color(RAR[near.r].c).getHexString()}">${RAR[near.r].n} ${esc(WBY[near.id].n)}</b>${MOBILE ? '' : ' <small>(E)</small>'}`;
+    pb.hidden = !near; if (near) pb.innerHTML = near.kind === 'heal' ? `✋ Swap for <b>${HEALS[near.id].i} ${HEALS[near.id].n}</b>${MOBILE ? '' : ' <small>(E)</small>'}` : `✋ Swap for <b style="color:#${new THREE.Color(RAR[near.r].c).getHexString()}">${RAR[near.r].n} ${esc(WBY[near.id].n)}</b>${MOBILE ? '' : ' <small>(E)</small>'}`;
     // chests open when someone walks up to them (checked a few times a second)
     BR.chT = (BR.chT || 0) - dt;
     if (BR.chT <= 0) { BR.chT = .15; const ents = [...M.ents.values()].filter(e => e.alive && !e.inBus && !e.sky);
@@ -885,15 +929,19 @@ function brMapDraw() {
     return _em(win);
   };
 }
-// keys: E pick up / swap, H heal, B build, 1-6 slots, M map
+// keys: E pick up / swap, H heal, B build, F pickaxe, 1-5 gun slots, M map
 addEventListener('keydown', e => {
   if (!G.rules || !G.rules.br || G.state !== 'play' || e.repeat) return;
   if (e.code === 'KeyE') IN.brPick = true;
   if (e.code === 'KeyH') IN.brHeal = true;
   if (e.code === 'KeyB') IN.brBuild = true;
+  const bp = { KeyQ:0, KeyZ:1, KeyC:2 }[e.code];
+  if (bp != null && !G.rules.zb && ME.alive) { IN.swapPress = false; BR.piece = bp; if (!BR.buildOn) { BR.buildOn = true; } brInvHUD(); }
   if (e.code === 'KeyM') brMapOpen($('brMap').hidden);
-  // 1 = pickaxe, 2-6 = your five slots (switching also leaves build mode)
-  if (/^Digit[1-6]$/.test(e.code)) { IN.swapPress = e.code; IN.utilPress = false; if (BR.buildOn) { BR.buildOn = false; brInvHUD(); } }
+  // Fortnite keys: F = pickaxe, 1-5 = your five gun slots (switching also leaves build mode)
+  const slot = e.code === 'KeyF' ? 0 : /^Digit[1-5]$/.test(e.code) ? +e.code[5] : -1;
+  if (slot >= 0) { IN.meleePress = false; IN.utilPress = false; if (slot < WEAP.slots.length) IN.swapPress = 'Digit' + (slot + 1); else IN.swapPress = false; if (BR.buildOn) { BR.buildOn = false; brInvHUD(); } }
+  if (e.code === 'Digit6') IN.swapPress = false;
 });
 // mouse wheel flips through your slots in Battle Royale
 addEventListener('wheel', e => {

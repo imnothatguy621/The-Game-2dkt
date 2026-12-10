@@ -118,7 +118,7 @@ function walkableHeights(x, z) {
   return hs;
 }
 function walkSeg(a, b) {
-  const L = Math.hypot(b.x - a.x, b.z - a.z), n = Math.ceil(L / .35); let h = a.y;
+  const L = Math.hypot(b.x - a.x, b.z - a.z), n = Math.ceil(L / ((WORLD.navStep || 3) >= 12 ? 1 : .35)); let h = a.y;   // big open maps: coarser checks load much faster
   for (let i = 1; i <= n; i++) {
     const t = i / n, x = lerp(a.x, b.x, t), z = lerp(a.z, b.z, t);
     const f = floorAt(x, z, h + .6, .15);

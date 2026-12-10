@@ -209,13 +209,11 @@ async function loadChars() {
 const KENNEY_RECOLOR = { leafsGreen:[.22, .52, .12], leafsDark:[.13, .38, .1], plant:[.25, .55, .14], stone:[.8, .8, .76], stoneDark:[.64, .64, .62] };
 async function loadAssets() {
   if (!THREE.GLTFLoader) return;
-  const L = new THREE.GLTFLoader(), get = f => new Promise((res, rej) => L.load(ASSETS.base + f, res, null, rej));
-  try {
-    const g = await get('guns.glb'); ASSETS.guns = {}; for (const n of g.scene.children) ASSETS.guns[n.name] = n; g.scene.traverse(o => { if (o.geometry) o.geometry.userData.keep = true; });
-    for (const w of WDEF) { const c = GUNCFG[w.id]; if (c) w.len = c.muz * c.s; }
-    if (G.state !== 'menu') equipVM();
-    for (const e of M.ents.values()) if (e.av && e.av.gunId) { e.av.gunId = null; setOpGun(e.av, e.w, e.camo); }
-  } catch (e) { console.warn('guns', e); }
+  const L = new THREE.GLTFLoader(), pend = {}, get = f => pend[f] || (pend[f] = new Promise((res, rej) => L.load(ASSETS.base + f, res, null, rej)));
+  // start all downloads together so they arrive in parallel; old fallback guns last because blasters cover every gun
+  for (const f of ['blasters.glb', 'citykit.glb', 'props.glb', 'surv.glb', 'bkit.glb']) get(f).catch(() => {});
+  if (gpuTier() === 'high') get('qnat.glb').catch(() => {});
+  const charsP = loadChars().catch(e => console.warn('chars', e));
   try {
     const b = await get('blasters.glb'); ASSETS.blasters = {}; let tex = null;
     for (const n of b.scene.children) ASSETS.blasters[n.name.replace(/_\d+$/, '')] = n;   // the loader may add _1 to repeated names
@@ -225,7 +223,7 @@ async function loadAssets() {
     if (G.state !== 'menu') equipVM();
     for (const e of M.ents.values()) if (e.av && e.av.gunId) { e.av.gunId = null; setOpGun(e.av, e.w, e.camo); }
   } catch (e) { console.warn('blasters', e); }
-  try { await loadChars(); } catch (e) { console.warn('chars', e); }
+  await charsP;
   // real house and city models for Battle Island (Kenney City Kits, CC0)
   try { const c = await get('citykit.glb'); ASSETS.city = {}; for (const n of c.scene.children) ASSETS.city[n.name.replace(/_\d+$/, '')] = n; c.scene.traverse(o => { if (o.geometry) o.geometry.userData.keep = true; if (o.isMesh) { o.castShadow = o.receiveShadow = SET.shadows; } }); } catch (e) { console.warn('city', e); }
   // nature (trees, rocks, grass, flowers) and furniture (Kenney Nature Kit + Furniture Pack, CC0)
@@ -237,4 +235,10 @@ async function loadAssets() {
   // detailed stylized trees, rocks, bushes and ferns for stronger computers (Quaternius Stylized Nature MegaKit, CC0)
   if (gpuTier() === 'high') try { const c = await get('qnat.glb'); for (const n of c.scene.children) ASSETS.props[n.name] = n; c.scene.traverse(o => { if (o.geometry) o.geometry.userData.keep = true; if (o.isMesh) { o.material.metalness = 0; if (o.material.alphaTest) o.material.side = THREE.DoubleSide; } }); } catch (e) { console.warn('qnat', e); }
   ASSETS.ready = true;
+  try {
+    const g = await get('guns.glb'); ASSETS.guns = {}; for (const n of g.scene.children) ASSETS.guns[n.name] = n; g.scene.traverse(o => { if (o.geometry) o.geometry.userData.keep = true; });
+    for (const w of WDEF) { const c = GUNCFG[w.id]; if (c && !(ASSETS.blasters && BLCFG[w.id])) w.len = c.muz * c.s; }
+    if (G.state !== 'menu') equipVM();
+    for (const e of M.ents.values()) if (e.av && e.av.gunId) { e.av.gunId = null; setOpGun(e.av, e.w, e.camo); }
+  } catch (e) { console.warn('guns', e); }
 }
