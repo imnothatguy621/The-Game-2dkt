@@ -10160,10 +10160,10 @@ function infCounts() { let s = 0, z = 0; for (const e of M.ents.values()) { if (
   };
 }
 
-/* ================= Battle Royale: 50 players ride the blimp over the 2 km Battle Island, drop, glide, loot,
+/* ================= Battle Royale: 50 players ride the blimp over the 3 km Battle Island, drop, glide, loot,
    build (or Zero Build with an overshield), and beat the shrinking storm. Last one standing wins.
    Practice vs bots only (offline), so everything stays in sync. ================= */
-MODES.br = { n:'Battle Royale', s:'50 players drop on a 2 km island. Loot, build, beat the storm. Last one standing wins', offline:true, rules:{ br:true, score:999, time:1800, size:50, map:'island' } };
+MODES.br = { n:'Battle Royale', s:'50 players drop on a 3 km island. Loot, build, beat the storm. Last one standing wins', offline:true, rules:{ br:true, score:999, time:1800, size:50, map:'island' } };
 MODES.brz = { n:'Battle Royale · Zero Build', s:'Same island, no building, a regenerating overshield instead', offline:true, rules:{ br:true, zb:true, score:999, time:1800, size:50, map:'island' } };
 
 const RAR = [
@@ -10317,7 +10317,7 @@ function brGrass(H, R) {
   if (!ASSETS.props) return;
   const G = ['n-grass', 'n-grass_large', 'n-grass_leafs'], F = ['n-flower_redA', 'n-flower_yellowA', 'n-flower_purpleA'];
   let cx = 0, cz = 0;
-  const N = Math.min(60000, Math.round(9000 * (H / 240) ** 2 * .3));
+  const N = Math.min(36000, Math.round(9000 * (H / 240) ** 2 * .3));   // spread thin: open fields, not a crowded lawn
   for (let i = 0; i < N; i++) {
     if (i % 12 === 0) { cx = (R() * 2 - 1) * (H - 4); cz = (R() * 2 - 1) * (H - 4); }
     const x = cx + (R() - .5) * 5, z = cz + (R() - .5) * 5;
@@ -10351,7 +10351,7 @@ function buildIsland() {
   // towns on a wobbly 7 x 7 grid, about 270 m apart; the middle one is a big city and a few others are big too
   const towns = [], GAP = H * .27;
   for (let gx = -3; gx <= 3; gx++) for (let gz = -3; gz <= 3; gz++) {
-    const mid = gx === 0 && gz === 0, skip = R() < .22 && !mid; if (skip) continue;
+    const mid = gx === 0 && gz === 0, skip = R() < .3 && !mid; if (skip) continue;
     towns[mid ? 'unshift' : 'push']({ x:mid ? 0 : gx * GAP + rr(-GAP * .28, GAP * .28), z:mid ? 0 : gz * GAP + rr(-GAP * .28, GAP * .28), big:mid || R() < .14 });
   }
   // dirt roads joining each town to its two nearest neighbours
@@ -10396,7 +10396,7 @@ function buildIsland() {
   // forests: clumps of trees with open meadows between them
   const Q = ASSETS.props && ASSETS.props['q-CommonTree_3'], TREES = Q ? ['q-CommonTree_3', 'q-CommonTree_4', 'q-CommonTree_5', 'q-Pine_1', 'q-Pine_2'] : ['n-tree_default', 'n-tree_oak', 'n-tree_fat', 'n-tree_pineTallA', 'n-tree_detailed'];
   let trees = 0; const maxT = Q ? 2400 : 3600;
-  for (let c = 0; c < 170 && trees < maxT; c++) {
+  for (let c = 0; c < 200 && trees < maxT; c++) {
     const fx = rr(-H + 30, H - 30), fz = rr(-H + 30, H - 30), fr = rr(35, 90), pine = R() < .4;
     if (BR.pois.some(p => Math.hypot(p.x - fx, p.z - fz) < (p.big ? 55 : 40))) continue;
     for (let k = 0; k < fr * .45 && trees < maxT; k++) {
@@ -10411,7 +10411,7 @@ function buildIsland() {
   // lone trees dotted over the meadows
   for (let i = 0; i < 900 && trees < maxT + 500; i++) { const x = rr(-H + 6, H - 6), z = rr(-H + 6, H - 6); if (BR.pois.some(p => Math.hypot(p.x - x, p.z - z) < 40) || !freeRect(x - 1.5, x + 1.5, z - 1.5, z + 1.5, 0)) continue; if (ASSETS.props) prop(TREES[i % 5], x, 0, z, rr(6, 10), R() * 6, Q ? .14 : .18); trees++; }
   // rocks and boulders
-  for (let i = 0; i < 1100; i++) {
+  for (let i = 0; i < 900; i++) {
     const x = rr(-H + 6, H - 6), z = rr(-H + 6, H - 6), w = rr(1.6, 3.4), d = rr(1.4, 3);
     if (BR.pois.some(p => Math.hypot(p.x - x, p.z - z) < 24) || !freeRect(x - w, x + w, z - d, z + d, 0)) continue;
     brRock(x, z, Math.max(w, d) * .8, R); if (i % 4 === 0) { brRock(x + w, z + rr(-1, 1), w * .6, R); brRock(x - w * .8, z + d, d * .7, R); }
@@ -10440,7 +10440,7 @@ function kitVar(i) {
   return m => { const k = m.uuid + i; if (!KITV.mats.has(k)) { const c = m.clone(); c.map = KITV.tex[i]; KITV.mats.set(k, c); } return KITV.mats.get(k); };
 }
 const SUBURB = 'abcdfhkmpt'.split('').map(c => 's-building-type-' + c), SHOPS = 'acegjl'.split('').map(c => 'c-building-' + c), TOWERS = ['c-building-skyscraper-a', 'c-building-skyscraper-c'];
-defMap('island', 'Battle Island', 'Battle Royale island: 2 km wide, about 40 towns, forests and rocks', 'grass', { hx:1000, hz:1000, big:true, navStep:16 }, buildIsland);
+defMap('island', 'Battle Island', 'Battle Royale island: 3.2 km wide, spread-out towns, forests and open fields', 'grass', { hx:1600, hz:1600, big:true, navStep:20 }, buildIsland);
 
 // a fresh copy of a Kenney model, sized so its biggest side (or height with byH) is `size`, sitting on y=0 and centred
 function kClone(name, size, byH) {
@@ -10516,7 +10516,7 @@ function brClearWorld() {
 }
 
 /* ---------- the storm ---------- */
-const STORM_PHASES = [ { wait:90, shrink:80, r:720, dps:1 }, { wait:70, shrink:65, r:420, dps:2 }, { wait:55, shrink:55, r:230, dps:3 }, { wait:45, shrink:45, r:110, dps:5 }, { wait:35, shrink:35, r:45, dps:8 }, { wait:25, shrink:30, r:0, dps:10 } ];
+const STORM_PHASES = [ { wait:90, shrink:90, r:1100, dps:1 }, { wait:70, shrink:75, r:620, dps:2 }, { wait:55, shrink:60, r:320, dps:3 }, { wait:45, shrink:45, r:150, dps:5 }, { wait:35, shrink:35, r:45, dps:8 }, { wait:25, shrink:30, r:0, dps:10 } ];
 function brStormMesh() {
   if (BR.stormMesh) return BR.stormMesh;
   const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 96, 1, true), new THREE.ShaderMaterial({
@@ -10575,13 +10575,14 @@ function brBlimp() {
 function brBusStart() {
   const a = Math.random() * Math.PI * 2, L = WORLD.hx * 1.15, dir = new V3(Math.cos(a), 0, Math.sin(a));
   const off = new V3(-dir.z, 0, dir.x).multiplyScalar(rnd(-60, 60));
-  BR.bus = { a:dir.clone().multiplyScalar(-L).add(off).setY(160), b:dir.clone().multiplyScalar(L).add(off).setY(160), t:0, T:70, dir };
+  BR.bus = { a:dir.clone().multiplyScalar(-L).add(off).setY(160), b:dir.clone().multiplyScalar(L).add(off).setY(160), t:0, T:100, dir };
   const bl = brBlimp(); bl.rotation.y = Math.atan2(dir.x, dir.z);
   BR.phase = 'bus';
   // for each town: when the blimp passes closest to it, and how close that is
   const A = BR.bus.a, Bv = BR.bus.b, AB = new V3().subVectors(Bv, A), L2 = AB.lengthSq();
   const reach = BR.pois.map(p => { const k = clamp(((p.x - A.x) * AB.x + (p.z - A.z) * AB.z) / L2, 0, 1); return { p, t:k * BR.bus.T, d:Math.hypot(A.x + AB.x * k - p.x, A.z + AB.z * k - p.z) }; }).filter(o => o.d < 165 && o.t > 2 && o.t < BR.bus.T - 1);
-  for (const e of M.ents.values()) { e.inBus = true; e.sky = null; e.out = false; e.alive = true; e.prot = 0; if (e.bot) { const o = reach.length ? pick(reach) : null; e.dropP = o && o.p; e.dropT = o ? Math.max(1, o.t - rnd(0, 2)) : rnd(3, BR.bus.T - 2); } }
+  for (const e of M.ents.values()) { e.inBus = true; e.sky = null; e.out = false; e.alive = true; e.prot = 0; if (e.bot) { const free = reach.filter(o => (o.n || 0) < 3), o = free.length ? pick(free) : null; if (o) o.n = (o.n || 0) + 1;   // at most 3 bots per town: less crowded
+ e.dropP = o && o.p; e.dropT = o ? Math.max(1, o.t - rnd(0, 2)) : rnd(3, BR.bus.T - 2); } }
   HUD.big('BATTLE ROYALE', MOBILE ? 'Tap JUMP to drop from the blimp' : 'Press SPACE to drop from the blimp');
 }
 function brBusPos(out) { const B = BR.bus; return out.copy(B.a).lerp(B.b, Math.min(1, B.t / B.T)); }
