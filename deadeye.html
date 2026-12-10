@@ -10393,6 +10393,16 @@ function buildIsland() {
     for (let k = 0; k < (big ? 7 : 4); k++) { const cx = px + rr(-8, 8), cz = pz + rr(-8, 8); if (freeRect(cx - 1, cx + 1, cz - 1, cz + 1, 0)) { if (!prop(k % 2 ? 'k-barrel' : 'k-box-large', cx, 0, cz, k % 2 ? 1.3 : 1.2, R() * 6, .9)) bc(cx, cz, 1.4, 1.4, 0, 1.3, mt(0x9a6a3a, .9), { bevel:.06 }); BR.spots.push({ x:cx + 1.6, y:0, z:cz }); } }
     sp(px + 3, 0, pz + 3);
   });
+  // landmarks between the towns: camps, farms, forts, lookout towers, ruins and shops
+  const LM = ['camp', 'farm', 'fort', 'tower', 'ruins', 'shop', 'camp', 'farm', 'tower'];
+  let li = 0;
+  for (let gx = -3; gx <= 2; gx++) for (let gz = -3; gz <= 2; gz++) {
+    if (R() < .12) continue;
+    const x = (gx + .5) * GAP + rr(-GAP * .2, GAP * .2), z = (gz + .5) * GAP + rr(-GAP * .2, GAP * .2);
+    if (BR.pois.some(p => Math.hypot(p.x - x, p.z - z) < 140) || !freeRect(x - 14, x + 14, z - 14, z + 14, 0)) continue;
+    const type = LM[(li + Math.floor(R() * 3)) % LM.length];
+    brLandmark(type, x, z, R, rr); BR.pois.push({ n:LANDMARK_NAMES[li % LANDMARK_NAMES.length], x, z, big:false, lm:type }); li++;
+  }
   // forests: clumps of trees with open meadows between them
   const Q = ASSETS.props && ASSETS.props['q-CommonTree_3'], TREES = Q ? ['q-CommonTree_3', 'q-CommonTree_4', 'q-CommonTree_5', 'q-Pine_1', 'q-Pine_2'] : ['n-tree_default', 'n-tree_oak', 'n-tree_fat', 'n-tree_pineTallA', 'n-tree_detailed'];
   let trees = 0; const maxT = Q ? 2400 : 3600;
@@ -10419,6 +10429,57 @@ function buildIsland() {
     if (i % 2 === 0) BR.spots.push({ x:x - w - 1.5, y:0, z:z });
   }
   brGrass(H, R);
+}
+const LANDMARK_NAMES = ['Campfire Clearing', 'Haystack Farm', 'Fort Oakwood', 'Lookout Peak', 'Old Ruins', 'Corner Shop', 'Scout Camp', 'Sunflower Farm', 'Eagle Tower', 'Fort Pebble', 'Mossy Ruins', 'Pit Stop', 'Starlight Camp', 'Carrot Farm', 'Owl Tower', 'Fort Thunder', 'Stone Circle', 'Snack Shack', 'Firefly Camp', 'Pumpkin Farm', 'Hawk Tower', 'Fort Frost', 'Crumbly Castle', 'Gas & Go', 'Bear Camp', 'Apple Farm', 'Sky Tower', 'Fort Fizz', 'Lost Temple', 'Toy Store', 'Moon Camp', 'Corn Farm'];
+// a small place worth landing at: loot, a chest or two, and something to fight around
+function brLandmark(type, x, z, R, rr) {
+  const loot = (dx, dz, y) => BR.spots.push({ x:x + dx, y:y || 0, z:z + dz }), chest = (dx, dz, y) => BR.chestSpots.push({ x:x + dx, y:y || 0, z:z + dz });
+  const wood = mt(0x9a6a3a, .9);
+  // a dirt patch so it stands out from the grass
+  { const r = type === 'farm' ? 22 : 14, pl = new THREE.Mesh(uvTile(new THREE.CircleGeometry(r, 28), r / 2), brMat('dirt')); pl.rotation.x = -Math.PI / 2; pl.position.set(x, .025, z); pl.receiveShadow = SET.shadows; ARENA.add(pl); }
+  if (type === 'camp') {
+    // tents around a campfire, logs to sit on
+    prop('k-campfire-pit', x, 0, z, .6, 0, .8);
+    for (let k = 0; k < 4; k++) { const a = k / 4 * 6.283 + rr(-.3, .3); prop('k-tent', x + Math.cos(a) * 7, 0, z + Math.sin(a) * 7, 2.6, -a + Math.PI / 2, .9); loot(Math.cos(a) * 9.5, Math.sin(a) * 9.5); }
+    for (let k = 0; k < 3; k++) { const a = k / 3 * 6.283 + .5; prop('n-log', x + Math.cos(a) * 3, 0, z + Math.sin(a) * 3, .5, a, .7); }
+    prop('k-workbench', x + 3, 0, z - 9, 1.1, 0, .9); chest(0, 4);
+  } else if (type === 'farm') {
+    // a farmhouse, a barn, fences and rows of crops
+    if (ASSETS.city) { kitBuild(SUBURB[Math.floor(R() * SUBURB.length)], x - 8, z - 6, 7.5, .3); kitBuild('s-building-type-t', x + 9, z - 7, 8, -.2); }
+    for (let r = 0; r < 5; r++) { const cz = z + 6 + r * 2.4, rd = new THREE.Mesh(uvTile(new THREE.PlaneGeometry(16, 1.2), 4, 1), brMat('dirt')); rd.rotation.x = -Math.PI / 2; rd.position.set(x, .04, cz); ARENA.add(rd);
+      for (let c = 0; c < 8; c++) prop(c % 2 ? 'n-grass_large' : 'n-plant_bush', x - 7 + c * 2, 0, cz, .6, R() * 6); }
+    for (let k = -2; k <= 2; k++) { prop('k-fence-fortified', x + k * 4, 0, z + 19, 1.6, 0, .9); }
+    for (let k = 0; k < 4; k++) prop(k % 2 ? 'k-barrel' : 'k-box-large', x + rr(-4, 4), 0, z + rr(-2, 2), 1.2, R() * 6, .9);
+    loot(-3, 1); loot(4, 2); loot(0, 13); chest(0, -1); chest(11, 2);
+  } else if (type === 'fort') {
+    // a wooden wall ring with a gate, a house inside
+    const r = 13, n = 18;
+    for (let k = 0; k < n; k++) { if (k === 0 || k === 9) continue; const a = k / n * 6.283; prop('k-fence-fortified', x + Math.cos(a) * r, 0, z + Math.sin(a) * r, 2.4, -a, .95, 0); }
+    const s2 = brHouse(x, z, 7.5, 7, 2, mt(0xd9c39a, .85), mt(0x8a5a3a, .8), true); loot(s2[1].x - x, s2[1].z - z); chest(s2[0].x - x, s2[0].z - z);
+    loot(9, 4); loot(-9, -4); chest(-8, 6);
+  } else if (type === 'tower') {
+    // a tall lookout: four posts, a deck at 7 m, a ramp up, a chest on top
+    const H2 = 7;
+    for (const [dx, dz] of [[-2.6, -2.6], [2.6, -2.6], [-2.6, 2.6], [2.6, 2.6]]) bc(x + dx, z + dz, .5, .5, 0, H2, wood);
+    slab(x - 3.2, x + 3.2, z - 3.2, z + 3.2, H2 + .3, wood, .3);
+    bx(x - 3.2, x + 3.2, H2 + .3, H2 + 1.3, z + 3, z + 3.2, wood); bx(x - 3.2, x + 3.2, H2 + .3, H2 + 1.3, z - 3.2, z - 3, wood);
+    rp(x + 3.2, x + 13, z - 1.2, z + 1.2, 'x', H2 + .3, 0, wood, .25);
+    chest(0, 0, H2 + .3); loot(1.5, 1.5, H2 + .3); loot(-4, -6); loot(5, 6);
+    for (let k = 0; k < 3; k++) prop('k-box-large', x - 6 + k * 1.6, 0, z + 6, 1.2, R(), .9);
+  } else if (type === 'ruins') {
+    // broken walls and boulders in a ring
+    for (let k = 0; k < 9; k++) { const a = k / 9 * 6.283 + rr(-.2, .2), cx = x + Math.cos(a) * 9, cz = z + Math.sin(a) * 9, h = rr(1.2, 3.4), sw = Math.abs(Math.cos(a)) < .7;
+      if (R() < .75) bx(cx - (sw ? 2 : .35), cx + (sw ? 2 : .35), 0, h, cz - (sw ? .35 : 2), cz + (sw ? .35 : 2), mt(0xa7a49a, .95), { bevel:.05 }); else brRock(cx, cz, rr(1.5, 2.5), R); }
+    for (let k = 0; k < 4; k++) brRock(x + rr(-5, 5), z + rr(-5, 5), rr(.8, 1.6), R);
+    chest(0, 0); chest(6, -3); loot(-3, 3); loot(3, 5); loot(-5, -4);
+  } else if (type === 'shop') {
+    // a lone shop or gas stop on the road with crates out front
+    if (ASSETS.city) { kitBuild(SHOPS[Math.floor(R() * SHOPS.length)], x, z - 4, 9, 0); kitBuild(SHOPS[Math.floor(R() * SHOPS.length)], x + 11, z - 3, 8, -.3); }
+    for (let k = 0; k < 5; k++) prop(k % 2 ? 'k-barrel' : 'k-box-large', x - 6 + k * 2.5, 0, z + 6, 1.2, R() * 6, .9);
+    prop('k-signpost', x - 8, 0, z + 9, 2, .4, .5);
+    loot(-4, 8); loot(4, 9); chest(0, 9); chest(10, 6);
+  }
+  sp(x + 2, 0, z + 2);
 }
 // a building from the city kits, scaled to size, turned to face the street, with a solid box to match
 function kitBuild(name, x, z, size, rot) {
@@ -10761,7 +10822,7 @@ function brMapDraw() {
   g.strokeStyle = '#b89a6a'; g.lineWidth = 2; for (const [a1, b1, a2, b2] of BR.roads || []) { g.beginPath(); g.moveTo(X(a1), Z(b1)); g.lineTo(X(a2), Z(b2)); g.stroke(); }
   g.fillStyle = 'rgba(30,90,40,.35)'; for (const c of BR.cull || []) if (c.tree && c.lod !== 'far') { g.beginPath(); g.arc(X(c.x), Z(c.z), 60 * k, 0, 7); g.fill(); }
   g.font = 'bold 13px system-ui'; g.textAlign = 'center';
-  for (const p of BR.pois) { g.fillStyle = '#c9b48a'; g.beginPath(); g.arc(X(p.x), Z(p.z), (p.big ? 40 : 26) * k, 0, 7); g.fill(); g.fillStyle = '#fff'; g.strokeStyle = 'rgba(0,0,0,.7)'; g.lineWidth = 3; g.strokeText(p.n, X(p.x), Z(p.z) - (p.big ? 46 : 32) * k); g.fillText(p.n, X(p.x), Z(p.z) - (p.big ? 46 : 32) * k); }
+  for (const p of BR.pois) { g.font = p.lm ? '600 11px system-ui' : 'bold 13px system-ui'; g.fillStyle = p.lm ? '#a98a5f' : '#c9b48a'; g.beginPath(); g.arc(X(p.x), Z(p.z), (p.big ? 40 : p.lm ? 16 : 26) * k, 0, 7); g.fill(); g.fillStyle = p.lm ? '#ffe9b8' : '#fff'; g.strokeStyle = 'rgba(0,0,0,.7)'; g.lineWidth = 3; g.strokeText(p.n, X(p.x), Z(p.z) - (p.big ? 46 : 32) * k); g.fillText(p.n, X(p.x), Z(p.z) - (p.big ? 46 : 32) * k); }
   const S = BR.storm;
   if (S) {
     // purple storm outside the circle
