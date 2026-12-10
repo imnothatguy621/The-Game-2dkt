@@ -103,6 +103,7 @@ input[type=checkbox]{width:22px;height:22px;min-height:0;accent-color:var(--cy)}
 #feed{position:absolute;top:calc(10px + env(safe-area-inset-top));right:calc(12px + env(safe-area-inset-right));display:flex;flex-direction:column;gap:4px;align-items:flex-end;font-size:13px}
 #feed div{background:rgba(6,10,22,.75);border-radius:8px;padding:4px 9px;display:flex;gap:7px;animation:tin .2s} #feed div.me{border:1px solid var(--yl)} #feed span{color:var(--dim)}
 #hpBox{position:absolute;left:calc(16px + env(safe-area-inset-left));bottom:calc(16px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:10px}
+#stW{position:absolute;left:62px;bottom:6px;width:150px;height:5px;background:rgba(255,255,255,.1);border-radius:3px;overflow:hidden;transform:skewX(-18deg);transition:opacity .4s} #stW.full{opacity:0} #stBar{height:100%;width:100%;background:linear-gradient(90deg,#ffb020,#ffe066);transform-origin:left} #stW.out #stBar{background:#ff5a5a} body.touch #stW{width:60px;left:44px;bottom:3px}
 #hpN{font:900 30px system-ui;min-width:52px;text-shadow:0 2px 6px #000} #hpW{width:180px;height:10px;background:rgba(255,255,255,.12);border-radius:5px;overflow:hidden;transform:skewX(-18deg)}
 #hpBar{height:100%;background:#4ade80;transition:width .15s} #hpBar.low{background:var(--rd)}
 #wBox{position:absolute;right:calc(18px + env(safe-area-inset-right));bottom:calc(16px + env(safe-area-inset-bottom));text-align:right}
@@ -301,7 +302,7 @@ body.touch #brInv .bri{width:54px;height:48px}
   <button id="brBuildB" class="brB" hidden>🧱</button>
   <button id="brMapB" class="brB" hidden>🗺</button>
   <div id="brMap" hidden><canvas id="brMapC" width="720" height="720"></canvas><div class="brMapT">Battle Island map · <b>M</b> or 🗺 to close</div></div>
-  <div id="hpBox"><div id="hpN">100</div><div id="hpW"><div id="hpBar"></div></div></div>
+  <div id="hpBox"><div id="hpN">100</div><div id="hpW"><div id="hpBar"></div></div><div id="stW"><div id="stBar"></div></div></div>
   <div id="wBox"><div id="ammo"></div><div id="wname"></div><div id="wslots"></div><div id="utilH" hidden></div></div>
   <div id="buffs"></div><div id="medal"></div><div id="fxO"></div>
   <div id="pop"></div><div id="big"></div><div id="koBan"></div>

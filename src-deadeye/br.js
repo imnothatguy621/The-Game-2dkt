@@ -578,11 +578,11 @@ function brHealTick(dt) {
 }
 
 /* ---------- building: wood walls, floors and ramps on a 4 m grid ---------- */
-const PIECES = ['wall', 'floor', 'ramp'], PIECE_ICON = { wall:'▮', floor:'▬', ramp:'◢' }, G4 = 4;
+const PIECES = ['wall', 'floor', 'ramp', 'roof'], PIECE_ICON = { wall:'▮', floor:'▬', ramp:'◢', roof:'▲' }, G4 = 4;
 function brPiecePlan() {
   const f = new V3(-Math.sin(ME.yaw), 0, -Math.cos(ME.yaw)), type = PIECES[BR.piece];
   const ax = Math.abs(f.x) > Math.abs(f.z) ? 'x' : 'z', sg = ax === 'x' ? Math.sign(f.x) : Math.sign(f.z);
-  const baseY = Math.max(0, Math.round(floorAt(ME.pos.x, ME.pos.z, ME.pos.y + .5, .3) / 3.2) * 3.2);
+  const baseY = Math.max(0, Math.round(floorAt(ME.pos.x, ME.pos.z, ME.pos.y + .5, .3) / 3.2) * 3.2) + (ME.pitch > .55 && type !== 'floor' && type !== 'roof' ? 3.2 : 0);   // look up to build a level higher
   // the grid cell in front of you
   const cx = (Math.floor((ME.pos.x + f.x * 2.2) / G4) + .5) * G4, cz = (Math.floor((ME.pos.z + f.z * 2.2) / G4) + .5) * G4;
   if (type === 'wall') {
@@ -591,7 +591,7 @@ function brPiecePlan() {
     const ex = ax === 'x' ? edge(ME.pos.x, sg) : cx, ez = ax === 'z' ? edge(ME.pos.z, sg) : cz;
     return ax === 'x' ? { type, x0:ex - .15, x1:ex + .15, z0:cz - G4 / 2, z1:cz + G4 / 2, y0:baseY, y1:baseY + 3.2 } : { type, x0:cx - G4 / 2, x1:cx + G4 / 2, z0:ez - .15, z1:ez + .15, y0:baseY, y1:baseY + 3.2 };
   }
-  if (type === 'floor') return { type, x0:cx - G4 / 2, x1:cx + G4 / 2, z0:cz - G4 / 2, z1:cz + G4 / 2, y0:baseY + 3.0, y1:baseY + 3.2 };
+  if (type === 'floor' || type === 'roof') return { type, x0:cx - G4 / 2, x1:cx + G4 / 2, z0:cz - G4 / 2, z1:cz + G4 / 2, y0:baseY + 3.0, y1:baseY + 3.2 };
   return { type, x0:cx - G4 / 2, x1:cx + G4 / 2, z0:cz - G4 / 2, z1:cz + G4 / 2, axis:ax, h0:sg > 0 ? baseY : baseY + 3.2, h1:sg > 0 ? baseY + 3.2 : baseY, y0:baseY, y1:baseY + 3.2 };
 }
 const WOOD = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d'); g.fillStyle = '#c8955a'; g.fillRect(0, 0, 128, 128); g.strokeStyle = '#9a6a3a'; g.lineWidth = 4; for (let i = 0; i <= 4; i++) { g.beginPath(); g.moveTo(0, i * 32); g.lineTo(128, i * 32); g.stroke(); } g.lineWidth = 6; g.strokeRect(3, 3, 122, 122); const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; return t; })();
@@ -611,6 +611,10 @@ function kPlank(rot) {
 }
 let WOODM_K = null;
 function brPieceGeo(P) {
+  if (P.type === 'roof') {
+    const cone = new THREE.ConeGeometry(G4 / Math.SQRT2, 1.6, 4, 1); cone.rotateY(Math.PI / 4); cone.translate((P.x0 + P.x1) / 2, P.y1 + .8, (P.z0 + P.z1) / 2);
+    return cone;
+  }
   if (kPlank()) {
     if (P.type === 'floor') { const g = kPlank(); g.scale(P.x1 - P.x0, P.y1 - P.y0, P.z1 - P.z0); g.translate((P.x0 + P.x1) / 2, (P.y0 + P.y1) / 2, (P.z0 + P.z1) / 2); return g; }
     if (P.type === 'wall') { const thinX = P.x1 - P.x0 < 1, g = kPlank(thinX ? 'x' : 'z'); g.scale(P.x1 - P.x0, P.y1 - P.y0, P.z1 - P.z0); g.translate((P.x0 + P.x1) / 2, (P.y0 + P.y1) / 2, (P.z0 + P.z1) / 2); return g; }
@@ -633,11 +637,20 @@ function brPlace() {
   const s = P.type === 'ramp' ? { t:'ramp', x0:P.x0, x1:P.x1, z0:P.z0, z1:P.z1, axis:P.axis, h0:P.h0, h1:P.h1, y0:P.y0, thick:.25, built:true }
                               : { t:'box', x0:P.x0, x1:P.x1, y0:P.y0, y1:P.y1, z0:P.z0, z1:P.z1, pen:0, built:true };
   SOLIDS.push(s);
-  const m = new THREE.Mesh(brPieceGeo(P), WOODM_K || WOODM); m.castShadow = m.receiveShadow = SET.shadows; scene.add(m);
-  const piece = { P, s, m, hp:150 }; s.piece = piece; BR.built.push(piece);
+  const mat = P.type === 'roof' ? new THREE.MeshStandardMaterial({ color:0xb7804a, roughness:.85, flatShading:true }) : (WOODM_K || WOODM).clone();   // own material so damage can darken just this piece
+  const m = new THREE.Mesh(brPieceGeo(P), mat); m.castShadow = m.receiveShadow = SET.shadows; scene.add(m);
+  // builds rise into place quickly, Fortnite style
+  m.userData.base = P.y0; m.userData.grow = 0; m.scale.y = .05; m.position.y = P.y0 * .95; BR.grow = BR.grow || []; BR.grow.push(m);   // grows up from its own bottom edge
+  const piece = { P, s, m, hp:150, max:150 }; s.piece = piece; BR.built.push(piece);
   if (BR.built.length > 120) brRemovePiece(BR.built[0]);
   sfxAt('thump', m.position, .7); burst(new V3((P.x0 + P.x1) / 2, P.y0 + 1, (P.z0 + P.z1) / 2), 0xc8955a, 6, 3, .4);
   pushOut(ME.pos, 1.8, .36, .1); brInvHUD();
+}
+function brHurtPiece(p) { if (!p.m || !p.m.material) return; const k = Math.max(.35, p.hp / p.max); p.m.material.color.setRGB(k, k * .95, k * .9); p.m.userData.shake = .15; }
+// grow animation and damage shake, every frame
+function brBuildAnim(dt) {
+  if (BR.grow && BR.grow.length) BR.grow = BR.grow.filter(m => { m.userData.grow = Math.min(1, m.userData.grow + dt / .22); const e = 1 - Math.pow(1 - m.userData.grow, 3); m.scale.y = .05 + .95 * e; m.position.y = m.userData.base * (1 - m.scale.y); return m.userData.grow < 1; });
+  for (const p of BR.built) if (p.m.userData.shake > 0) { p.m.userData.shake -= dt; const a = p.m.userData.shake; if (p.m.userData.grow < 1) continue; p.m.position.x = (Math.random() - .5) * a * .3; p.m.position.z = (Math.random() - .5) * a * .3; if (a <= 0) p.m.position.set(0, p.m.position.y, 0); }
 }
 function brRemovePiece(p, quiet) {
   const k = SOLIDS.indexOf(p.s); if (k >= 0) SOLIDS.splice(k, 1);
@@ -663,7 +676,7 @@ function brInvHUD() {
   const lab = s => s.r === -1 ? '⛏' : s.kind === 'heal' ? `${HEALS[s.id].i}<small>${BR.items[s.id] || 0}</small>` : esc(WBY[s.id].n.split(' ')[0]);
   while (slots.length < 6) slots.push(null);
   el.innerHTML = slots.map((s, i) => s ? `<button class="bri ${i === WEAP.slot ? 'on' : ''}" data-bri="${i}" style="--rc:#${s.r === -1 ? '8a94a6' : s.kind === 'heal' ? '4ade80' : new THREE.Color(RAR[s.r].c).getHexString()}"><b>${i === 0 ? 'F' : i}</b>${lab(s)}</button>` : `<button class="bri empty" disabled><b>${i}</b></button>`).join('')
-    + `<span class="brStock">${G.rules.zb ? '' : `🪵${BR.mats}`}${BR.buildOn ? ` · building ${PIECE_ICON[PIECES[BR.piece]]} <small>Q wall · Z floor · C ramp · click to place</small>` : G.rules.zb ? '' : ' <small>B / Q / Z / C to build</small>'}</span>`;
+    + `<span class="brStock">${G.rules.zb ? '' : `🪵${BR.mats}`}${BR.buildOn ? ` · building ${PIECE_ICON[PIECES[BR.piece]]} <small>Q wall · Z floor · C ramp · V roof · look up to build higher</small>` : G.rules.zb ? '' : ' <small>B or Q / Z / C / V to build</small>'}</span>`;
   $('brBuildB').hidden = !!G.rules.zb; $('brBuildB').classList.toggle('on', BR.buildOn); $('brBuildB').innerHTML = BR.buildOn ? PIECE_ICON[PIECES[BR.piece]] : '🧱';
 }
 function brTopHUD() {
@@ -870,14 +883,14 @@ function brMapDraw() {
     if (!G.rules.br || G.rules.zb) return;
     const h = rayWorld(camera.position, aimDir(0), 2.6);
     if (h) {
-      if (h.s && h.s.piece) { h.s.piece.hp -= 50; if (h.s.piece.hp <= 0) brRemovePiece(h.s.piece); }
+      if (h.s && h.s.piece) { h.s.piece.hp -= 50; brHurtPiece(h.s.piece); if (h.s.piece.hp <= 0) brRemovePiece(h.s.piece); }
       else { BR.mats = Math.min(999, BR.mats + 6); burst(camera.position.clone().addScaledVector(aimDir(0), h.d), 0xc8955a, 5, 3, .3); sfx('thump', .4); brInvHUD(); }
     }
   };
   // bullets break built pieces
   const _fs = fireShot;
   fireShot = function (owner, w, org, dir, mz, spread, power) {
-    if (G.rules.br && BR.built.length && !w.proj) { const h = rayWorld(org, dir, 300); if (h && h.s && h.s.piece) { const p = h.s.piece; p.hp -= (w.body || 20) * (w.pellets ? 3 : 1); if (p.hp <= 0) brRemovePiece(p); } }
+    if (G.rules.br && BR.built.length && !w.proj) { const h = rayWorld(org, dir, 300); if (h && h.s && h.s.piece) { const p = h.s.piece; p.hp -= (w.body || 20) * (w.pellets ? 3 : 1); brHurtPiece(p); if (p.hp <= 0) brRemovePiece(p); } }
     return _fs(owner, w, org, dir, mz, spread, power);
   };
   const _ft = fxTick;
@@ -904,7 +917,7 @@ function brMapDraw() {
       for (const c of BR.chests) { if (c.open) continue; for (const e of ents) { if (Math.abs(c.x - e.pos.x) < 1.6 && Math.abs(c.z - e.pos.z) < 1.6 && Math.abs(c.y - e.pos.y) < 1.5) { brOpenChest(c, e); break; } } } }
     for (const c of BR.nearCh || []) if (c.lid && !c.open) c.lid.rotation.z = Math.sin(t * 3 + c.x) * .02;
     BR.stT = (BR.stT || 0) - dt; if (BR.stT <= 0) { BR.stT = .3; brStream(); brMapDraw(); }
-    brHealTick(dt); brGhostTick();
+    brHealTick(dt); brGhostTick(); brBuildAnim(dt);
     if (IN.brPick) { IN.brPick = false; if (BR.near) { const it = BR.near; if (brSwapFor(it)) brRemoveLoot(it); } }
     if (IN.brHeal) { IN.brHeal = false; brUseHeal(); }
     if (IN.brBuild) { IN.brBuild = false; if (!G.rules.zb && ME.alive) { BR.buildOn = !BR.buildOn; if (!BR.buildOn && WEAP.vm) WEAP.vm.visible = true; brInvHUD(); } }
@@ -935,8 +948,8 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyE') IN.brPick = true;
   if (e.code === 'KeyH') IN.brHeal = true;
   if (e.code === 'KeyB') IN.brBuild = true;
-  const bp = { KeyQ:0, KeyZ:1, KeyC:2 }[e.code];
-  if (bp != null && !G.rules.zb && ME.alive) { IN.swapPress = false; BR.piece = bp; if (!BR.buildOn) { BR.buildOn = true; } brInvHUD(); }
+  const bp = { KeyQ:0, KeyZ:1, KeyC:2, KeyV:3 }[e.code];
+  if (bp != null && !G.rules.zb && ME.alive) { IN.swapPress = false; IN.meleePress = false; BR.piece = bp; if (!BR.buildOn) { BR.buildOn = true; } brInvHUD(); }
   if (e.code === 'KeyM') brMapOpen($('brMap').hidden);
   // Fortnite keys: F = pickaxe, 1-5 = your five gun slots (switching also leaves build mode)
   const slot = e.code === 'KeyF' ? 0 : /^Digit[1-5]$/.test(e.code) ? +e.code[5] : -1;

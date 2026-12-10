@@ -195,7 +195,7 @@ function netJoin(code, quiet, wait) {
     const total = codes.length * 2;   // each lobby can answer directly or through the relay
     const fin = v => { if (done) return; done = true; clearTimeout(to); if (!quiet || v === 'ok') UI.busy(null);
       if (v !== 'ok') { try { r.peer && r.peer.destroy(); } catch (e) {} for (const c of relays) if (c.ch) c.ch._kill(); } res(v); };
-    const to = setTimeout(() => fin(full ? 'full' : 'timeout'), (wait || 9000) + 3000);
+    const to = setTimeout(() => fin(full ? 'full' : 'timeout'), (wait || 9000) + (quiet ? 1000 : 3000));
     const gone = () => { if (dead + full >= total) fin(full ? 'full' : 'none'); };
     if (r.peer) r.peer.on('error', e => { if (e && e.type === 'peer-unavailable') { dead++; gone(); } }); else dead += codes.length;
     const hello = c => c.send({ t:'hello', name:PROG.name(), w:PROG.loadout().primary, camo:PROG.camoFor(PROG.loadout().primary) });
@@ -247,9 +247,12 @@ addBot = function (team) { const e = _addBot(team); if (NET.role === 'host') NET
 /* ---------- quick play: join a public lobby for the mode, or open one ---------- */
 async function quickPlay(mode) {
   UI.busy('Finding a match…');
-  const t0 = performance.now(), codes = [1, 2, 3, 4].map(n => 'PUB' + mode.toUpperCase() + n);
-  // 1) ask all four public lobbies at once; the first host that answers lets you in
-  const r = await netJoin(codes, true, 7000);
+  // lobbies are grouped by time zone (the same clock offset = roughly the same part of the world = less lag).
+  // No location is asked for or shared: only the clock offset every browser already knows.
+  const tz = 'Z' + (-new Date().getTimezoneOffset()).toString().replace('-', 'M');
+  const t0 = performance.now(), codes = [1, 2, 3].map(n => 'PUB' + mode.toUpperCase() + tz + 'N' + n);
+  // 1) knock on the public lobbies for your part of the world for a few seconds; the first host that answers lets you in
+  const r = await netJoin(codes, true, 3500);
   if (r === 'ok') return;
   if (r === 'lib') return;
   // 2) nobody answered: open the first free public lobby yourself (bots fill it until people arrive)
@@ -257,7 +260,7 @@ async function quickPlay(mode) {
     if (performance.now() - t0 > 22000) break;
     UI.busy('Opening a new match…');
     const h = await netHost(code, mode, {}, true);
-    if (h === 'ok') { UI.toast('You opened a public match. Players will drop in, bots fill the empty spots.'); return; }
+    if (h === 'ok') { UI.toast('Playing with bots. Anyone near you who presses Quick Play joins this match and takes a bot\'s place.'); return; }
     if (h === 'lib' || h === 'error') break;
   }
   // 3) online play is unreachable right now: play with bots straight away

@@ -103,6 +103,7 @@ input[type=checkbox]{width:22px;height:22px;min-height:0;accent-color:var(--cy)}
 #feed{position:absolute;top:calc(10px + env(safe-area-inset-top));right:calc(12px + env(safe-area-inset-right));display:flex;flex-direction:column;gap:4px;align-items:flex-end;font-size:13px}
 #feed div{background:rgba(6,10,22,.75);border-radius:8px;padding:4px 9px;display:flex;gap:7px;animation:tin .2s} #feed div.me{border:1px solid var(--yl)} #feed span{color:var(--dim)}
 #hpBox{position:absolute;left:calc(16px + env(safe-area-inset-left));bottom:calc(16px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:10px}
+#stW{position:absolute;left:62px;bottom:6px;width:150px;height:5px;background:rgba(255,255,255,.1);border-radius:3px;overflow:hidden;transform:skewX(-18deg);transition:opacity .4s} #stW.full{opacity:0} #stBar{height:100%;width:100%;background:linear-gradient(90deg,#ffb020,#ffe066);transform-origin:left} #stW.out #stBar{background:#ff5a5a} body.touch #stW{width:60px;left:44px;bottom:3px}
 #hpN{font:900 30px system-ui;min-width:52px;text-shadow:0 2px 6px #000} #hpW{width:180px;height:10px;background:rgba(255,255,255,.12);border-radius:5px;overflow:hidden;transform:skewX(-18deg)}
 #hpBar{height:100%;background:#4ade80;transition:width .15s} #hpBar.low{background:var(--rd)}
 #wBox{position:absolute;right:calc(18px + env(safe-area-inset-right));bottom:calc(16px + env(safe-area-inset-bottom));text-align:right}
@@ -301,7 +302,7 @@ body.touch #brInv .bri{width:54px;height:48px}
   <button id="brBuildB" class="brB" hidden>🧱</button>
   <button id="brMapB" class="brB" hidden>🗺</button>
   <div id="brMap" hidden><canvas id="brMapC" width="720" height="720"></canvas><div class="brMapT">Battle Island map · <b>M</b> or 🗺 to close</div></div>
-  <div id="hpBox"><div id="hpN">100</div><div id="hpW"><div id="hpBar"></div></div></div>
+  <div id="hpBox"><div id="hpN">100</div><div id="hpW"><div id="hpBar"></div></div><div id="stW"><div id="stBar"></div></div></div>
   <div id="wBox"><div id="ammo"></div><div id="wname"></div><div id="wslots"></div><div id="utilH" hidden></div></div>
   <div id="buffs"></div><div id="medal"></div><div id="fxO"></div>
   <div id="pop"></div><div id="big"></div><div id="koBan"></div>
@@ -6226,7 +6227,15 @@ function movePlayer(dt, pad) {
   const scoped = WEAP.scoped();
   ME.jumpBuf -= dt; ME.coyote -= dt; ME.slideCd -= dt; ME.padCd -= dt;
   if (IN.jumpPress) { ME.jumpBuf = .14; IN.jumpPress = false; }
-  const wantSlide = IN.slide || IN.keys.ShiftLeft || IN.keys.ControlLeft || IN.keys.KeyC;
+  const brC = G.rules.br && !G.rules.zb;   // in Battle Royale C builds a ramp
+  const wantSlide = IN.slide || IN.keys.ControlLeft || (IN.keys.KeyC && !brC) || (IN.keys.ShiftLeft && ME.stam <= 0 && false);
+  // sprint: hold Shift (or push the touch stick all the way); uses stamina, which comes back when you stop
+  if (ME.stam == null) ME.stam = 100;
+  const sprintKey = IN.keys.ShiftLeft || IN.keys.ShiftRight || (IN.tstick && Math.hypot(IN.tx, IN.tz) > .93) || (pad && pad.sprint);
+  ME.sprinting = !!(sprintKey && wl > .3 && ME.stam > 0 && !scoped && !IN.fire && !ME.slide && (wn.x * -Math.sin(ME.yaw) + wn.z * -Math.cos(ME.yaw)) > .2);
+  if (ME.sprinting && ME.onGround) { ME.stam = Math.max(0, ME.stam - 18 * dt); ME.stamT = .9; if (ME.stam <= 0) ME.stamOut = true; }
+  else { ME.stamT = (ME.stamT || 0) - dt; if (ME.stamT <= 0) ME.stam = Math.min(100, ME.stam + 28 * dt); if (ME.stam > 25) ME.stamOut = false; }
+  if (ME.stamOut) ME.sprinting = false;
   const hs = Math.hypot(V.x, V.z);
   if (ME.onGround) {
     // start a slide at speed
@@ -6244,7 +6253,7 @@ function movePlayer(dt, pad) {
     } else {
       // friction, skipped on the frame you bunny-hop
       if (ME.jumpBuf <= 0) { const sp = Math.hypot(V.x, V.z); if (sp > 0) { const drop = Math.max(sp, 2) * MOVE.friction * dt; const k = Math.max(0, sp - drop) / sp; V.x *= k; V.z *= k; } }
-      const target = MOVE.ground * wm * (scoped ? .55 : 1) * (wantSlide ? .55 : 1) * (ccfg.speed || 1);
+      const target = MOVE.ground * wm * (scoped ? .55 : 1) * (wantSlide ? .55 : 1) * (ME.sprinting ? 1.42 : 1) * (ccfg.speed || 1);
       accelerate(V, wn, target * Math.min(1, wl), MOVE.accel / 7.4, dt);
     }
     if (ME.jumpBuf > 0) { V.y = MOVE.jump * Math.sqrt((ccfg.gravity || 1)) ; ME.onGround = false; ME.jumpBuf = 0; ME.coyote = 0; if (ME.slide > 0) { const sp = Math.hypot(V.x, V.z) || 1; V.x += V.x / sp * 1.2; V.z += V.z / sp * 1.2; } ME.slide = 0; }
@@ -8948,6 +8957,7 @@ function spawnPoint(e) {
   return sc[(Math.random() * Math.min(3, sc.length)) | 0].p;
 }
 function spawnEnt(e) {
+  if (e === ME) { ME.stam = 100; ME.stamOut = false; }
   const p = spawnPoint(e); e.pos.copy(p); e.pos.y = floorAt(p.x, p.z, p.y + 1, .3); e.vel.set(0, 0, 0);
   // face the longest open sightline, leaning toward the middle of the map
   { let best = -1, by = 0; const eye = e.pos.clone().setY(e.pos.y + 1.6);
@@ -9155,6 +9165,7 @@ const HUD = {
   reticle() { const r = PROG.reticle(); $('xh').innerHTML = PROG.reticleSVG(r.shape, r.color, false); $('ret').innerHTML = PROG.reticleSVG(r.shape, r.color, true); },
   scope(k, w) { const s = $('scope'); const on = k > .55 && w.fire === 'scope'; s.style.opacity = on ? Math.min(1, (k - .55) / .3) : 0; s.classList.toggle('on', on); $('xh').style.opacity = on ? 0 : 1 - k * .7; $('zoomN').textContent = w.zoom.length > 1 ? `${(SET.fov / w.zoom[WEAP.zoomLvl % w.zoom.length]).toFixed(1)}×` : ''; },
   tick(dt) {
+    { const st = ME.stam == null ? 100 : ME.stam, k = Math.round(st); if (k !== this._st) { this._st = k; const w = $('stW'); if (w) { $('stBar').style.transform = `scaleX(${st / 100})`; w.classList.toggle('full', st >= 99.5); w.classList.toggle('out', !!ME.stamOut); } } }
     const tl = G.rules.test ? 0 : Math.ceil(G.timeLeft); $('timer').textContent = G.rules.test ? 'PRACTICE' : `${(tl / 60) | 0}:${String(tl % 60).padStart(2, '0')}`;
     this.hurtK = Math.max(0, this.hurtK - dt * .8); const hk = Math.max(this.hurtK, ME.alive && ME.hp < 35 ? .35 : 0); if (Math.abs(hk - (this._hk || 0)) > .02) { this._hk = hk; $('hurt').style.opacity = hk.toFixed(2); }
     if (!this._bt || G.t - this._bt > .25) { this._bt = G.t; this.top(); }
@@ -9466,7 +9477,7 @@ function netJoin(code, quiet, wait) {
     const total = codes.length * 2;   // each lobby can answer directly or through the relay
     const fin = v => { if (done) return; done = true; clearTimeout(to); if (!quiet || v === 'ok') UI.busy(null);
       if (v !== 'ok') { try { r.peer && r.peer.destroy(); } catch (e) {} for (const c of relays) if (c.ch) c.ch._kill(); } res(v); };
-    const to = setTimeout(() => fin(full ? 'full' : 'timeout'), (wait || 9000) + 3000);
+    const to = setTimeout(() => fin(full ? 'full' : 'timeout'), (wait || 9000) + (quiet ? 1000 : 3000));
     const gone = () => { if (dead + full >= total) fin(full ? 'full' : 'none'); };
     if (r.peer) r.peer.on('error', e => { if (e && e.type === 'peer-unavailable') { dead++; gone(); } }); else dead += codes.length;
     const hello = c => c.send({ t:'hello', name:PROG.name(), w:PROG.loadout().primary, camo:PROG.camoFor(PROG.loadout().primary) });
@@ -9518,9 +9529,12 @@ addBot = function (team) { const e = _addBot(team); if (NET.role === 'host') NET
 /* ---------- quick play: join a public lobby for the mode, or open one ---------- */
 async function quickPlay(mode) {
   UI.busy('Finding a match…');
-  const t0 = performance.now(), codes = [1, 2, 3, 4].map(n => 'PUB' + mode.toUpperCase() + n);
-  // 1) ask all four public lobbies at once; the first host that answers lets you in
-  const r = await netJoin(codes, true, 7000);
+  // lobbies are grouped by time zone (the same clock offset = roughly the same part of the world = less lag).
+  // No location is asked for or shared: only the clock offset every browser already knows.
+  const tz = 'Z' + (-new Date().getTimezoneOffset()).toString().replace('-', 'M');
+  const t0 = performance.now(), codes = [1, 2, 3].map(n => 'PUB' + mode.toUpperCase() + tz + 'N' + n);
+  // 1) knock on the public lobbies for your part of the world for a few seconds; the first host that answers lets you in
+  const r = await netJoin(codes, true, 3500);
   if (r === 'ok') return;
   if (r === 'lib') return;
   // 2) nobody answered: open the first free public lobby yourself (bots fill it until people arrive)
@@ -9528,7 +9542,7 @@ async function quickPlay(mode) {
     if (performance.now() - t0 > 22000) break;
     UI.busy('Opening a new match…');
     const h = await netHost(code, mode, {}, true);
-    if (h === 'ok') { UI.toast('You opened a public match. Players will drop in, bots fill the empty spots.'); return; }
+    if (h === 'ok') { UI.toast('Playing with bots. Anyone near you who presses Quick Play joins this match and takes a bot\'s place.'); return; }
     if (h === 'lib' || h === 'error') break;
   }
   // 3) online play is unreachable right now: play with bots straight away
@@ -10791,11 +10805,11 @@ function brHealTick(dt) {
 }
 
 /* ---------- building: wood walls, floors and ramps on a 4 m grid ---------- */
-const PIECES = ['wall', 'floor', 'ramp'], PIECE_ICON = { wall:'▮', floor:'▬', ramp:'◢' }, G4 = 4;
+const PIECES = ['wall', 'floor', 'ramp', 'roof'], PIECE_ICON = { wall:'▮', floor:'▬', ramp:'◢', roof:'▲' }, G4 = 4;
 function brPiecePlan() {
   const f = new V3(-Math.sin(ME.yaw), 0, -Math.cos(ME.yaw)), type = PIECES[BR.piece];
   const ax = Math.abs(f.x) > Math.abs(f.z) ? 'x' : 'z', sg = ax === 'x' ? Math.sign(f.x) : Math.sign(f.z);
-  const baseY = Math.max(0, Math.round(floorAt(ME.pos.x, ME.pos.z, ME.pos.y + .5, .3) / 3.2) * 3.2);
+  const baseY = Math.max(0, Math.round(floorAt(ME.pos.x, ME.pos.z, ME.pos.y + .5, .3) / 3.2) * 3.2) + (ME.pitch > .55 && type !== 'floor' && type !== 'roof' ? 3.2 : 0);   // look up to build a level higher
   // the grid cell in front of you
   const cx = (Math.floor((ME.pos.x + f.x * 2.2) / G4) + .5) * G4, cz = (Math.floor((ME.pos.z + f.z * 2.2) / G4) + .5) * G4;
   if (type === 'wall') {
@@ -10804,7 +10818,7 @@ function brPiecePlan() {
     const ex = ax === 'x' ? edge(ME.pos.x, sg) : cx, ez = ax === 'z' ? edge(ME.pos.z, sg) : cz;
     return ax === 'x' ? { type, x0:ex - .15, x1:ex + .15, z0:cz - G4 / 2, z1:cz + G4 / 2, y0:baseY, y1:baseY + 3.2 } : { type, x0:cx - G4 / 2, x1:cx + G4 / 2, z0:ez - .15, z1:ez + .15, y0:baseY, y1:baseY + 3.2 };
   }
-  if (type === 'floor') return { type, x0:cx - G4 / 2, x1:cx + G4 / 2, z0:cz - G4 / 2, z1:cz + G4 / 2, y0:baseY + 3.0, y1:baseY + 3.2 };
+  if (type === 'floor' || type === 'roof') return { type, x0:cx - G4 / 2, x1:cx + G4 / 2, z0:cz - G4 / 2, z1:cz + G4 / 2, y0:baseY + 3.0, y1:baseY + 3.2 };
   return { type, x0:cx - G4 / 2, x1:cx + G4 / 2, z0:cz - G4 / 2, z1:cz + G4 / 2, axis:ax, h0:sg > 0 ? baseY : baseY + 3.2, h1:sg > 0 ? baseY + 3.2 : baseY, y0:baseY, y1:baseY + 3.2 };
 }
 const WOOD = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d'); g.fillStyle = '#c8955a'; g.fillRect(0, 0, 128, 128); g.strokeStyle = '#9a6a3a'; g.lineWidth = 4; for (let i = 0; i <= 4; i++) { g.beginPath(); g.moveTo(0, i * 32); g.lineTo(128, i * 32); g.stroke(); } g.lineWidth = 6; g.strokeRect(3, 3, 122, 122); const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; return t; })();
@@ -10824,6 +10838,10 @@ function kPlank(rot) {
 }
 let WOODM_K = null;
 function brPieceGeo(P) {
+  if (P.type === 'roof') {
+    const cone = new THREE.ConeGeometry(G4 / Math.SQRT2, 1.6, 4, 1); cone.rotateY(Math.PI / 4); cone.translate((P.x0 + P.x1) / 2, P.y1 + .8, (P.z0 + P.z1) / 2);
+    return cone;
+  }
   if (kPlank()) {
     if (P.type === 'floor') { const g = kPlank(); g.scale(P.x1 - P.x0, P.y1 - P.y0, P.z1 - P.z0); g.translate((P.x0 + P.x1) / 2, (P.y0 + P.y1) / 2, (P.z0 + P.z1) / 2); return g; }
     if (P.type === 'wall') { const thinX = P.x1 - P.x0 < 1, g = kPlank(thinX ? 'x' : 'z'); g.scale(P.x1 - P.x0, P.y1 - P.y0, P.z1 - P.z0); g.translate((P.x0 + P.x1) / 2, (P.y0 + P.y1) / 2, (P.z0 + P.z1) / 2); return g; }
@@ -10846,11 +10864,20 @@ function brPlace() {
   const s = P.type === 'ramp' ? { t:'ramp', x0:P.x0, x1:P.x1, z0:P.z0, z1:P.z1, axis:P.axis, h0:P.h0, h1:P.h1, y0:P.y0, thick:.25, built:true }
                               : { t:'box', x0:P.x0, x1:P.x1, y0:P.y0, y1:P.y1, z0:P.z0, z1:P.z1, pen:0, built:true };
   SOLIDS.push(s);
-  const m = new THREE.Mesh(brPieceGeo(P), WOODM_K || WOODM); m.castShadow = m.receiveShadow = SET.shadows; scene.add(m);
-  const piece = { P, s, m, hp:150 }; s.piece = piece; BR.built.push(piece);
+  const mat = P.type === 'roof' ? new THREE.MeshStandardMaterial({ color:0xb7804a, roughness:.85, flatShading:true }) : (WOODM_K || WOODM).clone();   // own material so damage can darken just this piece
+  const m = new THREE.Mesh(brPieceGeo(P), mat); m.castShadow = m.receiveShadow = SET.shadows; scene.add(m);
+  // builds rise into place quickly, Fortnite style
+  m.userData.base = P.y0; m.userData.grow = 0; m.scale.y = .05; m.position.y = P.y0 * .95; BR.grow = BR.grow || []; BR.grow.push(m);   // grows up from its own bottom edge
+  const piece = { P, s, m, hp:150, max:150 }; s.piece = piece; BR.built.push(piece);
   if (BR.built.length > 120) brRemovePiece(BR.built[0]);
   sfxAt('thump', m.position, .7); burst(new V3((P.x0 + P.x1) / 2, P.y0 + 1, (P.z0 + P.z1) / 2), 0xc8955a, 6, 3, .4);
   pushOut(ME.pos, 1.8, .36, .1); brInvHUD();
+}
+function brHurtPiece(p) { if (!p.m || !p.m.material) return; const k = Math.max(.35, p.hp / p.max); p.m.material.color.setRGB(k, k * .95, k * .9); p.m.userData.shake = .15; }
+// grow animation and damage shake, every frame
+function brBuildAnim(dt) {
+  if (BR.grow && BR.grow.length) BR.grow = BR.grow.filter(m => { m.userData.grow = Math.min(1, m.userData.grow + dt / .22); const e = 1 - Math.pow(1 - m.userData.grow, 3); m.scale.y = .05 + .95 * e; m.position.y = m.userData.base * (1 - m.scale.y); return m.userData.grow < 1; });
+  for (const p of BR.built) if (p.m.userData.shake > 0) { p.m.userData.shake -= dt; const a = p.m.userData.shake; if (p.m.userData.grow < 1) continue; p.m.position.x = (Math.random() - .5) * a * .3; p.m.position.z = (Math.random() - .5) * a * .3; if (a <= 0) p.m.position.set(0, p.m.position.y, 0); }
 }
 function brRemovePiece(p, quiet) {
   const k = SOLIDS.indexOf(p.s); if (k >= 0) SOLIDS.splice(k, 1);
@@ -10876,7 +10903,7 @@ function brInvHUD() {
   const lab = s => s.r === -1 ? '⛏' : s.kind === 'heal' ? `${HEALS[s.id].i}<small>${BR.items[s.id] || 0}</small>` : esc(WBY[s.id].n.split(' ')[0]);
   while (slots.length < 6) slots.push(null);
   el.innerHTML = slots.map((s, i) => s ? `<button class="bri ${i === WEAP.slot ? 'on' : ''}" data-bri="${i}" style="--rc:#${s.r === -1 ? '8a94a6' : s.kind === 'heal' ? '4ade80' : new THREE.Color(RAR[s.r].c).getHexString()}"><b>${i === 0 ? 'F' : i}</b>${lab(s)}</button>` : `<button class="bri empty" disabled><b>${i}</b></button>`).join('')
-    + `<span class="brStock">${G.rules.zb ? '' : `🪵${BR.mats}`}${BR.buildOn ? ` · building ${PIECE_ICON[PIECES[BR.piece]]} <small>Q wall · Z floor · C ramp · click to place</small>` : G.rules.zb ? '' : ' <small>B / Q / Z / C to build</small>'}</span>`;
+    + `<span class="brStock">${G.rules.zb ? '' : `🪵${BR.mats}`}${BR.buildOn ? ` · building ${PIECE_ICON[PIECES[BR.piece]]} <small>Q wall · Z floor · C ramp · V roof · look up to build higher</small>` : G.rules.zb ? '' : ' <small>B or Q / Z / C / V to build</small>'}</span>`;
   $('brBuildB').hidden = !!G.rules.zb; $('brBuildB').classList.toggle('on', BR.buildOn); $('brBuildB').innerHTML = BR.buildOn ? PIECE_ICON[PIECES[BR.piece]] : '🧱';
 }
 function brTopHUD() {
@@ -11083,14 +11110,14 @@ function brMapDraw() {
     if (!G.rules.br || G.rules.zb) return;
     const h = rayWorld(camera.position, aimDir(0), 2.6);
     if (h) {
-      if (h.s && h.s.piece) { h.s.piece.hp -= 50; if (h.s.piece.hp <= 0) brRemovePiece(h.s.piece); }
+      if (h.s && h.s.piece) { h.s.piece.hp -= 50; brHurtPiece(h.s.piece); if (h.s.piece.hp <= 0) brRemovePiece(h.s.piece); }
       else { BR.mats = Math.min(999, BR.mats + 6); burst(camera.position.clone().addScaledVector(aimDir(0), h.d), 0xc8955a, 5, 3, .3); sfx('thump', .4); brInvHUD(); }
     }
   };
   // bullets break built pieces
   const _fs = fireShot;
   fireShot = function (owner, w, org, dir, mz, spread, power) {
-    if (G.rules.br && BR.built.length && !w.proj) { const h = rayWorld(org, dir, 300); if (h && h.s && h.s.piece) { const p = h.s.piece; p.hp -= (w.body || 20) * (w.pellets ? 3 : 1); if (p.hp <= 0) brRemovePiece(p); } }
+    if (G.rules.br && BR.built.length && !w.proj) { const h = rayWorld(org, dir, 300); if (h && h.s && h.s.piece) { const p = h.s.piece; p.hp -= (w.body || 20) * (w.pellets ? 3 : 1); brHurtPiece(p); if (p.hp <= 0) brRemovePiece(p); } }
     return _fs(owner, w, org, dir, mz, spread, power);
   };
   const _ft = fxTick;
@@ -11117,7 +11144,7 @@ function brMapDraw() {
       for (const c of BR.chests) { if (c.open) continue; for (const e of ents) { if (Math.abs(c.x - e.pos.x) < 1.6 && Math.abs(c.z - e.pos.z) < 1.6 && Math.abs(c.y - e.pos.y) < 1.5) { brOpenChest(c, e); break; } } } }
     for (const c of BR.nearCh || []) if (c.lid && !c.open) c.lid.rotation.z = Math.sin(t * 3 + c.x) * .02;
     BR.stT = (BR.stT || 0) - dt; if (BR.stT <= 0) { BR.stT = .3; brStream(); brMapDraw(); }
-    brHealTick(dt); brGhostTick();
+    brHealTick(dt); brGhostTick(); brBuildAnim(dt);
     if (IN.brPick) { IN.brPick = false; if (BR.near) { const it = BR.near; if (brSwapFor(it)) brRemoveLoot(it); } }
     if (IN.brHeal) { IN.brHeal = false; brUseHeal(); }
     if (IN.brBuild) { IN.brBuild = false; if (!G.rules.zb && ME.alive) { BR.buildOn = !BR.buildOn; if (!BR.buildOn && WEAP.vm) WEAP.vm.visible = true; brInvHUD(); } }
@@ -11148,8 +11175,8 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyE') IN.brPick = true;
   if (e.code === 'KeyH') IN.brHeal = true;
   if (e.code === 'KeyB') IN.brBuild = true;
-  const bp = { KeyQ:0, KeyZ:1, KeyC:2 }[e.code];
-  if (bp != null && !G.rules.zb && ME.alive) { IN.swapPress = false; BR.piece = bp; if (!BR.buildOn) { BR.buildOn = true; } brInvHUD(); }
+  const bp = { KeyQ:0, KeyZ:1, KeyC:2, KeyV:3 }[e.code];
+  if (bp != null && !G.rules.zb && ME.alive) { IN.swapPress = false; IN.meleePress = false; BR.piece = bp; if (!BR.buildOn) { BR.buildOn = true; } brInvHUD(); }
   if (e.code === 'KeyM') brMapOpen($('brMap').hidden);
   // Fortnite keys: F = pickaxe, 1-5 = your five gun slots (switching also leaves build mode)
   const slot = e.code === 'KeyF' ? 0 : /^Digit[1-5]$/.test(e.code) ? +e.code[5] : -1;

@@ -104,7 +104,15 @@ function movePlayer(dt, pad) {
   const scoped = WEAP.scoped();
   ME.jumpBuf -= dt; ME.coyote -= dt; ME.slideCd -= dt; ME.padCd -= dt;
   if (IN.jumpPress) { ME.jumpBuf = .14; IN.jumpPress = false; }
-  const wantSlide = IN.slide || IN.keys.ShiftLeft || IN.keys.ControlLeft || IN.keys.KeyC;
+  const brC = G.rules.br && !G.rules.zb;   // in Battle Royale C builds a ramp
+  const wantSlide = IN.slide || IN.keys.ControlLeft || (IN.keys.KeyC && !brC) || (IN.keys.ShiftLeft && ME.stam <= 0 && false);
+  // sprint: hold Shift (or push the touch stick all the way); uses stamina, which comes back when you stop
+  if (ME.stam == null) ME.stam = 100;
+  const sprintKey = IN.keys.ShiftLeft || IN.keys.ShiftRight || (IN.tstick && Math.hypot(IN.tx, IN.tz) > .93) || (pad && pad.sprint);
+  ME.sprinting = !!(sprintKey && wl > .3 && ME.stam > 0 && !scoped && !IN.fire && !ME.slide && (wn.x * -Math.sin(ME.yaw) + wn.z * -Math.cos(ME.yaw)) > .2);
+  if (ME.sprinting && ME.onGround) { ME.stam = Math.max(0, ME.stam - 18 * dt); ME.stamT = .9; if (ME.stam <= 0) ME.stamOut = true; }
+  else { ME.stamT = (ME.stamT || 0) - dt; if (ME.stamT <= 0) ME.stam = Math.min(100, ME.stam + 28 * dt); if (ME.stam > 25) ME.stamOut = false; }
+  if (ME.stamOut) ME.sprinting = false;
   const hs = Math.hypot(V.x, V.z);
   if (ME.onGround) {
     // start a slide at speed
@@ -122,7 +130,7 @@ function movePlayer(dt, pad) {
     } else {
       // friction, skipped on the frame you bunny-hop
       if (ME.jumpBuf <= 0) { const sp = Math.hypot(V.x, V.z); if (sp > 0) { const drop = Math.max(sp, 2) * MOVE.friction * dt; const k = Math.max(0, sp - drop) / sp; V.x *= k; V.z *= k; } }
-      const target = MOVE.ground * wm * (scoped ? .55 : 1) * (wantSlide ? .55 : 1) * (ccfg.speed || 1);
+      const target = MOVE.ground * wm * (scoped ? .55 : 1) * (wantSlide ? .55 : 1) * (ME.sprinting ? 1.42 : 1) * (ccfg.speed || 1);
       accelerate(V, wn, target * Math.min(1, wl), MOVE.accel / 7.4, dt);
     }
     if (ME.jumpBuf > 0) { V.y = MOVE.jump * Math.sqrt((ccfg.gravity || 1)) ; ME.onGround = false; ME.jumpBuf = 0; ME.coyote = 0; if (ME.slide > 0) { const sp = Math.hypot(V.x, V.z) || 1; V.x += V.x / sp * 1.2; V.z += V.z / sp * 1.2; } ME.slide = 0; }

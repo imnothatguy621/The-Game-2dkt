@@ -64,6 +64,7 @@ function spawnPoint(e) {
   return sc[(Math.random() * Math.min(3, sc.length)) | 0].p;
 }
 function spawnEnt(e) {
+  if (e === ME) { ME.stam = 100; ME.stamOut = false; }
   const p = spawnPoint(e); e.pos.copy(p); e.pos.y = floorAt(p.x, p.z, p.y + 1, .3); e.vel.set(0, 0, 0);
   // face the longest open sightline, leaning toward the middle of the map
   { let best = -1, by = 0; const eye = e.pos.clone().setY(e.pos.y + 1.6);
@@ -271,6 +272,7 @@ const HUD = {
   reticle() { const r = PROG.reticle(); $('xh').innerHTML = PROG.reticleSVG(r.shape, r.color, false); $('ret').innerHTML = PROG.reticleSVG(r.shape, r.color, true); },
   scope(k, w) { const s = $('scope'); const on = k > .55 && w.fire === 'scope'; s.style.opacity = on ? Math.min(1, (k - .55) / .3) : 0; s.classList.toggle('on', on); $('xh').style.opacity = on ? 0 : 1 - k * .7; $('zoomN').textContent = w.zoom.length > 1 ? `${(SET.fov / w.zoom[WEAP.zoomLvl % w.zoom.length]).toFixed(1)}×` : ''; },
   tick(dt) {
+    { const st = ME.stam == null ? 100 : ME.stam, k = Math.round(st); if (k !== this._st) { this._st = k; const w = $('stW'); if (w) { $('stBar').style.transform = `scaleX(${st / 100})`; w.classList.toggle('full', st >= 99.5); w.classList.toggle('out', !!ME.stamOut); } } }
     const tl = G.rules.test ? 0 : Math.ceil(G.timeLeft); $('timer').textContent = G.rules.test ? 'PRACTICE' : `${(tl / 60) | 0}:${String(tl % 60).padStart(2, '0')}`;
     this.hurtK = Math.max(0, this.hurtK - dt * .8); const hk = Math.max(this.hurtK, ME.alive && ME.hp < 35 ? .35 : 0); if (Math.abs(hk - (this._hk || 0)) > .02) { this._hk = hk; $('hurt').style.opacity = hk.toFixed(2); }
     if (!this._bt || G.t - this._bt > .25) { this._bt = G.t; this.top(); }
