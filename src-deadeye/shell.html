@@ -86,6 +86,19 @@ input[type=checkbox]{width:22px;height:22px;min-height:0;accent-color:var(--cy)}
 /* ---------- HUD ---------- */
 #hud{position:fixed;inset:0;pointer-events:none;z-index:10} #hud[hidden]{display:none}
 #bushV{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .25s;background:radial-gradient(ellipse at center,transparent 45%,rgba(40,105,40,.55) 80%,rgba(25,75,25,.85) 100%)} body.inbush #bushV{opacity:1}
+#duelPick{position:fixed;inset:0;z-index:9000;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:10px;padding:calc(14px + env(safe-area-inset-top)) 16px calc(14px + env(safe-area-inset-bottom));background:rgba(6,10,20,.82);color:#fff;font-family:system-ui,sans-serif;overflow:auto}
+#duelPick[hidden]{display:none!important}
+#duelPick .dpHead{display:flex;align-items:center;gap:14px;width:min(920px,100%)} #duelPick .dpHead b{font:900 26px system-ui;color:#ff8a3d;letter-spacing:.04em} #duelPick .dpHead span{flex:1;opacity:.8;font-weight:700}
+#duelPick .dpHead i{font-style:normal;font:900 30px system-ui;width:54px;height:54px;border-radius:50%;display:grid;place-items:center;background:#ff8a3d;color:#1a0d00}
+#duelPick .dpRow{width:min(920px,100%);background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:8px 10px}
+#duelPick .dpRow h4{margin:0 0 6px;font:800 12px system-ui;letter-spacing:.12em;text-transform:uppercase;opacity:.75} #duelPick .dpRow div{display:flex;flex-wrap:wrap;gap:6px}
+#duelPick .dpRow button{font:700 14px system-ui;color:#fff;background:rgba(255,255,255,.1);border:2px solid transparent;border-radius:10px;padding:8px 11px;min-height:40px;cursor:pointer}
+#duelPick .dpRow button.on{background:#ff8a3d;color:#1a0d00;border-color:#ffd2b0}
+#duelPick .dpGo{font:900 18px system-ui;letter-spacing:.06em;padding:12px 44px;border-radius:14px;border:0;background:#3ddc84;color:#04220f;cursor:pointer;min-height:50px}
+#tpB{display:none;position:absolute;z-index:6;pointer-events:auto;right:calc(14px + env(safe-area-inset-right));top:calc(184px + env(safe-area-inset-top));width:44px;height:44px;border-radius:50%;background:rgba(6,10,22,.55);border:2px solid rgba(255,255,255,.35);color:#fff;font-size:20px}
+body.touch #tpB{display:block} #tpB.on{background:#4ea1ff;border-color:#cfe4ff} @media (max-height:430px){body.touch #tpB{top:calc(138px + env(safe-area-inset-top))}}
+.spinStage{display:flex;align-items:center;gap:18px;margin:4px 0 14px;padding:10px 16px;border-radius:16px;background:radial-gradient(ellipse at 30% 60%,rgba(78,161,255,.22),rgba(255,255,255,.04) 70%);border:1px solid rgba(255,255,255,.1)}
+.spinHold{width:min(220px,42vw);flex:none} .spinCv{display:block;touch-action:none;cursor:grab;max-width:100%} .spinTxt b{display:block;font:900 22px system-ui;margin-bottom:6px} .spinTxt small{opacity:.7}
 #hideTag{position:absolute;left:50%;bottom:150px;transform:translateX(-50%);background:rgba(30,90,40,.75);color:#dfffd8;font:800 14px system-ui;padding:6px 14px;border-radius:999px;pointer-events:none}
 #xh{position:absolute;left:50%;top:50%;width:56px;height:56px;transform:translate(-50%,-50%)} #xh svg,#ret svg{width:100%;height:100%}
 #hitm{position:absolute;left:50%;top:50%;width:34px;height:34px;transform:translate(-50%,-50%) rotate(45deg);opacity:0}
@@ -148,6 +161,8 @@ input[type=checkbox]{width:22px;height:22px;min-height:0;accent-color:var(--cy)}
 body.touch #wBox{bottom:auto;top:calc(110px + env(safe-area-inset-top))} body.touch #hpBox{bottom:auto;top:calc(58px + env(safe-area-inset-top))} body.touch #fps{top:auto;bottom:4px}
 body.touch #feed{top:calc(8px + env(safe-area-inset-top))}
 body.has-qs #feed{top:calc(50px + env(safe-area-inset-top))}
+/* the kill feed sits left of the minimap */ body #feed{right:calc(178px + env(safe-area-inset-right))} body.touch #feed{right:calc(146px + env(safe-area-inset-right))} body.tr #feed{right:calc(12px + env(safe-area-inset-right))}
+@media (max-height:430px){body.touch #feed{right:calc(100px + env(safe-area-inset-right))}}
 @media (max-height:500px){.tb[data-k=fire]{width:92px;height:92px;bottom:calc(100px + env(safe-area-inset-bottom))} .tb[data-k=reload],.tb[data-k=melee],.tb[data-k=zoom]{bottom:calc(210px + env(safe-area-inset-bottom))} #tKnob{width:120px;height:120px}}
 #rotate{display:none;position:fixed;inset:0;z-index:60;background:#060a16;place-items:center;text-align:center;padding:24px;font-weight:700;font-size:18px}
 #rotate div{font-size:56px;animation:rot 1.6s ease-in-out infinite} @keyframes rot{50%{transform:rotate(90deg)}}

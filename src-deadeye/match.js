@@ -366,7 +366,7 @@ function simStep(dt, now) {
     const mf = vfov(100); if (Math.abs(camera.fov - mf) > .01) { camera.fov = mf; camera.updateProjectionMatrix(); }
     VM.visible = false;
   }
-  if (G.state !== 'menu') VM.visible = ME.alive && G.state !== 'over';
+  if (G.state !== 'menu') VM.visible = ME.alive && G.state !== 'over' && !(typeof tpActive === 'function' && tpActive());   // no gun-in-hand view in third person
   for (const p of PADS) if (p.arrow) { p.arrow.position.y = p.y + .9 + Math.sin(now / 300) * .15; p.arrow.rotation.y += dt * 2; }
   tilesTick(dt); for (const f of MAPFX) f(now / 1000);
   partTick(dt); tracerTick(dt); koRingTick(dt); waterTick(dt);
