@@ -240,6 +240,7 @@ function botSee(e, S) {
   for (const o of M.ents.values()) {
     if (o === e || !o.alive || (G.rules.teams && M.sameTeam(o.id, e.id))) continue;
     const d = o.pos.distanceTo(e.pos); if (d > S.see) continue;
+    if (o.hid && d > 7 && B.target !== o) continue;   // hiding in a bush
     const tgt = o.pos.clone().setY(o.pos.y + 1.1), to = tgt.clone().sub(eye).setY(0).normalize();
     // field of view about 120°, a bit wider up close; someone already being fought stays tracked
     if (fwd.dot(to) < (d < 8 ? -.3 : S.fov) && B.target !== o) continue;

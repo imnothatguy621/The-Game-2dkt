@@ -142,8 +142,8 @@ function propFlush() {
   for (const [key, Ms] of PROPI.list) {
     const name = key.replace('@far', ''), lod = key.endsWith('@far') ? 'far' : LOD_FAR[name] && propInfo(LOD_FAR[name]) ? 'near' : null, inf = propInfo(name);
     // split into 80 m squares so the camera can skip the ones behind you
-    const small = /n-grass|n-flower|q-Clover|n-mushroom|q-Fern|q-Flower|n-plant|q-Bush/.test(name), furn = name.startsWith('f-'), CS = furn ? 100 : small ? 200 : 400;   // bigger squares = far fewer objects for the browser to juggle
-    const reach = furn ? 70 : small ? 140 : name.startsWith('k-') ? 300 : name.startsWith('b-') ? 520 : 640;   // how far away each kind is still drawn
+    const small = /n-grass|n-flower|q-Clover|n-mushroom|q-Fern|q-Flower|n-plant|q-Bush|x-hbush|x-fence|x-wall/.test(name), furn = name.startsWith('f-'), CS = furn ? 100 : small ? 200 : 400;   // bigger squares = far fewer objects for the browser to juggle
+    const reach = furn ? 70 : small ? 140 : name.startsWith('k-') ? 300 : /x-car|x-lamp/.test(name) ? 320 : name.startsWith('b-') ? 520 : 640;   // how far away each kind is still drawn
     const cells = new Map(); for (const M of Ms) { const k = Math.floor(M.elements[12] / CS) + ',' + Math.floor(M.elements[14] / CS); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(M); }
     const tinted = Ms.some(q => q.col != null);
     for (const L of cells.values()) {
@@ -180,7 +180,8 @@ function brGrass(H, R) {
   for (let i = 0; i < N; i++) {
     if (i % 12 === 0) { cx = (R() * 2 - 1) * (H - 4); cz = (R() * 2 - 1) * (H - 4); town = BR.pois.some(p => Math.abs(p.x - cx) < 70 && Math.abs(p.z - cz) < 70); }
     const x = cx + (R() - .5) * 5, z = cz + (R() - .5) * 5;
-    if (town && floorAt(x, z, 1, 0) > .05) continue;   // only towns have floors to keep grass out of (saves a lot of loading time)
+    if (town && floorAt(x, z, 1, 0) > .05) continue;
+    if (BR.river && Math.abs(z - BR.river.zc) < 90 && (typeof brRiverD === 'function' ? brRiverD(x, z) : 1e9) < 11) continue;   // only towns have floors to keep grass out of (saves a lot of loading time)
     const r = R();
     if (r < .8) prop(G[Math.floor(R() * 3)], x, 0, z, .35 + R() * .3, R() * 6);
     else if (r < .95) prop(F[Math.floor(R() * 3)], x, 0, z, .35 + R() * .2, R() * 6);
@@ -199,11 +200,12 @@ function brRock(x, z, s, R) {
 }
 // is this rectangle clear of solid things and of every doorway's path?
 function brDoorClear(x0, x1, z0, z1) { return !(BR.doorZones || []).some(d => x1 > d[0] && x0 < d[1] && z1 > d[2] && z0 < d[3]); }
-function brFree(x0, x1, z0, z1) { if ((BR.doorZones || []).some(d => x1 > d[0] && x0 < d[1] && z1 > d[2] && z0 < d[3])) return false; return freeRect(x0, x1, z0, z1, 0); }
+function brFree(x0, x1, z0, z1) { if (typeof brRiverD === 'function' && BR.river && brRiverD((x0 + x1) / 2, (z0 + z1) / 2) < 16 + Math.max(x1 - x0, z1 - z0) / 2) return false; if ((BR.doorZones || []).some(d => x1 > d[0] && x0 < d[1] && z1 > d[2] && z0 < d[3])) return false; return freeRect(x0, x1, z0, z1, 0); }
 function buildIsland() {
   let seed = 9173; const R = () => (seed = (seed * 16807) % 2147483647) / 2147483647, rr = (a, b) => a + R() * (b - a);   // same seed every time: the island never changes
   const H = WORLD.hx;
   BR.cull = []; BR.houses = []; BR.kits = []; BR.doorZones = [];
+  SG.off = false; SG.n = -1; SG.map = null;   // use the nearby-blocks grid while building too: the island has thousands of blocks
   // grassy ground and the sea around the island
   WORLD.hills = null;
   if (typeof water === 'function') water(-3, -H * 3, H * 3, -H * 3, H * 3, 0x2b9be8);
@@ -225,11 +227,12 @@ function buildIsland() {
       const a = Math.atan2(dx, dz), mx = t.x + dx / D * (r0 + L / 2), mz = t.z + dz / D * (r0 + L / 2); BR.roads.push([t.x, t.z, o.x, o.z]);
       const rd = new THREE.Mesh(uvTile(new THREE.PlaneGeometry(3.6, L), 1, Math.round(L / 3.6)), brMat('dirt')); rd.rotation.set(-Math.PI / 2, 0, a); rd.position.set(mx, .02, mz); rd.receiveShadow = SET.shadows; ARENA.add(rd); }
   });
+  if (typeof brExtrasEarly === 'function') brExtrasEarly(towns, H);
   towns.forEach((t, i) => {
     const px = t.x, pz = t.z, big = t.big;
     // a cobbled square in the middle of town
     { const r = big ? 26 : 16, pl = new THREE.Mesh(uvTile(new THREE.CircleGeometry(r, 40), r / 1.5), brMat('stone')); pl.rotation.x = -Math.PI / 2; pl.position.set(px, .03, pz); pl.receiveShadow = SET.shadows; ARENA.add(pl); }
-    BR.pois.push({ n:POI_NAMES[i % POI_NAMES.length], x:px, z:pz, big });
+    BR.pois.push({ n:POI_NAMES[i % POI_NAMES.length], x:px, z:pz, big, r:i === 0 ? 86 : 0 });   // the middle city keeps a wide ring clear for its towers
     // walk-in houses with furniture
     const n = big ? 8 : 4 + (R() < .5 ? 1 : 0);
     for (let k = 0; k < n; k++) {
@@ -261,7 +264,7 @@ function buildIsland() {
   for (let gx = -3; gx <= 2; gx++) for (let gz = -3; gz <= 2; gz++) {
     if (R() < .12) continue;
     const x = (gx + .5) * GAP + rr(-GAP * .2, GAP * .2), z = (gz + .5) * GAP + rr(-GAP * .2, GAP * .2);
-    if (BR.pois.some(p => Math.hypot(p.x - x, p.z - z) < 140) || !freeRect(x - 14, x + 14, z - 14, z + 14, 0)) continue;
+    if ((typeof brRiverD === 'function' ? brRiverD(x, z) : 1e9) < 45 || BR.pois.some(p => Math.hypot(p.x - x, p.z - z) < 140) || !freeRect(x - 14, x + 14, z - 14, z + 14, 0)) continue;
     const type = LM[(li + Math.floor(R() * 3)) % LM.length];
     brLandmark(type, x, z, R, rr); BR.pois.push({ n:LANDMARK_NAMES[li % LANDMARK_NAMES.length], x, z, big:false, lm:type }); li++;
   }
@@ -277,7 +280,7 @@ function buildIsland() {
   { const hills = [], keep = [...BR.pois.map(p => [p.x, p.z, p.big ? 90 : p.lm ? 45 : 65]), ...(BR.micro || []).map(m => [m[0], m[1], 30]), ...(BR.kits || []).map(k => [k.x, k.z, 16]), ...(BR.houses || []).map(h => [h.cx, h.cz, 14])];
     for (let i = 0; i < 260 && hills.length < 70; i++) {
       const r = rr(70, 200), x = rr(-H + r + 20, H - r - 20), z = rr(-H + r + 20, H - r - 20);
-      if (keep.some(([kx, kz, kr]) => Math.hypot(kx - x, kz - z) < r + kr)) continue;
+      if (keep.some(([kx, kz, kr]) => Math.hypot(kx - x, kz - z) < r + kr) || (typeof brRiverD === 'function' ? brRiverD(x, z) : 1e9) < r + 30) continue;
       hills.push([x, z, r, rr(5, 9) * r / 60]);
     }
     const res = 8, n = Math.round(H * 2 / res) + 1, h = new Float32Array(n * n); let mx = 0;
@@ -285,6 +288,7 @@ function buildIsland() {
       const i0 = Math.max(0, Math.floor((hx - r + H) / res)), i1 = Math.min(n - 1, Math.ceil((hx + r + H) / res)), j0 = Math.max(0, Math.floor((hz - r + H) / res)), j1 = Math.min(n - 1, Math.ceil((hz + r + H) / res));
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const d = Math.hypot(-H + i * res - hx, -H + j * res - hz); if (d < r) { const k = j * n + i; h[k] += hh * (.5 + .5 * Math.cos(Math.PI * d / r)); if (h[k] > mx) mx = h[k]; } }
     }
+    if (typeof brCarveRiver === 'function') brCarveRiver(h, n, res, H);
     WORLD.hills = { x0:-H, z0:-H, res, n, h, max:mx + .5 }; BR.hills = hills;
     // the grassy ground follows the hills
     const S = H * 2, g = new THREE.PlaneGeometry(S, S, n - 1, n - 1); g.rotateX(-Math.PI / 2);
@@ -292,33 +296,34 @@ function buildIsland() {
     g.computeVertexNormals(); uvTile(g, S / 5);
     const ground = new THREE.Mesh(g, brMat('grass')); ground.receiveShadow = SET.shadows; ARENA.add(ground);
     // a strip of grass past the edge so the shore does not show a gap
-    const rim = new THREE.Mesh(uvTile(new THREE.PlaneGeometry(S + 8, S + 8), (S + 8) / 5), brMat('grass')); rim.rotation.x = -Math.PI / 2; rim.position.y = -.02; ARENA.add(rim);
+    for (const [x0, x1, z0, z1] of [[-H - 4, H + 4, -H - 4, -H + 1], [-H - 4, H + 4, H - 1, H + 4], [-H - 4, -H + 1, -H, H], [H - 1, H + 4, -H, H]]) { const rim = new THREE.Mesh(uvTile(new THREE.PlaneGeometry(x1 - x0, z1 - z0), (x1 - x0) / 5, (z1 - z0) / 5), brMat('grass')); rim.rotation.x = -Math.PI / 2; rim.position.set((x0 + x1) / 2, -.02, (z0 + z1) / 2); ARENA.add(rim); }
   }
   // forests: clumps of trees with open meadows between them
   const Q = ASSETS.props && ASSETS.props['q-CommonTree_3'], TREES = Q ? ['q-CommonTree_3', 'q-CommonTree_4', 'q-CommonTree_5', 'q-Pine_1', 'q-Pine_2'] : ['n-tree_default', 'n-tree_oak', 'n-tree_fat', 'n-tree_pineTallA', 'n-tree_detailed'];
   let trees = 0; const maxT = Q ? 3200 : 5500;
   for (let c = 0; c < 320 && trees < maxT; c++) {
     const fx = rr(-H + 30, H - 30), fz = rr(-H + 30, H - 30), fr = rr(35, 90), pine = R() < .4;
-    if (BR.pois.some(p => Math.hypot(p.x - fx, p.z - fz) < (p.big ? 55 : 40))) continue;
+    if (BR.pois.some(p => Math.hypot(p.x - fx, p.z - fz) < (p.r ? p.r + 9 : p.big ? 55 : 40))) continue;
     for (let k = 0; k < fr * .45 && trees < maxT; k++) {
       const a = R() * 6.283, d = Math.sqrt(R()) * fr, x = fx + Math.cos(a) * d, z = fz + Math.sin(a) * d;
-      if (Math.abs(x) > H - 4 || Math.abs(z) > H - 4 || BR.pois.some(p => Math.hypot(p.x - x, p.z - z) < (p.big ? 46 : 34))) continue;
+      if (Math.abs(x) > H - 4 || Math.abs(z) > H - 4 || BR.pois.some(p => Math.hypot(p.x - x, p.z - z) < (p.r || (p.big ? 46 : 34))) || (BR.river && (typeof brRiverD === 'function' ? brRiverD(x, z) : 1e9) < 15)) continue;
       const nm = pine ? TREES[3 + (trees % 2)] : TREES[trees % 3];
       if (ASSETS.props) prop(nm, x, 0, z, rr(7, 11), R() * 6, Q ? .14 : .18); else tree(x, z, rr(.9, 1.5));
       trees++; if (trees % 7 === 0) BR.spots.push({ x:x + 2, y:0, z:z });
     }
   }
   // lone trees dotted over the meadows
-  for (let i = 0; i < 4000 && trees < maxT + 2200; i++) { const x = rr(-H + 6, H - 6), z = rr(-H + 6, H - 6); if (BR.pois.some(p => Math.hypot(p.x - x, p.z - z) < 40)) continue; if (ASSETS.props) prop(TREES[i % 5], x, 0, z, rr(6, 10), R() * 6, Q ? .14 : .18); trees++; }
+  for (let i = 0; i < 4000 && trees < maxT + 2200; i++) { const x = rr(-H + 6, H - 6), z = rr(-H + 6, H - 6); if (BR.pois.some(p => Math.hypot(p.x - x, p.z - z) < (p.r || (p.big ? 52 : 40))) || (BR.river && (typeof brRiverD === 'function' ? brRiverD(x, z) : 1e9) < 15)) continue; if (ASSETS.props) prop(TREES[i % 5], x, 0, z, rr(6, 10), R() * 6, Q ? .14 : .18); trees++; }
   // rocks and boulders
   for (let i = 0; i < 1500; i++) {
     const x = rr(-H + 6, H - 6), z = rr(-H + 6, H - 6), w = rr(1.6, 3.4), d = rr(1.4, 3);
-    if (BR.pois.some(p => Math.hypot(p.x - x, p.z - z) < (p.big ? 60 : 30)) || (BR.micro || []).some(m => Math.hypot(m[0] - x, m[1] - z) < 18) || !brDoorClear(x - w, x + w, z - d, z + d)) continue;
+    if (BR.pois.some(p => Math.hypot(p.x - x, p.z - z) < (p.r || (p.big ? 60 : 30))) || (BR.river && (typeof brRiverD === 'function' ? brRiverD(x, z) : 1e9) < 17) || (BR.micro || []).some(m => Math.hypot(m[0] - x, m[1] - z) < 18) || !brDoorClear(x - w, x + w, z - d, z + d)) continue;
     brRock(x, z, Math.max(w, d) * .8, R); if (i % 4 === 0) { brRock(x + w, z + rr(-1, 1), w * .6, R); brRock(x - w * .8, z + d, d * .7, R); }
     if (i % 3 === 0) BR.chestSpots.push({ x:x + w / 2 + 2, y:0, z:z });
     if (i % 2 === 0) BR.spots.push({ x:x - w - 1.5, y:0, z:z });
   }
   brGrass(H, R);
+  if (typeof brExtrasLate === 'function') brExtrasLate(H);
 }
 const LANDMARK_NAMES = ['Campfire Clearing', 'Haystack Farm', 'Fort Oakwood', 'Lookout Peak', 'Old Ruins', 'Corner Shop', 'Scout Camp', 'Sunflower Farm', 'Eagle Tower', 'Fort Pebble', 'Mossy Ruins', 'Pit Stop', 'Starlight Camp', 'Carrot Farm', 'Owl Tower', 'Fort Thunder', 'Stone Circle', 'Snack Shack', 'Firefly Camp', 'Pumpkin Farm', 'Hawk Tower', 'Fort Frost', 'Crumbly Castle', 'Gas & Go', 'Bear Camp', 'Apple Farm', 'Sky Tower', 'Fort Fizz', 'Lost Temple', 'Toy Store', 'Moon Camp', 'Corn Farm'];
 // a tiny spot in the fields: one thing to look at, a bit of loot and usually a chest
@@ -369,7 +374,7 @@ function brLandmark(type, x, z, R, rr) {
     for (let r = 0; r < 5; r++) { const cz = z + 6 + r * 2.4, rd = new THREE.Mesh(uvTile(new THREE.PlaneGeometry(16, 1.2), 4, 1), brMat('dirt')); rd.rotation.x = -Math.PI / 2; rd.position.set(x, .04, cz); ARENA.add(rd);
       for (let c = 0; c < 8; c++) prop(c % 2 ? 'n-grass_large' : 'n-plant_bush', x - 7 + c * 2, 0, cz, .6, R() * 6); }
     for (let k = -2; k <= 2; k++) { prop('k-fence-fortified', x + k * 4, 0, z + 19, 1.6, 0, .9); }
-    for (let k = 0; k < 4; k++) prop(k % 2 ? 'k-barrel' : 'k-box-large', x + rr(-4, 4), 0, z + rr(-2, 2), 1.2, R() * 6, .9);
+    for (let k = 0; k < 4; k++) { const cx = x + rr(-4, 4), cz = z + rr(-2, 2), rot = R() * 6; if (brDoorClear(cx - 1, cx + 1, cz - 1, cz + 1)) prop(k % 2 ? 'k-barrel' : 'k-box-large', cx, 0, cz, 1.2, rot, .9); }
     loot(-3, 1); loot(4, 2); loot(0, 13); chest(0, -1); chest(11, 2);
   } else if (type === 'fort') {
     // a wooden wall ring with a gate, a house inside
@@ -395,7 +400,7 @@ function brLandmark(type, x, z, R, rr) {
   } else if (type === 'shop') {
     // a lone shop or gas stop on the road with crates out front
     if (ASSETS.city) { kitBuild(SHOPS[Math.floor(R() * SHOPS.length)], x, z - 4, 9, 0); kitBuild(SHOPS[Math.floor(R() * SHOPS.length)], x + 11, z - 3, 8, -.3); }
-    for (let k = 0; k < 5; k++) prop(k % 2 ? 'k-barrel' : 'k-box-large', x - 6 + k * 2.5, 0, z + 6, 1.2, R() * 6, .9);
+    for (let k = 0; k < 5; k++) { const rot = R() * 6, cx = x - 6 + k * 2.5; if (brDoorClear(cx - 1, cx + 1, z + 5, z + 7)) prop(k % 2 ? 'k-barrel' : 'k-box-large', cx, 0, z + 6, 1.2, rot, .9); }   // never in front of a shop door
     prop('k-signpost', x - 8, 0, z + 9, 2, .4, .5);
     loot(-4, 8); loot(4, 9); chest(0, 9); chest(10, 6);
   }
@@ -445,7 +450,7 @@ function kitVar(i) {
   return m => { const k = m.uuid + i; if (!KITV.mats.has(k)) { const c = m.clone(); c.map = KITV.tex[i]; KITV.mats.set(k, c); } return KITV.mats.get(k); };
 }
 const SUBURB = 'abcdfhkmpt'.split('').map(c => 's-building-type-' + c), SHOPS = 'acegjl'.split('').map(c => 'c-building-' + c), TOWERS = ['c-building-skyscraper-a', 'c-building-skyscraper-c'];
-defMap('island', 'Battle Island', 'Battle Royale island: 3.2 km wide, spread-out towns, forests and open fields', 'grass', { hx:1600, hz:1600, big:true, navStep:24 }, buildIsland);
+defMap('island', 'Battle Island', 'Battle Royale island: 3.2 km wide, spread-out towns, forests and open fields', 'grass', { hx:1600, hz:1600, big:true, navStep:24 }, () => buildIsland());
 
 // a fresh copy of a Kenney model, sized so its biggest side (or height with byH) is `size`, sitting on y=0 and centred
 function kClone(name, size, byH) {
@@ -968,7 +973,8 @@ function brMapDraw() {
       return g;
     }
     if (!(G.rules && G.rules.br && w.id === 'axe' && ASSETS.props && ASSETS.props['k-tool-pickaxe'] && !third)) return _gm(w, camo, third);
-    const pk = kClone(typeof SHOP !== 'undefined' && ASSETS.props[SHOP.get('pick')] ? SHOP.get('pick') : 'k-tool-pickaxe', .5, true);   // the pickaxe from your Locker pk.rotation.x = -Math.PI / 2; pk.position.z = .12;   // handle points forward, head at the far end
+    const pk = kClone(typeof SHOP !== 'undefined' && ASSETS.props[SHOP.get('pick')] ? SHOP.get('pick') : 'k-tool-pickaxe', .5, true);   // the pickaxe from your Locker
+    pk.rotation.x = -Math.PI / 2; pk.position.z = .12;   // handle points forward, head at the far end
     const r = new THREE.Group(); r.add(pk); r.rotation.x = .95;
     const g = new THREE.Group(); g.add(r); g.userData = { muz:.7, grip:[0, 0], fore:null, s:1, custom:true };
     if (!third && typeof fpArms === 'function') fpArms(g, { s:1, grip:[0, 0], fore:null, knife:true });
@@ -1146,16 +1152,7 @@ function brMapDraw() {
   };
   const _top = HUD.top;
   HUD.top = function () { if (!G.rules.br) return _top.call(this); brTopHUD(); $('hillI').hidden = true; };
-  // radar: storm circle and the next safe zone
-  const _rt = radarTick;
-  radarTick = function (dt) {
-    _rt(dt); if (!G.rules.br || !BR.storm) return;
-    const cv = RADAR.cv; if (!cv || cv.hidden) return;
-    const g = cv.getContext('2d'), W = cv.width, R = W / 2, range = 38, k = (R - 6) / range, cy = Math.cos(ME.yaw), sy = Math.sin(ME.yaw), S = BR.storm;
-    const circ = (x, z, r, col, lw) => { const dx = x - ME.pos.x, dz = z - ME.pos.z; g.save(); g.beginPath(); g.arc(R, R, R - 2, 0, 7); g.clip(); g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); g.arc(R + (dx * cy - dz * sy) * k, R + (dx * sy + dz * cy) * k, r * k, 0, 7); g.stroke(); g.restore(); };
-    circ(S.cx, S.cz, S.r, 'rgba(190,120,255,.95)', 2.5);
-    if (S.t < 1e8) circ(S.nx, S.nz, S.nr, 'rgba(255,255,255,.9)', 1.5);
-  };
+  // (the minimap in fx.js draws the storm, towns and blimp path itself)
   // the result screen shows your placement
   const _em = endMatch;
   endMatch = function (win) {

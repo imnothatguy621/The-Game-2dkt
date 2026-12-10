@@ -210,6 +210,7 @@ const falloff = (w, d) => !w.fall ? 1 : d <= w.fall[0] ? 1 : d >= w.fall[1] ? w.
 function dmgBoost(id) { const e = id === 'me' ? ME : M.ents.get(id); return e && e.boostT > 0 ? 1.5 : 1; }
 // fires one trigger pull of weapon w from org along dir (spread already applied for single shots)
 function fireShot(owner, w, org, dir, mz, spread, power) {
+  if (owner !== 'me' && typeof radarPing === 'function' && Math.hypot(org.x - ME.pos.x, org.z - ME.pos.z) < 180) radarPing(org.x, org.z);
   if (owner !== 'me' && !w.silent) { const fe = M.ents.get(owner); if (fe) fe.firedAt = performance.now(); }
   const air = owner === 'me' ? !ME.onGround : !(M.ents.get(owner) || {}).onGround;
   if (w.proj) {

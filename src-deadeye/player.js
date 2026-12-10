@@ -104,6 +104,13 @@ function movePlayer(dt, pad) {
   const scoped = WEAP.scoped();
   ME.jumpBuf -= dt; ME.coyote -= dt; ME.slideCd -= dt; ME.padCd -= dt;
   if (IN.jumpPress) { ME.jumpBuf = .14; IN.jumpPress = false; }
+  if (ME.mantle) {
+    const m = ME.mantle; m.t = Math.min(1, m.t + dt / .3); const e = m.t * m.t * (3 - 2 * m.t);
+    // up first, then over the edge
+    P.set(lerp(m.a.x, m.b.x, Math.max(0, e * 1.6 - .6)), lerp(m.a.y, m.b.y, Math.min(1, e * 1.5)), lerp(m.a.z, m.b.z, Math.max(0, e * 1.6 - .6))); V.set(0, 0, 0);
+    if (m.t >= 1) { ME.mantle = null; ME.onGround = true; ME.coyote = .1; V.x = m.dir.x * 4; V.z = m.dir.z * 4; }
+    ME.eyeCur = lerp(ME.eyeCur, 1.4, Math.min(1, dt * 10)); return;
+  }
   const brC = G.rules.br && !G.rules.zb;   // in Battle Royale C builds a ramp
   const wantSlide = IN.slide || IN.keys.ControlLeft || (IN.keys.KeyC && !brC) || (IN.keys.ShiftLeft && ME.stam <= 0 && false);
   // sprint: hold Shift (or push the touch stick all the way); uses stamina, which comes back when you stop
@@ -119,7 +126,7 @@ function movePlayer(dt, pad) {
   if (ME.onGround) {
     // start a slide at speed
     const justLanded = performance.now() - ME.lastGround < 90;
-    if (wantSlide && !ME.slide && hs > 4.4 && (ME.slideCd <= 0 || justLanded)) { ME.slide = 1.15; const boost = ME.slideCd <= 0 ? MOVE.slideBoost : 1.2, k = (hs + boost) / hs; V.x *= k; V.z *= k; ME.slideCd = .55; sfx('slide', .6); if (typeof vmImpulse === 'function') vmImpulse(-.6, -3); }
+    if (wantSlide && !ME.slide && hs > 4.4 && (ME.slideCd <= 0 || justLanded)) { ME.slide = 1.15; const boost = ME.slideCd <= 0 ? MOVE.slideBoost * (ME.sprinting || hs > 9 ? 1.45 : 1) : 1.2, k = (hs + boost) / hs; V.x *= k; V.z *= k; ME.slideCd = .55; sfx('slide', .6); if (typeof vmImpulse === 'function') vmImpulse(-.6, -3); }
     if (ME.slide > 0) {
       ME.slide -= dt;
       // slopes speed you up going down and slow you going up
@@ -135,7 +142,8 @@ function movePlayer(dt, pad) {
       const target = MOVE.ground * wm * (scoped ? .55 : 1) * (wantSlide ? .55 : 1) * (ME.sprinting ? 1.42 : 1) * (ccfg.speed || 1);
       accelerate(V, wn, target * Math.min(1, wl), MOVE.accel / 7.4, dt);
     }
-    if (ME.jumpBuf > 0) { V.y = MOVE.jump * Math.sqrt((ccfg.gravity || 1)) ; ME.onGround = false; ME.jumpBuf = 0; ME.coyote = 0; if (ME.slide > 0) { const sp = Math.hypot(V.x, V.z) || 1; V.x += V.x / sp * 1.2; V.z += V.z / sp * 1.2; } ME.slide = 0; }
+    if (ME.jumpBuf > 0) { const hop = performance.now() - ME.lastGround < 130 && hs > 7; if (hop) { const sp = Math.hypot(V.x, V.z) || 1, ns = Math.min(13.5, sp + .45); V.x *= ns / sp; V.z *= ns / sp; ME.hops = (ME.hops || 0) + 1; } else ME.hops = 0;
+      V.y = MOVE.jump * Math.sqrt((ccfg.gravity || 1)) ; ME.onGround = false; ME.jumpBuf = 0; ME.coyote = 0; if (ME.slide > 0) { const sp = Math.hypot(V.x, V.z) || 1; V.x += V.x / sp * 1.2; V.z += V.z / sp * 1.2; } ME.slide = 0; }
   } else {
     if (ME.jumpBuf > 0 && ME.coyote > 0) { V.y = MOVE.jump; ME.jumpBuf = 0; ME.coyote = 0; }
     // air strafing: small wish speed but strong accel = classic strafe-jump gain
@@ -163,6 +171,14 @@ function movePlayer(dt, pad) {
     if (P.y + MOVE.hgt > ceil && V.y > 0) { V.y = 0; P.y = ceil - MOVE.hgt; }
   }
   if (!ME.onGround) ME.airT += dt;
+  if (wl > .3 && !ME.slide && ME.alive && (!ME.onGround || ME.jumpBuf > 0) && V.y < 5 && !ME.padAir) {
+    const fw = new V3(-Math.sin(ME.yaw), 0, -Math.cos(ME.yaw)); if (wn.dot(fw) > .5) {
+      const ax = P.x + fw.x * .75, az = P.z + fw.z * .75, ledge = floorAt(ax, az, P.y + 2.3, .15);
+      if (ledge > P.y + .7 && ledge <= P.y + 2.3 && ceilingAt(ax, az, ledge + .05, MOVE.r) > ledge + MOVE.hgt + .05 && ceilingAt(P.x, P.z, P.y + .5, MOVE.r) > ledge + MOVE.hgt) {
+        const to = new V3(P.x + fw.x * .9, ledge, P.z + fw.z * .9);
+        if (!pushOut(to.clone(), MOVE.hgt, MOVE.r, 0)) { ME.mantle = { t:0, a:P.clone(), b:to, dir:fw }; ME.jumpBuf = 0; sfx('land', .35); if (typeof vmImpulse === 'function') vmImpulse(.04, .5); }
+      } }
+  }
   // jump pads
   for (const pd of PADS) if (ME.padCd <= 0 && Math.hypot(P.x - pd.x, P.z - pd.z) < pd.r && Math.abs(P.y - pd.y) < .5) { padUse(ME, pd); ME.padAir = true; ME.padCd = .6; ME.slide = 0; sfx('pad', .7); }
   // out of the arena

@@ -85,6 +85,8 @@ input[type=checkbox]{width:22px;height:22px;min-height:0;accent-color:var(--cy)}
 @keyframes tin{from{opacity:0;transform:translateY(10px)}}
 /* ---------- HUD ---------- */
 #hud{position:fixed;inset:0;pointer-events:none;z-index:10} #hud[hidden]{display:none}
+#bushV{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .25s;background:radial-gradient(ellipse at center,transparent 45%,rgba(40,105,40,.55) 80%,rgba(25,75,25,.85) 100%)} body.inbush #bushV{opacity:1}
+#hideTag{position:absolute;left:50%;bottom:150px;transform:translateX(-50%);background:rgba(30,90,40,.75);color:#dfffd8;font:800 14px system-ui;padding:6px 14px;border-radius:999px;pointer-events:none}
 #xh{position:absolute;left:50%;top:50%;width:56px;height:56px;transform:translate(-50%,-50%)} #xh svg,#ret svg{width:100%;height:100%}
 #hitm{position:absolute;left:50%;top:50%;width:34px;height:34px;transform:translate(-50%,-50%) rotate(45deg);opacity:0}
 #hitm::before,#hitm::after{content:"";position:absolute;background:#fff;left:50%;top:0;bottom:0;width:3px;margin-left:-1.5px;box-shadow:0 0 4px #000;clip-path:polygon(0 0,100% 0,100% 30%,0 30%,0 70%,100% 70%,100% 100%,0 100%)}
@@ -152,7 +154,7 @@ body.has-qs #feed{top:calc(50px + env(safe-area-inset-top))}
 @media (orientation:portrait) and (max-width:900px){body.touch #rotate{display:grid}}
 @media (max-width:640px){.grid2{grid-template-columns:1fr}}
 /* ---------- admin mod menu ---------- */
-#modBtn{position:fixed;z-index:9400;top:calc(8px + env(safe-area-inset-top));left:calc(152px + env(safe-area-inset-left));min-height:38px;padding:6px 12px;font-weight:800;font-size:13px;background:#3a2a08;border-color:#ffc83d;color:#ffd77a}
+#modBtn{position:fixed;z-index:9400;top:calc(50px + env(safe-area-inset-top));right:calc(12px + env(safe-area-inset-right));min-height:38px;padding:6px 12px;font-weight:800;font-size:13px;background:#3a2a08;border-color:#ffc83d;color:#ffd77a;border-radius:12px}
 #modBtn[hidden]{display:none}
 #modBtn.modOn{background:#7a1010;border-color:#ff5a5a;color:#fff;animation:modPulse 1.6s infinite}@keyframes modPulse{50%{box-shadow:0 0 0 4px rgba(255,90,90,.35)}}
 .shopw{max-width:980px;margin:0 auto;padding:0 6px 30px}
@@ -213,8 +215,8 @@ body.touch #buffs{bottom:auto;top:calc(92px + env(safe-area-inset-top))}
 @media (max-width:520px){#modp .mgrid{grid-template-columns:1fr}}
 
 /* ===== HUD v3: clean layout, nothing overlaps ===== */
-#radar{position:absolute;left:calc(12px + env(safe-area-inset-left));top:calc(12px + env(safe-area-inset-top));width:118px;height:118px;pointer-events:none}
-body.touch #radar{top:calc(58px + env(safe-area-inset-top));width:100px;height:100px}
+#radar{position:absolute;right:calc(14px + env(safe-area-inset-right));top:calc(54px + env(safe-area-inset-top));width:150px;height:150px;pointer-events:none;filter:drop-shadow(0 4px 10px rgba(0,0,0,.45))}
+body.touch #radar{top:calc(52px + env(safe-area-inset-top));width:120px;height:120px}
 body.tr #radar{display:none}
 #hpBox{background:linear-gradient(90deg,rgba(6,10,22,.62),rgba(6,10,22,0));padding:6px 14px 6px 10px;border-radius:12px}
 #wBox{background:linear-gradient(270deg,rgba(6,10,22,.62),rgba(6,10,22,0));padding:6px 10px 6px 18px;border-radius:12px}
@@ -247,7 +249,8 @@ body.touch #buffs{top:auto;left:50%;transform:translateX(-50%);bottom:calc(74px 
 @media (max-height:430px){body.touch #radar{width:76px;height:76px;top:calc(54px + env(safe-area-inset-top))} body.touch .tb.fire2{bottom:calc(228 * var(--u) + env(safe-area-inset-bottom))!important}
   body.touch #hpW{width:70px} body.touch #hpN{font-size:22px;min-width:36px} body.touch #ammo{font-size:22px} body.touch #wslots{display:none} body.touch #wname{font-size:11px} body.touch #hpBox,body.touch #wBox{bottom:calc(6px + env(safe-area-inset-bottom));padding:4px 8px}}
 .dmgn{position:absolute;transform:translate(-50%,-50%);font:900 22px/1 system-ui,sans-serif;color:#fff;text-shadow:0 2px 0 #000,0 0 6px rgba(0,0,0,.8);pointer-events:none;opacity:0;z-index:5}
-.dmgn.hd{color:#ffd23f;font-size:27px}
+.dmgn.hd{color:#ffd23f;font-size:27px} .dmgn.sh{color:#5ec8ff}
+#xh{transition:none;will-change:transform}
 .dmgn.go{animation:dmgUp .7s ease-out forwards}
 @keyframes dmgUp{0%{opacity:1;transform:translate(-50%,-50%) scale(1.35)}15%{transform:translate(-50%,-60%) scale(1)}100%{opacity:0;transform:translate(-50%,-260%)}}
 #koRing{position:absolute;left:50%;top:50%;width:70px;height:70px;margin:-35px 0 0 -35px;border-radius:50%;border:4px solid #fff;opacity:0;pointer-events:none;box-shadow:0 0 12px rgba(255,255,255,.6)}
@@ -283,13 +286,13 @@ body.br #timer,body.br #utilB,body.br #utilH{display:none!important}
 #brHeal i{display:block;width:160px;height:7px;margin-top:5px;background:rgba(255,255,255,.2);border-radius:4px;overflow:hidden} #brHeal s{display:block;height:100%;background:#4ade80}
 .brB{position:absolute;pointer-events:auto;z-index:6;border-radius:50%;width:58px;height:58px;background:rgba(6,10,22,.55);border:2px solid rgba(255,255,255,.35);color:#fff;font-size:24px}
 #brPickB{border-radius:12px;width:auto;height:auto;padding:10px 16px;font:700 15px system-ui;left:50%;transform:translateX(-50%);bottom:calc(140px + env(safe-area-inset-bottom));background:rgba(6,10,22,.75)}
-#brHealB{right:calc(24px + env(safe-area-inset-right));top:calc(46% - 66px)} #brBuildB{right:calc(24px + env(safe-area-inset-right));top:46%}
+#brHealB{right:calc(24px + env(safe-area-inset-right));top:calc(max(46%, 290px) - 66px)} #brBuildB{right:calc(24px + env(safe-area-inset-right));top:max(46%, 290px)}
 #brBuildB.on{background:#4ea1ff;color:#06101e}
-#brMapB{right:calc(24px + env(safe-area-inset-right));top:calc(46% + 66px)}
+#brMapB{right:calc(24px + env(safe-area-inset-right));top:calc(max(46%, 290px) + 66px)}
 #brSprite{position:absolute;left:calc(16px + env(safe-area-inset-left));bottom:calc(150px + env(safe-area-inset-bottom));display:grid;grid-template-columns:28px auto;column-gap:8px;align-items:center;padding:7px 12px 7px 8px;border-radius:12px;background:rgba(8,14,26,.7);border:1px solid var(--sc);color:#fff;font:600 12px system-ui;max-width:260px;pointer-events:none}
 #brSprite i{grid-row:span 2;width:26px;height:26px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff 0 12%,var(--sc) 40%,transparent 72%);box-shadow:0 0 14px var(--sc)} #brSprite b{font-size:13px;color:var(--sc)} #brSprite small{opacity:.85} #brSprite[hidden]{display:none!important}
 body.touch #brSprite{bottom:auto;top:calc(64 * var(--u,1px) + env(safe-area-inset-top));left:calc(130 * var(--u,1px))}
-#brEditB{right:calc(24px + env(safe-area-inset-right));top:calc(46% + 132px)} #brMatB{right:calc(90px + env(safe-area-inset-right));top:calc(46% - 66px)}
+#brEditB{right:calc(24px + env(safe-area-inset-right));top:calc(max(46%, 290px) + 132px)} #brMatB{right:calc(90px + env(safe-area-inset-right));top:calc(max(46%, 290px) - 66px)}
 body.touch #brEditB{right:auto;left:calc(248 * var(--u,1px) + env(safe-area-inset-left));top:calc(10 * var(--u,1px) + env(safe-area-inset-top));width:46px;height:46px;font-size:20px}
 body.touch #brMatB{right:auto;left:calc(306 * var(--u,1px) + env(safe-area-inset-left));top:calc(10 * var(--u,1px) + env(safe-area-inset-top));bottom:auto;width:46px;height:46px;font-size:20px}
 .brStock b{font-weight:700;opacity:.6;margin-right:2px} .brStock b.cur{opacity:1;color:#ffd23f}
@@ -319,11 +322,11 @@ body.touch #brInv .bri{width:54px;height:48px}
 <div id="hud" hidden>
   <div id="hurt"></div>
   <div id="scope"><div id="ret"></div><div id="zoomN"></div></div>
-  <div id="xh"></div><div id="hitm"></div><div id="dmgDir"></div>
+  <div id="bushV"></div><div id="hideTag" hidden>🌿 Hidden in a bush</div><div id="xh"></div><div id="hitm"></div><div id="dmgDir"></div>
   <div id="topbar"><div id="timer">5:00</div><div id="score"></div><div id="modeN"></div></div>
   <div id="hillI" hidden><span id="hillA"></span><span id="hillD"></span></div>
   <div id="feed"></div>
-  <canvas id="radar" width="132" height="132" hidden></canvas>
+  <canvas id="radar" width="300" height="300" hidden></canvas>
   <div id="koRing"></div>
   <div id="brTint"></div>
   <div id="brInv" hidden></div>
@@ -344,7 +347,6 @@ body.touch #brInv .bri{width:54px;height:48px}
   <div id="touch">
     <div id="tLook"></div><div id="tStick"></div><div id="tKnob"><i></i></div>
     <button class="tb" data-k="fire">FIRE<small>hold·release</small></button>
-    <button class="tb fire2" data-k="fire">FIRE</button>
     <button class="tb" data-k="aim">◎</button>
     <button class="tb" data-k="jump">JUMP</button>
     <button class="tb" data-k="slide">SLIDE</button>
@@ -6278,6 +6280,13 @@ function movePlayer(dt, pad) {
   const scoped = WEAP.scoped();
   ME.jumpBuf -= dt; ME.coyote -= dt; ME.slideCd -= dt; ME.padCd -= dt;
   if (IN.jumpPress) { ME.jumpBuf = .14; IN.jumpPress = false; }
+  if (ME.mantle) {
+    const m = ME.mantle; m.t = Math.min(1, m.t + dt / .3); const e = m.t * m.t * (3 - 2 * m.t);
+    // up first, then over the edge
+    P.set(lerp(m.a.x, m.b.x, Math.max(0, e * 1.6 - .6)), lerp(m.a.y, m.b.y, Math.min(1, e * 1.5)), lerp(m.a.z, m.b.z, Math.max(0, e * 1.6 - .6))); V.set(0, 0, 0);
+    if (m.t >= 1) { ME.mantle = null; ME.onGround = true; ME.coyote = .1; V.x = m.dir.x * 4; V.z = m.dir.z * 4; }
+    ME.eyeCur = lerp(ME.eyeCur, 1.4, Math.min(1, dt * 10)); return;
+  }
   const brC = G.rules.br && !G.rules.zb;   // in Battle Royale C builds a ramp
   const wantSlide = IN.slide || IN.keys.ControlLeft || (IN.keys.KeyC && !brC) || (IN.keys.ShiftLeft && ME.stam <= 0 && false);
   // sprint: hold Shift (or push the touch stick all the way); uses stamina, which comes back when you stop
@@ -6293,7 +6302,7 @@ function movePlayer(dt, pad) {
   if (ME.onGround) {
     // start a slide at speed
     const justLanded = performance.now() - ME.lastGround < 90;
-    if (wantSlide && !ME.slide && hs > 4.4 && (ME.slideCd <= 0 || justLanded)) { ME.slide = 1.15; const boost = ME.slideCd <= 0 ? MOVE.slideBoost : 1.2, k = (hs + boost) / hs; V.x *= k; V.z *= k; ME.slideCd = .55; sfx('slide', .6); if (typeof vmImpulse === 'function') vmImpulse(-.6, -3); }
+    if (wantSlide && !ME.slide && hs > 4.4 && (ME.slideCd <= 0 || justLanded)) { ME.slide = 1.15; const boost = ME.slideCd <= 0 ? MOVE.slideBoost * (ME.sprinting || hs > 9 ? 1.45 : 1) : 1.2, k = (hs + boost) / hs; V.x *= k; V.z *= k; ME.slideCd = .55; sfx('slide', .6); if (typeof vmImpulse === 'function') vmImpulse(-.6, -3); }
     if (ME.slide > 0) {
       ME.slide -= dt;
       // slopes speed you up going down and slow you going up
@@ -6309,7 +6318,8 @@ function movePlayer(dt, pad) {
       const target = MOVE.ground * wm * (scoped ? .55 : 1) * (wantSlide ? .55 : 1) * (ME.sprinting ? 1.42 : 1) * (ccfg.speed || 1);
       accelerate(V, wn, target * Math.min(1, wl), MOVE.accel / 7.4, dt);
     }
-    if (ME.jumpBuf > 0) { V.y = MOVE.jump * Math.sqrt((ccfg.gravity || 1)) ; ME.onGround = false; ME.jumpBuf = 0; ME.coyote = 0; if (ME.slide > 0) { const sp = Math.hypot(V.x, V.z) || 1; V.x += V.x / sp * 1.2; V.z += V.z / sp * 1.2; } ME.slide = 0; }
+    if (ME.jumpBuf > 0) { const hop = performance.now() - ME.lastGround < 130 && hs > 7; if (hop) { const sp = Math.hypot(V.x, V.z) || 1, ns = Math.min(13.5, sp + .45); V.x *= ns / sp; V.z *= ns / sp; ME.hops = (ME.hops || 0) + 1; } else ME.hops = 0;
+      V.y = MOVE.jump * Math.sqrt((ccfg.gravity || 1)) ; ME.onGround = false; ME.jumpBuf = 0; ME.coyote = 0; if (ME.slide > 0) { const sp = Math.hypot(V.x, V.z) || 1; V.x += V.x / sp * 1.2; V.z += V.z / sp * 1.2; } ME.slide = 0; }
   } else {
     if (ME.jumpBuf > 0 && ME.coyote > 0) { V.y = MOVE.jump; ME.jumpBuf = 0; ME.coyote = 0; }
     // air strafing: small wish speed but strong accel = classic strafe-jump gain
@@ -6337,6 +6347,14 @@ function movePlayer(dt, pad) {
     if (P.y + MOVE.hgt > ceil && V.y > 0) { V.y = 0; P.y = ceil - MOVE.hgt; }
   }
   if (!ME.onGround) ME.airT += dt;
+  if (wl > .3 && !ME.slide && ME.alive && (!ME.onGround || ME.jumpBuf > 0) && V.y < 5 && !ME.padAir) {
+    const fw = new V3(-Math.sin(ME.yaw), 0, -Math.cos(ME.yaw)); if (wn.dot(fw) > .5) {
+      const ax = P.x + fw.x * .75, az = P.z + fw.z * .75, ledge = floorAt(ax, az, P.y + 2.3, .15);
+      if (ledge > P.y + .7 && ledge <= P.y + 2.3 && ceilingAt(ax, az, ledge + .05, MOVE.r) > ledge + MOVE.hgt + .05 && ceilingAt(P.x, P.z, P.y + .5, MOVE.r) > ledge + MOVE.hgt) {
+        const to = new V3(P.x + fw.x * .9, ledge, P.z + fw.z * .9);
+        if (!pushOut(to.clone(), MOVE.hgt, MOVE.r, 0)) { ME.mantle = { t:0, a:P.clone(), b:to, dir:fw }; ME.jumpBuf = 0; sfx('land', .35); if (typeof vmImpulse === 'function') vmImpulse(.04, .5); }
+      } }
+  }
   // jump pads
   for (const pd of PADS) if (ME.padCd <= 0 && Math.hypot(P.x - pd.x, P.z - pd.z) < pd.r && Math.abs(P.y - pd.y) < .5) { padUse(ME, pd); ME.padAir = true; ME.padCd = .6; ME.slide = 0; sfx('pad', .7); }
   // out of the arena
@@ -6600,6 +6618,7 @@ const falloff = (w, d) => !w.fall ? 1 : d <= w.fall[0] ? 1 : d >= w.fall[1] ? w.
 function dmgBoost(id) { const e = id === 'me' ? ME : M.ents.get(id); return e && e.boostT > 0 ? 1.5 : 1; }
 // fires one trigger pull of weapon w from org along dir (spread already applied for single shots)
 function fireShot(owner, w, org, dir, mz, spread, power) {
+  if (owner !== 'me' && typeof radarPing === 'function' && Math.hypot(org.x - ME.pos.x, org.z - ME.pos.z) < 180) radarPing(org.x, org.z);
   if (owner !== 'me' && !w.silent) { const fe = M.ents.get(owner); if (fe) fe.firedAt = performance.now(); }
   const air = owner === 'me' ? !ME.onGround : !(M.ents.get(owner) || {}).onGround;
   if (w.proj) {
@@ -7252,6 +7271,7 @@ function botSee(e, S) {
   for (const o of M.ents.values()) {
     if (o === e || !o.alive || (G.rules.teams && M.sameTeam(o.id, e.id))) continue;
     const d = o.pos.distanceTo(e.pos); if (d > S.see) continue;
+    if (o.hid && d > 7 && B.target !== o) continue;   // hiding in a bush
     const tgt = o.pos.clone().setY(o.pos.y + 1.1), to = tgt.clone().sub(eye).setY(0).normalize();
     // field of view about 120°, a bit wider up close; someone already being fought stays tracked
     if (fwd.dot(to) < (d < 8 ? -.3 : S.fov) && B.target !== o) continue;
@@ -9024,7 +9044,7 @@ function spawnEnt(e) {
 /* ---------- damage & KOs (the owner of the victim decides, everyone hears about the KO) ---------- */
 M.damage = function (attacker, target, dmg, info) {
   const T = M.ents.get(target); if (!T || !T.alive) return;
-  if (attacker === 'me' && dmg > 0) { HUD.hit(info.head, dmg >= T.hp); dmgNum(T, Math.min(dmg, T.hp), info.head); }
+  if (attacker === 'me' && dmg > 0) { HUD.hit(info.head, dmg >= T.hp); dmgNum(T, Math.min(dmg, T.hp + (T.shield || 0)), info.head, (T.shield || 0) > 0); }
   if (M.owns(target)) applyDamage(T, attacker, dmg, info);
   else NET.send({ t:'dmg', to:M.gid(target), from:M.gid(attacker), dmg, i:info });
 };
@@ -9089,11 +9109,11 @@ function myKO(V, info, streak) {
 }
 /* floating damage numbers (yellow for headshots) */
 const DMGN = { pool:[], i:0 };
-function dmgNum(T, dmg, head) {
+function dmgNum(T, dmg, head, sh) {
   if (!T || dmg <= 0) return; const p = T.pos.clone().setY(T.pos.y + (head ? 2.1 : 1.6)); p.project(camera); if (p.z > 1) return;
   let el = DMGN.pool[DMGN.i]; if (!el) { el = DMGN.pool[DMGN.i] = document.createElement('div'); el.className = 'dmgn'; $('hud').appendChild(el); }
   DMGN.i = (DMGN.i + 1) % 10;
-  el.textContent = Math.round(dmg); el.className = 'dmgn' + (head ? ' hd' : '');
+  el.textContent = Math.round(dmg); el.className = 'dmgn' + (head ? ' hd' : sh ? ' sh' : '');
   el.style.left = ((p.x * .5 + .5) * innerWidth + rnd(-18, 18)) + 'px'; el.style.top = ((-p.y * .5 + .5) * innerHeight) + 'px';
   void el.offsetWidth; el.classList.add('go');
 }
@@ -9937,24 +9957,48 @@ function medal(t, c) {
 }
 let uavWas = false;
 // radar: a small top-left map. Always shows you + teammates; a UAV adds enemies (pinged, not through walls)
-const RADAR = { cv:null, t:0 };
+const RADAR = { cv:null, t:0, pings:[] };
+// someone fired a gun: a red flash shows on the minimap for a moment (you hear where fights are)
+function radarPing(x, z) { if (RADAR.pings.length > 40) RADAR.pings.shift(); RADAR.pings.push({ x, z, t:performance.now() }); }
+// the minimap, top right: turns with you; in Battle Royale it shows towns, roads, the storm, the next safe zone and the blimp path
 function radarTick(dt) {
   RADAR.t -= dt; if (RADAR.t > 0) return; RADAR.t = .1;
   const cv = RADAR.cv || (RADAR.cv = document.getElementById('radar')); if (!cv) return;
   const on = (G.state === 'play' || G.state === 'dead') && !G.rules.test; cv.hidden = !on; if (!on) return;
-  const g = cv.getContext('2d'), W = cv.width, R = W / 2, range = 38, k = (R - 6) / range, cy = Math.cos(ME.yaw), sy = Math.sin(ME.yaw);
-  g.clearRect(0, 0, W, W);
-  g.fillStyle = 'rgba(12,16,24,.55)'; g.beginPath(); g.arc(R, R, R - 1, 0, 7); g.fill();
-  g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 1; g.beginPath(); g.arc(R, R, (R - 6) / 2, 0, 7); g.stroke();
-  g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 2; g.beginPath(); g.arc(R, R, R - 2, 0, 7); g.stroke();
-  const dot = (e, col, sz) => { const dx = e.pos.x - ME.pos.x, dz = e.pos.z - ME.pos.z; let x = dx * cy - dz * sy, y = dx * sy + dz * cy; const L = Math.hypot(x, y) * k; if (L > R - 6) { x *= (R - 6) / L; y *= (R - 6) / L; } else { x *= k; y *= k; } g.fillStyle = col; g.beginPath(); g.arc(R + x, R + y, sz, 0, 7); g.fill(); };
-  for (const e of M.ents.values()) {
-    if (e === ME || !e.alive) continue;
-    const mate = G.rules.teams && M.sameTeam(e.id, 'me');
-    if (mate) dot(e, '#4fc3ff', 3.5);
-    else if (MEDAL.uavT > 0) dot(e, '#ff4d4d', 3.5);   // enemies only while your UAV is up
+  const br = !!(G.rules.br && typeof BR !== 'undefined' && BR.on), g = cv.getContext('2d'), W = cv.width, R = W / 2, range = br ? 160 : 40, k = (R - 8) / range, cy = Math.cos(ME.yaw), sy = Math.sin(ME.yaw);
+  const map = (x, z) => { const dx = x - ME.pos.x, dz = z - ME.pos.z; return [R + (dx * cy - dz * sy) * k, R + (dx * sy + dz * cy) * k]; };
+  g.clearRect(0, 0, W, W); g.save(); g.beginPath(); g.arc(R, R, R - 3, 0, 7); g.clip();
+  g.fillStyle = br ? 'rgba(52,96,54,.88)' : 'rgba(12,16,24,.6)'; g.fillRect(0, 0, W, W);
+  if (br) {
+    // hills, roads and towns
+    for (const [hx, hz, r, hh] of BR.hills || []) { const [x, y] = map(hx, hz); if (Math.abs(x - R) > R + r * k) continue; g.fillStyle = `rgba(150,200,110,${Math.min(.5, hh / 40)})`; g.beginPath(); g.arc(x, y, r * k, 0, 7); g.fill(); }
+    g.strokeStyle = 'rgba(205,175,120,.9)'; g.lineWidth = 3; for (const [a1, b1, a2, b2] of BR.roads || []) { const [x1, y1] = map(a1, b1), [x2, y2] = map(a2, b2); g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); }
+    if (BR.river) { g.strokeStyle = 'rgba(70,150,230,.95)'; g.lineWidth = Math.max(3, BR.river.w * k); g.beginPath(); BR.river.pts.forEach(([x0, z0], i) => { const [x, y] = map(x0, z0); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); }
+    for (const p of BR.pois) { const [x, y] = map(p.x, p.z); if (Math.hypot(x - R, y - R) > R + 40) continue; g.fillStyle = 'rgba(220,200,160,.85)'; g.beginPath(); g.arc(x, y, (p.big ? 40 : p.lm ? 14 : 24) * k, 0, 7); g.fill();
+      g.fillStyle = '#fff'; g.font = 'bold 15px system-ui'; g.textAlign = 'center'; g.fillText(p.n, x, y - (p.big ? 40 : 20) * k - 4); }
+    // storm: purple outside the circle, white dashed next circle
+    const S = BR.storm;
+    if (S) { const [sx, sz] = map(S.cx, S.cz); g.fillStyle = 'rgba(140,60,220,.45)'; g.beginPath(); g.rect(0, 0, W, W); g.arc(sx, sz, S.r * k, 0, Math.PI * 2, true); g.fill('evenodd');
+      g.strokeStyle = '#c07bff'; g.lineWidth = 3; g.beginPath(); g.arc(sx, sz, S.r * k, 0, 7); g.stroke();
+      if (S.nr != null && S.t < 1e8) { const [nx, nz] = map(S.nx, S.nz); g.strokeStyle = '#fff'; g.lineWidth = 2; g.setLineDash([7, 5]); g.beginPath(); g.arc(nx, nz, S.nr * k, 0, 7); g.stroke(); g.setLineDash([]); } }
+    if (BR.bus && (BR.phase === 'bus' || ME.inBus)) { const [x1, y1] = map(BR.bus.a.x, BR.bus.a.z), [x2, y2] = map(BR.bus.b.x, BR.bus.b.z); g.strokeStyle = '#ffd23f'; g.lineWidth = 3; g.setLineDash([10, 6]); g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); g.setLineDash([]); }
+  } else {
+    g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 2; g.beginPath(); g.arc(R, R, (R - 8) / 2, 0, 7); g.stroke();
   }
-  g.fillStyle = '#fff'; g.beginPath(); g.moveTo(R, R - 7); g.lineTo(R - 5, R + 5); g.lineTo(R + 5, R + 5); g.closePath(); g.fill();
+  // gunfire flashes
+  const now = performance.now(); RADAR.pings = RADAR.pings.filter(p => now - p.t < 1500);
+  for (const p of RADAR.pings) { let [x, y] = map(p.x, p.z); const L = Math.hypot(x - R, y - R); if (L > R - 12) { x = R + (x - R) * (R - 12) / L; y = R + (y - R) * (R - 12) / L; } const a = 1 - (now - p.t) / 1500; g.fillStyle = `rgba(255,70,70,${a})`; g.beginPath(); g.arc(x, y, 6 + 6 * (1 - a), 0, 7); g.fill(); }
+  for (const e of M.ents.values()) {
+    if (e === ME || !e.alive || e.inBus) continue;
+    const mate = G.rules.teams && M.sameTeam(e.id, 'me'), show = mate || MEDAL.uavT > 0;
+    if (!show) continue; let [x, y] = map(e.pos.x, e.pos.z); const L = Math.hypot(x - R, y - R); if (L > R - 10) { x = R + (x - R) * (R - 10) / L; y = R + (y - R) * (R - 10) / L; }
+    g.fillStyle = mate ? '#4fc3ff' : '#ff4d4d'; g.beginPath(); g.arc(x, y, 6, 0, 7); g.fill();
+  }
+  g.restore();
+  g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 4; g.beginPath(); g.arc(R, R, R - 3, 0, 7); g.stroke();
+  // N marker on the rim and your arrow in the middle
+  { const a = -ME.yaw, nx = R + Math.sin(a) * (R - 16) * -1, ny = R - Math.cos(a) * (R - 16); g.fillStyle = '#ffd23f'; g.font = 'bold 20px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('N', R - Math.sin(-ME.yaw) * (R - 18), R - Math.cos(-ME.yaw) * (R - 18)); g.textBaseline = 'alphabetic'; }
+  g.fillStyle = '#ffd23f'; g.strokeStyle = '#000'; g.lineWidth = 3; g.beginPath(); g.moveTo(R, R - 14); g.lineTo(R - 10, R + 10); g.lineTo(R, R + 5); g.lineTo(R + 10, R + 10); g.closePath(); g.stroke(); g.fill();
 }
 function uavTick(dt) {
   MEDAL.uavT = Math.max(0, MEDAL.uavT - dt);
@@ -10097,6 +10141,32 @@ function warmShaders(guns) {
 
 // a real picture of each map (falls back to its sky/floor colours while it loads)
 function mapThumb(id) { const T = THEMES[MAPS[id].theme] || THEMES.day, h = x => '#' + x.toString(16).padStart(6, '0'); return `background:url(/models/deadeye/maps/${id}.jpg) center/cover,linear-gradient(180deg,${h(T.sky[0])} 0%,${h(T.sky[1])} 55%,${T.floor[0]} 56%,${T.floor[1]} 100%)`; }
+
+/* ---------- weapon inspect (hold Y) and a crosshair that opens up when you move or jump ---------- */
+const INSP = { t:0, xh:null, k:1 };
+addEventListener('keydown', e => { if (e.code === 'KeyY' && !e.repeat && G.state === 'play' && INSP.t <= 0) INSP.t = 2.4; });
+{
+  const _vm = vmMotion;
+  vmMotion = function (vm, w, F, dt) {
+    _vm(vm, w, F, dt);
+    // inspect: turn the gun to look at it, then flip it back. Stops if you shoot, aim, swap or reload
+    if (INSP.t > 0) {
+      if (IN.fire || IN.aim || WEAP.swapT > 0 || WEAP.reloadT > 0 || !ME.alive) INSP.t = 0;
+      else {
+        INSP.t -= dt; const u = 1 - INSP.t / 2.4, e = Math.sin(Math.min(1, u * 1.25) * Math.PI);
+        const flip = u > .45 && u < .8 ? Math.sin((u - .45) / .35 * Math.PI) : 0;
+        vm.rotation.y += e * 1.15; vm.rotation.z += e * .45 + flip * .6; vm.rotation.x -= e * .25 + flip * .3;
+        vm.position.x -= e * .06; vm.position.y += e * .03; vm.position.z += e * .03;
+      }
+    }
+    // dynamic crosshair: wide while running or in the air, tight when aiming
+    const xh = INSP.xh || (INSP.xh = $('xh')); if (!xh) return;
+    const hs = Math.hypot(ME.vel.x, ME.vel.z), ads = WEAP.scope || 0;
+    let k = 1 + Math.min(1, hs / 10) * .55 + (ME.onGround ? 0 : .7) + (ME.slide > 0 ? .3 : 0) + (IN.fire ? .2 : 0); k = lerp(k, .7, ads);
+    INSP.k = lerp(INSP.k, k, Math.min(1, dt * 14));
+    if (Math.abs((xh._k || 0) - INSP.k) > .01) { xh._k = INSP.k; xh.style.transform = `translate(-50%,-50%) scale(${INSP.k.toFixed(3)})`; }
+  };
+}
 
 /* ================= 1v1 Duels: rounds, first to 5. Each round both players get the same random loadout, one life each ================= */
 const DUEL_MAPS = ['arena', 'brawl', 'onyx', 'editor', 'sandbox', 'playground', 'backrooms', 'chess', 'graveyard', 'museum', 'delta', 'iceberg'];
@@ -10424,8 +10494,8 @@ function propFlush() {
   for (const [key, Ms] of PROPI.list) {
     const name = key.replace('@far', ''), lod = key.endsWith('@far') ? 'far' : LOD_FAR[name] && propInfo(LOD_FAR[name]) ? 'near' : null, inf = propInfo(name);
     // split into 80 m squares so the camera can skip the ones behind you
-    const small = /n-grass|n-flower|q-Clover|n-mushroom|q-Fern|q-Flower|n-plant|q-Bush/.test(name), furn = name.startsWith('f-'), CS = furn ? 100 : small ? 200 : 400;   // bigger squares = far fewer objects for the browser to juggle
-    const reach = furn ? 70 : small ? 140 : name.startsWith('k-') ? 300 : name.startsWith('b-') ? 520 : 640;   // how far away each kind is still drawn
+    const small = /n-grass|n-flower|q-Clover|n-mushroom|q-Fern|q-Flower|n-plant|q-Bush|x-hbush|x-fence|x-wall/.test(name), furn = name.startsWith('f-'), CS = furn ? 100 : small ? 200 : 400;   // bigger squares = far fewer objects for the browser to juggle
+    const reach = furn ? 70 : small ? 140 : name.startsWith('k-') ? 300 : /x-car|x-lamp/.test(name) ? 320 : name.startsWith('b-') ? 520 : 640;   // how far away each kind is still drawn
     const cells = new Map(); for (const M of Ms) { const k = Math.floor(M.elements[12] / CS) + ',' + Math.floor(M.elements[14] / CS); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(M); }
     const tinted = Ms.some(q => q.col != null);
     for (const L of cells.values()) {
@@ -10462,7 +10532,8 @@ function brGrass(H, R) {
   for (let i = 0; i < N; i++) {
     if (i % 12 === 0) { cx = (R() * 2 - 1) * (H - 4); cz = (R() * 2 - 1) * (H - 4); town = BR.pois.some(p => Math.abs(p.x - cx) < 70 && Math.abs(p.z - cz) < 70); }
     const x = cx + (R() - .5) * 5, z = cz + (R() - .5) * 5;
-    if (town && floorAt(x, z, 1, 0) > .05) continue;   // only towns have floors to keep grass out of (saves a lot of loading time)
+    if (town && floorAt(x, z, 1, 0) > .05) continue;
+    if (BR.river && Math.abs(z - BR.river.zc) < 90 && (typeof brRiverD === 'function' ? brRiverD(x, z) : 1e9) < 11) continue;   // only towns have floors to keep grass out of (saves a lot of loading time)
     const r = R();
     if (r < .8) prop(G[Math.floor(R() * 3)], x, 0, z, .35 + R() * .3, R() * 6);
     else if (r < .95) prop(F[Math.floor(R() * 3)], x, 0, z, .35 + R() * .2, R() * 6);
@@ -10481,11 +10552,12 @@ function brRock(x, z, s, R) {
 }
 // is this rectangle clear of solid things and of every doorway's path?
 function brDoorClear(x0, x1, z0, z1) { return !(BR.doorZones || []).some(d => x1 > d[0] && x0 < d[1] && z1 > d[2] && z0 < d[3]); }
-function brFree(x0, x1, z0, z1) { if ((BR.doorZones || []).some(d => x1 > d[0] && x0 < d[1] && z1 > d[2] && z0 < d[3])) return false; return freeRect(x0, x1, z0, z1, 0); }
+function brFree(x0, x1, z0, z1) { if (typeof brRiverD === 'function' && BR.river && brRiverD((x0 + x1) / 2, (z0 + z1) / 2) < 16 + Math.max(x1 - x0, z1 - z0) / 2) return false; if ((BR.doorZones || []).some(d => x1 > d[0] && x0 < d[1] && z1 > d[2] && z0 < d[3])) return false; return freeRect(x0, x1, z0, z1, 0); }
 function buildIsland() {
   let seed = 9173; const R = () => (seed = (seed * 16807) % 2147483647) / 2147483647, rr = (a, b) => a + R() * (b - a);   // same seed every time: the island never changes
   const H = WORLD.hx;
   BR.cull = []; BR.houses = []; BR.kits = []; BR.doorZones = [];
+  SG.off = false; SG.n = -1; SG.map = null;   // use the nearby-blocks grid while building too: the island has thousands of blocks
   // grassy ground and the sea around the island
   WORLD.hills = null;
   if (typeof water === 'function') water(-3, -H * 3, H * 3, -H * 3, H * 3, 0x2b9be8);
@@ -10507,11 +10579,12 @@ function buildIsland() {
       const a = Math.atan2(dx, dz), mx = t.x + dx / D * (r0 + L / 2), mz = t.z + dz / D * (r0 + L / 2); BR.roads.push([t.x, t.z, o.x, o.z]);
       const rd = new THREE.Mesh(uvTile(new THREE.PlaneGeometry(3.6, L), 1, Math.round(L / 3.6)), brMat('dirt')); rd.rotation.set(-Math.PI / 2, 0, a); rd.position.set(mx, .02, mz); rd.receiveShadow = SET.shadows; ARENA.add(rd); }
   });
+  if (typeof brExtrasEarly === 'function') brExtrasEarly(towns, H);
   towns.forEach((t, i) => {
     const px = t.x, pz = t.z, big = t.big;
     // a cobbled square in the middle of town
     { const r = big ? 26 : 16, pl = new THREE.Mesh(uvTile(new THREE.CircleGeometry(r, 40), r / 1.5), brMat('stone')); pl.rotation.x = -Math.PI / 2; pl.position.set(px, .03, pz); pl.receiveShadow = SET.shadows; ARENA.add(pl); }
-    BR.pois.push({ n:POI_NAMES[i % POI_NAMES.length], x:px, z:pz, big });
+    BR.pois.push({ n:POI_NAMES[i % POI_NAMES.length], x:px, z:pz, big, r:i === 0 ? 86 : 0 });   // the middle city keeps a wide ring clear for its towers
     // walk-in houses with furniture
     const n = big ? 8 : 4 + (R() < .5 ? 1 : 0);
     for (let k = 0; k < n; k++) {
@@ -10543,7 +10616,7 @@ function buildIsland() {
   for (let gx = -3; gx <= 2; gx++) for (let gz = -3; gz <= 2; gz++) {
     if (R() < .12) continue;
     const x = (gx + .5) * GAP + rr(-GAP * .2, GAP * .2), z = (gz + .5) * GAP + rr(-GAP * .2, GAP * .2);
-    if (BR.pois.some(p => Math.hypot(p.x - x, p.z - z) < 140) || !freeRect(x - 14, x + 14, z - 14, z + 14, 0)) continue;
+    if ((typeof brRiverD === 'function' ? brRiverD(x, z) : 1e9) < 45 || BR.pois.some(p => Math.hypot(p.x - x, p.z - z) < 140) || !freeRect(x - 14, x + 14, z - 14, z + 14, 0)) continue;
     const type = LM[(li + Math.floor(R() * 3)) % LM.length];
     brLandmark(type, x, z, R, rr); BR.pois.push({ n:LANDMARK_NAMES[li % LANDMARK_NAMES.length], x, z, big:false, lm:type }); li++;
   }
@@ -10559,7 +10632,7 @@ function buildIsland() {
   { const hills = [], keep = [...BR.pois.map(p => [p.x, p.z, p.big ? 90 : p.lm ? 45 : 65]), ...(BR.micro || []).map(m => [m[0], m[1], 30]), ...(BR.kits || []).map(k => [k.x, k.z, 16]), ...(BR.houses || []).map(h => [h.cx, h.cz, 14])];
     for (let i = 0; i < 260 && hills.length < 70; i++) {
       const r = rr(70, 200), x = rr(-H + r + 20, H - r - 20), z = rr(-H + r + 20, H - r - 20);
-      if (keep.some(([kx, kz, kr]) => Math.hypot(kx - x, kz - z) < r + kr)) continue;
+      if (keep.some(([kx, kz, kr]) => Math.hypot(kx - x, kz - z) < r + kr) || (typeof brRiverD === 'function' ? brRiverD(x, z) : 1e9) < r + 30) continue;
       hills.push([x, z, r, rr(5, 9) * r / 60]);
     }
     const res = 8, n = Math.round(H * 2 / res) + 1, h = new Float32Array(n * n); let mx = 0;
@@ -10567,6 +10640,7 @@ function buildIsland() {
       const i0 = Math.max(0, Math.floor((hx - r + H) / res)), i1 = Math.min(n - 1, Math.ceil((hx + r + H) / res)), j0 = Math.max(0, Math.floor((hz - r + H) / res)), j1 = Math.min(n - 1, Math.ceil((hz + r + H) / res));
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const d = Math.hypot(-H + i * res - hx, -H + j * res - hz); if (d < r) { const k = j * n + i; h[k] += hh * (.5 + .5 * Math.cos(Math.PI * d / r)); if (h[k] > mx) mx = h[k]; } }
     }
+    if (typeof brCarveRiver === 'function') brCarveRiver(h, n, res, H);
     WORLD.hills = { x0:-H, z0:-H, res, n, h, max:mx + .5 }; BR.hills = hills;
     // the grassy ground follows the hills
     const S = H * 2, g = new THREE.PlaneGeometry(S, S, n - 1, n - 1); g.rotateX(-Math.PI / 2);
@@ -10574,33 +10648,34 @@ function buildIsland() {
     g.computeVertexNormals(); uvTile(g, S / 5);
     const ground = new THREE.Mesh(g, brMat('grass')); ground.receiveShadow = SET.shadows; ARENA.add(ground);
     // a strip of grass past the edge so the shore does not show a gap
-    const rim = new THREE.Mesh(uvTile(new THREE.PlaneGeometry(S + 8, S + 8), (S + 8) / 5), brMat('grass')); rim.rotation.x = -Math.PI / 2; rim.position.y = -.02; ARENA.add(rim);
+    for (const [x0, x1, z0, z1] of [[-H - 4, H + 4, -H - 4, -H + 1], [-H - 4, H + 4, H - 1, H + 4], [-H - 4, -H + 1, -H, H], [H - 1, H + 4, -H, H]]) { const rim = new THREE.Mesh(uvTile(new THREE.PlaneGeometry(x1 - x0, z1 - z0), (x1 - x0) / 5, (z1 - z0) / 5), brMat('grass')); rim.rotation.x = -Math.PI / 2; rim.position.set((x0 + x1) / 2, -.02, (z0 + z1) / 2); ARENA.add(rim); }
   }
   // forests: clumps of trees with open meadows between them
   const Q = ASSETS.props && ASSETS.props['q-CommonTree_3'], TREES = Q ? ['q-CommonTree_3', 'q-CommonTree_4', 'q-CommonTree_5', 'q-Pine_1', 'q-Pine_2'] : ['n-tree_default', 'n-tree_oak', 'n-tree_fat', 'n-tree_pineTallA', 'n-tree_detailed'];
   let trees = 0; const maxT = Q ? 3200 : 5500;
   for (let c = 0; c < 320 && trees < maxT; c++) {
     const fx = rr(-H + 30, H - 30), fz = rr(-H + 30, H - 30), fr = rr(35, 90), pine = R() < .4;
-    if (BR.pois.some(p => Math.hypot(p.x - fx, p.z - fz) < (p.big ? 55 : 40))) continue;
+    if (BR.pois.some(p => Math.hypot(p.x - fx, p.z - fz) < (p.r ? p.r + 9 : p.big ? 55 : 40))) continue;
     for (let k = 0; k < fr * .45 && trees < maxT; k++) {
       const a = R() * 6.283, d = Math.sqrt(R()) * fr, x = fx + Math.cos(a) * d, z = fz + Math.sin(a) * d;
-      if (Math.abs(x) > H - 4 || Math.abs(z) > H - 4 || BR.pois.some(p => Math.hypot(p.x - x, p.z - z) < (p.big ? 46 : 34))) continue;
+      if (Math.abs(x) > H - 4 || Math.abs(z) > H - 4 || BR.pois.some(p => Math.hypot(p.x - x, p.z - z) < (p.r || (p.big ? 46 : 34))) || (BR.river && (typeof brRiverD === 'function' ? brRiverD(x, z) : 1e9) < 15)) continue;
       const nm = pine ? TREES[3 + (trees % 2)] : TREES[trees % 3];
       if (ASSETS.props) prop(nm, x, 0, z, rr(7, 11), R() * 6, Q ? .14 : .18); else tree(x, z, rr(.9, 1.5));
       trees++; if (trees % 7 === 0) BR.spots.push({ x:x + 2, y:0, z:z });
     }
   }
   // lone trees dotted over the meadows
-  for (let i = 0; i < 4000 && trees < maxT + 2200; i++) { const x = rr(-H + 6, H - 6), z = rr(-H + 6, H - 6); if (BR.pois.some(p => Math.hypot(p.x - x, p.z - z) < 40)) continue; if (ASSETS.props) prop(TREES[i % 5], x, 0, z, rr(6, 10), R() * 6, Q ? .14 : .18); trees++; }
+  for (let i = 0; i < 4000 && trees < maxT + 2200; i++) { const x = rr(-H + 6, H - 6), z = rr(-H + 6, H - 6); if (BR.pois.some(p => Math.hypot(p.x - x, p.z - z) < (p.r || (p.big ? 52 : 40))) || (BR.river && (typeof brRiverD === 'function' ? brRiverD(x, z) : 1e9) < 15)) continue; if (ASSETS.props) prop(TREES[i % 5], x, 0, z, rr(6, 10), R() * 6, Q ? .14 : .18); trees++; }
   // rocks and boulders
   for (let i = 0; i < 1500; i++) {
     const x = rr(-H + 6, H - 6), z = rr(-H + 6, H - 6), w = rr(1.6, 3.4), d = rr(1.4, 3);
-    if (BR.pois.some(p => Math.hypot(p.x - x, p.z - z) < (p.big ? 60 : 30)) || (BR.micro || []).some(m => Math.hypot(m[0] - x, m[1] - z) < 18) || !brDoorClear(x - w, x + w, z - d, z + d)) continue;
+    if (BR.pois.some(p => Math.hypot(p.x - x, p.z - z) < (p.r || (p.big ? 60 : 30))) || (BR.river && (typeof brRiverD === 'function' ? brRiverD(x, z) : 1e9) < 17) || (BR.micro || []).some(m => Math.hypot(m[0] - x, m[1] - z) < 18) || !brDoorClear(x - w, x + w, z - d, z + d)) continue;
     brRock(x, z, Math.max(w, d) * .8, R); if (i % 4 === 0) { brRock(x + w, z + rr(-1, 1), w * .6, R); brRock(x - w * .8, z + d, d * .7, R); }
     if (i % 3 === 0) BR.chestSpots.push({ x:x + w / 2 + 2, y:0, z:z });
     if (i % 2 === 0) BR.spots.push({ x:x - w - 1.5, y:0, z:z });
   }
   brGrass(H, R);
+  if (typeof brExtrasLate === 'function') brExtrasLate(H);
 }
 const LANDMARK_NAMES = ['Campfire Clearing', 'Haystack Farm', 'Fort Oakwood', 'Lookout Peak', 'Old Ruins', 'Corner Shop', 'Scout Camp', 'Sunflower Farm', 'Eagle Tower', 'Fort Pebble', 'Mossy Ruins', 'Pit Stop', 'Starlight Camp', 'Carrot Farm', 'Owl Tower', 'Fort Thunder', 'Stone Circle', 'Snack Shack', 'Firefly Camp', 'Pumpkin Farm', 'Hawk Tower', 'Fort Frost', 'Crumbly Castle', 'Gas & Go', 'Bear Camp', 'Apple Farm', 'Sky Tower', 'Fort Fizz', 'Lost Temple', 'Toy Store', 'Moon Camp', 'Corn Farm'];
 // a tiny spot in the fields: one thing to look at, a bit of loot and usually a chest
@@ -10651,7 +10726,7 @@ function brLandmark(type, x, z, R, rr) {
     for (let r = 0; r < 5; r++) { const cz = z + 6 + r * 2.4, rd = new THREE.Mesh(uvTile(new THREE.PlaneGeometry(16, 1.2), 4, 1), brMat('dirt')); rd.rotation.x = -Math.PI / 2; rd.position.set(x, .04, cz); ARENA.add(rd);
       for (let c = 0; c < 8; c++) prop(c % 2 ? 'n-grass_large' : 'n-plant_bush', x - 7 + c * 2, 0, cz, .6, R() * 6); }
     for (let k = -2; k <= 2; k++) { prop('k-fence-fortified', x + k * 4, 0, z + 19, 1.6, 0, .9); }
-    for (let k = 0; k < 4; k++) prop(k % 2 ? 'k-barrel' : 'k-box-large', x + rr(-4, 4), 0, z + rr(-2, 2), 1.2, R() * 6, .9);
+    for (let k = 0; k < 4; k++) { const cx = x + rr(-4, 4), cz = z + rr(-2, 2), rot = R() * 6; if (brDoorClear(cx - 1, cx + 1, cz - 1, cz + 1)) prop(k % 2 ? 'k-barrel' : 'k-box-large', cx, 0, cz, 1.2, rot, .9); }
     loot(-3, 1); loot(4, 2); loot(0, 13); chest(0, -1); chest(11, 2);
   } else if (type === 'fort') {
     // a wooden wall ring with a gate, a house inside
@@ -10677,7 +10752,7 @@ function brLandmark(type, x, z, R, rr) {
   } else if (type === 'shop') {
     // a lone shop or gas stop on the road with crates out front
     if (ASSETS.city) { kitBuild(SHOPS[Math.floor(R() * SHOPS.length)], x, z - 4, 9, 0); kitBuild(SHOPS[Math.floor(R() * SHOPS.length)], x + 11, z - 3, 8, -.3); }
-    for (let k = 0; k < 5; k++) prop(k % 2 ? 'k-barrel' : 'k-box-large', x - 6 + k * 2.5, 0, z + 6, 1.2, R() * 6, .9);
+    for (let k = 0; k < 5; k++) { const rot = R() * 6, cx = x - 6 + k * 2.5; if (brDoorClear(cx - 1, cx + 1, z + 5, z + 7)) prop(k % 2 ? 'k-barrel' : 'k-box-large', cx, 0, z + 6, 1.2, rot, .9); }   // never in front of a shop door
     prop('k-signpost', x - 8, 0, z + 9, 2, .4, .5);
     loot(-4, 8); loot(4, 9); chest(0, 9); chest(10, 6);
   }
@@ -10727,7 +10802,7 @@ function kitVar(i) {
   return m => { const k = m.uuid + i; if (!KITV.mats.has(k)) { const c = m.clone(); c.map = KITV.tex[i]; KITV.mats.set(k, c); } return KITV.mats.get(k); };
 }
 const SUBURB = 'abcdfhkmpt'.split('').map(c => 's-building-type-' + c), SHOPS = 'acegjl'.split('').map(c => 'c-building-' + c), TOWERS = ['c-building-skyscraper-a', 'c-building-skyscraper-c'];
-defMap('island', 'Battle Island', 'Battle Royale island: 3.2 km wide, spread-out towns, forests and open fields', 'grass', { hx:1600, hz:1600, big:true, navStep:24 }, buildIsland);
+defMap('island', 'Battle Island', 'Battle Royale island: 3.2 km wide, spread-out towns, forests and open fields', 'grass', { hx:1600, hz:1600, big:true, navStep:24 }, () => buildIsland());
 
 // a fresh copy of a Kenney model, sized so its biggest side (or height with byH) is `size`, sitting on y=0 and centred
 function kClone(name, size, byH) {
@@ -11250,7 +11325,8 @@ function brMapDraw() {
       return g;
     }
     if (!(G.rules && G.rules.br && w.id === 'axe' && ASSETS.props && ASSETS.props['k-tool-pickaxe'] && !third)) return _gm(w, camo, third);
-    const pk = kClone(typeof SHOP !== 'undefined' && ASSETS.props[SHOP.get('pick')] ? SHOP.get('pick') : 'k-tool-pickaxe', .5, true);   // the pickaxe from your Locker pk.rotation.x = -Math.PI / 2; pk.position.z = .12;   // handle points forward, head at the far end
+    const pk = kClone(typeof SHOP !== 'undefined' && ASSETS.props[SHOP.get('pick')] ? SHOP.get('pick') : 'k-tool-pickaxe', .5, true);   // the pickaxe from your Locker
+    pk.rotation.x = -Math.PI / 2; pk.position.z = .12;   // handle points forward, head at the far end
     const r = new THREE.Group(); r.add(pk); r.rotation.x = .95;
     const g = new THREE.Group(); g.add(r); g.userData = { muz:.7, grip:[0, 0], fore:null, s:1, custom:true };
     if (!third && typeof fpArms === 'function') fpArms(g, { s:1, grip:[0, 0], fore:null, knife:true });
@@ -11428,16 +11504,7 @@ function brMapDraw() {
   };
   const _top = HUD.top;
   HUD.top = function () { if (!G.rules.br) return _top.call(this); brTopHUD(); $('hillI').hidden = true; };
-  // radar: storm circle and the next safe zone
-  const _rt = radarTick;
-  radarTick = function (dt) {
-    _rt(dt); if (!G.rules.br || !BR.storm) return;
-    const cv = RADAR.cv; if (!cv || cv.hidden) return;
-    const g = cv.getContext('2d'), W = cv.width, R = W / 2, range = 38, k = (R - 6) / range, cy = Math.cos(ME.yaw), sy = Math.sin(ME.yaw), S = BR.storm;
-    const circ = (x, z, r, col, lw) => { const dx = x - ME.pos.x, dz = z - ME.pos.z; g.save(); g.beginPath(); g.arc(R, R, R - 2, 0, 7); g.clip(); g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); g.arc(R + (dx * cy - dz * sy) * k, R + (dx * sy + dz * cy) * k, r * k, 0, 7); g.stroke(); g.restore(); };
-    circ(S.cx, S.cz, S.r, 'rgba(190,120,255,.95)', 2.5);
-    if (S.t < 1e8) circ(S.nx, S.nz, S.nr, 'rgba(255,255,255,.9)', 1.5);
-  };
+  // (the minimap in fx.js draws the storm, towns and blimp path itself)
   // the result screen shows your placement
   const _em = endMatch;
   endMatch = function (win) {
@@ -11482,6 +11549,332 @@ document.addEventListener('pointerdown', e => {
   else if (b.id === 'brEditB') brEdit();
   else if (b.id === 'brMap') brMapOpen(false);
 }, true);
+
+/* ================= Battle Island, fuller: a river with bridges, the Cargo Yard, rocky cliffs,
+   tall towers in the middle city, parked cars, streetlamps, low walls, fences and bushes you can hide in.
+   Everything uses its own seeded random numbers, so every player builds exactly the same island. ================= */
+const BRX = { seed:4242 };
+const xr = () => (BRX.seed = (BRX.seed * 16807) % 2147483647) / 2147483647, xrr = (a, b) => a + xr() * (b - a);
+
+/* ---------- little models, made once and drawn with instancing like the Kenney props ---------- */
+function xMat(hex, o) { o = o || {}; return SET.q >= 1 ? new THREE.MeshStandardMaterial(Object.assign({ color:hex, roughness:.7, metalness:0 }, o)) : new THREE.MeshLambertMaterial(Object.assign({ color:hex }, o.emissive ? { emissive:o.emissive } : {})); }
+function xPart(g, geo, mat, x, y, z, rx, ry, rz) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx || 0, ry || 0, rz || 0); g.add(m); return m; }
+const BOX = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+// squash a model's parts into one mesh with vertex colours (keeps draw calls low on iPad)
+function xFlat(g, flat) {
+  g.updateMatrixWorld(true); const pos = [], nor = [], col = [];
+  g.traverse(m => { if (!m.isMesh) return; const geo = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()); geo.applyMatrix4(m.matrixWorld);
+    const c = m.material.color.clone(); if (m.material.emissive) c.add(m.material.emissive); if (renderer.outputEncoding === THREE.sRGBEncoding) c.convertSRGBToLinear();   // vertex colours are linear
+    const P = geo.attributes.position, N = geo.attributes.normal; for (let i = 0; i < P.count; i++) { pos.push(P.getX(i), P.getY(i), P.getZ(i)); nor.push(N.getX(i), N.getY(i), N.getZ(i)); col.push(c.r, c.g, c.b); } geo.dispose(); });
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.userData.keep = true;
+  const key = flat ? 'vf' : 'v'; BRX[key] = BRX[key] || (SET.q >= 1 ? new THREE.MeshStandardMaterial({ vertexColors:true, roughness:flat ? .9 : .6, metalness:flat ? 0 : .1, flatShading:!!flat }) : new THREE.MeshLambertMaterial({ vertexColors:true, flatShading:!!flat }));
+  const out = new THREE.Group(); out.add(new THREE.Mesh(geo, BRX[key])); return out;
+}
+function xModels() {
+  if (BRX.made || !ASSETS.props) return; BRX.made = true;
+  const P = ASSETS.props, dark = xMat(0x22252b, { roughness:.9 }), glass = xMat(0x9fd3ff, { roughness:.15, metalness:.2 }), chrome = xMat(0xc9ced6, { roughness:.35, metalness:.5 });
+  const head = xMat(0xfff4c2, { emissive:0xffe9a0 }), tail = xMat(0xff4040, { emissive:0x801010 });
+  // cars: five paint colours, chunky and friendly
+  [0xe74c3c, 0x3b82f6, 0xf5c242, 0xf2f2f2, 0x3fae6a].forEach((c, i) => {
+    const g = new THREE.Group(), paint = xMat(c, { roughness:.35, metalness:.15 });
+    xPart(g, BOX(1.9, .7, 4.3), paint, 0, .62, 0);
+    xPart(g, BOX(1.7, .62, 2.3), glass, 0, 1.28, .15);
+    xPart(g, BOX(1.74, .1, 2.2), paint, 0, 1.62, .15);
+    for (const z of [-.85, 1.15]) xPart(g, BOX(1.74, .62, .14), paint, 0, 1.28, z);   // pillars
+    xPart(g, BOX(2, .22, .2), chrome, 0, .42, -2.16); xPart(g, BOX(2, .22, .2), chrome, 0, .42, 2.16);
+    for (const x of [-.65, .65]) { xPart(g, BOX(.38, .16, .06), head, x, .74, -2.16); xPart(g, BOX(.38, .16, .06), tail, x, .74, 2.16); }
+    const wh = new THREE.CylinderGeometry(.4, .4, .32, 14);
+    for (const [x, z] of [[-.92, -1.35], [.92, -1.35], [-.92, 1.35], [.92, 1.35]]) { xPart(g, wh, dark, x, .4, z, 0, 0, Math.PI / 2); xPart(g, new THREE.CylinderGeometry(.2, .2, .34, 10), chrome, x, .4, z, 0, 0, Math.PI / 2); }
+    P['x-car' + i] = xFlat(g);
+  });
+  // shipping containers with ribbed sides
+  [0xc0392b, 0x2e86de, 0x27ae60, 0xe67e22, 0x16a085, 0x8e44ad].forEach((c, i) => {
+    const g = new THREE.Group(), m = xMat(c, { roughness:.6, metalness:.25 }), rib = xMat(new THREE.Color(c).multiplyScalar(.75).getHex(), { roughness:.6, metalness:.25 });
+    xPart(g, BOX(2.44, 2.59, 6.06), m, 0, 1.295, 0);
+    for (let k = 0; k < 14; k++) { const z = -2.8 + k * .43; xPart(g, BOX(2.52, 2.4, .12), rib, 0, 1.3, z); }
+    xPart(g, BOX(2.5, .14, 6.1), rib, 0, 2.55, 0); xPart(g, BOX(2.5, .14, 6.1), rib, 0, .07, 0);
+    for (const x of [-.45, .45]) xPart(g, BOX(.06, 2.3, .08), chrome, x, 1.3, 3.06);
+    P['x-cont' + i] = xFlat(g);
+  });
+  // streetlamp
+  { const g = new THREE.Group(), pole = xMat(0x3a4048, { roughness:.5, metalness:.4 });
+    xPart(g, new THREE.CylinderGeometry(.09, .13, 5.2, 8), pole, 0, 2.6, 0); xPart(g, BOX(.1, .1, 1.3), pole, 0, 5.15, .6);
+    xPart(g, BOX(.42, .18, .62), pole, 0, 5.05, 1.2); xPart(g, BOX(.34, .06, .5), xMat(0xfff2b0, { emissive:0xffe08a }), 0, 4.95, 1.2);
+    xPart(g, new THREE.CylinderGeometry(.22, .26, .3, 8), pole, 0, .15, 0); P['x-lamp'] = xFlat(g); }
+  // a big round bush you can hide in
+  { const g = new THREE.Group(), lf = [xMat(0x3f8f3a, { roughness:.9, flatShading:true }), xMat(0x4fa346, { roughness:.9, flatShading:true }), xMat(0x2f7a30, { roughness:.9, flatShading:true })];
+    // one big leafy dome (from inside it you can see out: its faces only show from outside) and small clumps round the bottom
+    const dome = xPart(g, new THREE.IcosahedronGeometry(1.4, 1), lf[1], 0, .95, 0); dome.scale.set(1, .8, 1);
+    [[1.15, .4, .35], [-1.1, .42, -.3], [.3, .38, -1.15], [-.35, .4, 1.12]].forEach(([x, y, z], k) => xPart(g, new THREE.IcosahedronGeometry(.55, 0), lf[k % 2 ? 0 : 2], x, y, z));
+    P['x-hbush'] = xFlat(g, true); }
+  // a gantry crane
+  { const g = new THREE.Group(), y = xMat(0xf2c12e, { roughness:.5, metalness:.3 });
+    for (const x of [-9, 9]) for (const z of [-1.5, 1.5]) xPart(g, BOX(.7, 16, .7), y, x, 8, z);
+    xPart(g, BOX(20, 1.2, 1.2), y, 0, 16.4, -1.5); xPart(g, BOX(20, 1.2, 1.2), y, 0, 16.4, 1.5);
+    xPart(g, BOX(2.6, 1.6, 3.6), y, 2, 15.4, 0); xPart(g, new THREE.CylinderGeometry(.04, .04, 8, 4), dark, 2, 10.6, 0);
+    for (const x of [-9, 9]) xPart(g, BOX(.5, .5, 3.4), y, x, 1, 0);
+    P['x-crane'] = xFlat(g); }
+  // a wooden fence piece (4 m) and a stone wall piece (4 m)
+  { const g = new THREE.Group(), w = xMat(0xa8743f, { roughness:.9 });
+    for (const x of [-1.95, 0, 1.95]) xPart(g, BOX(.16, 1.2, .16), w, x, .6, 0);
+    xPart(g, BOX(4, .14, .07), w, 0, .45, 0); xPart(g, BOX(4, .14, .07), w, 0, .95, 0); P['x-fence'] = xFlat(g); }
+  { const g = new THREE.Group(), st = xMat(0xa6a092, { roughness:.95, flatShading:true }), st2 = xMat(0x8f8a7d, { roughness:.95 });
+    for (let k = 0; k < 5; k++) xPart(g, BOX(.84, .5, .62), k % 2 ? st : st2, -1.6 + k * .8, .25, 0);
+    for (let k = 0; k < 4; k++) xPart(g, BOX(.84, .5, .6), k % 2 ? st2 : st, -1.2 + k * .8, .74, 0);
+    xPart(g, BOX(4.05, .1, .66), st2, 0, 1.02, 0); P['x-wall'] = xFlat(g, true); }
+}
+
+/* ---------- the river ---------- */
+// one river across the island, between the rows of towns, bending around them
+function brRiverPlan(towns, H) {
+  const GAP = H * .27, zc = GAP * .5, pts = [];
+  for (let x = -H - 30; x <= H + 30; x += 40) pts.push([x, zc + 30 * Math.sin(x / 190 + .7) + 14 * Math.sin(x / 63 + 1.3)]);
+  for (const p of pts) for (const t of towns) {
+    if (Math.abs(t.x - p[0]) > 110) continue; const need = t.big ? 100 : 82;
+    if (t.z < zc && p[1] < t.z + need) p[1] = t.z + need; if (t.z > zc && p[1] > t.z - need) p[1] = t.z - need;
+  }
+  for (let it = 0; it < 2; it++) for (let i = 1; i < pts.length - 1; i++) pts[i][1] = (pts[i - 1][1] + pts[i][1] * 2 + pts[i + 1][1]) / 4;
+  const zs = pts.map(p => p[1]);
+  BR.river = { pts, w:20, zc, z0:Math.min(...zs), z1:Math.max(...zs) };
+}
+// how far a point is from the middle of the river
+function brRiverD(x, z) {
+  const R = BR.river; if (!R || z < R.z0 - 120 || z > R.z1 + 120) return 1e9;
+  const P = R.pts, i = Math.max(0, Math.min(P.length - 2, Math.floor((x - P[0][0]) / 40)));
+  let best = 1e9;
+  for (let k = Math.max(0, i - 1); k <= Math.min(P.length - 2, i + 1); k++) {
+    const [ax, az] = P[k], [bx2, bz] = P[k + 1], dx = bx2 - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+    best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t));
+  }
+  return best;
+}
+// dig the river bed into the ground's height grid (about 2.8 m deep in the middle)
+function brCarveRiver(h, n, res, H) {
+  if (!BR.river) return;
+  for (let j = 0; j < n; j++) { const z = -H + j * res; if (z < BR.river.z0 - 30 || z > BR.river.z1 + 30) continue;
+    for (let i = 0; i < n; i++) { const d = brRiverD(-H + i * res, z); if (d < 17) h[j * n + i] -= 2.8 * (.5 + .5 * Math.cos(Math.PI * d / 17)); } }
+}
+// the water ribbon along the river
+function brRiverWater() {
+  const P = BR.river.pts, v = [], idx = [], W = 13, y = -.9;
+  P.forEach(([x, z], i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1, nx = -dz / L, nz = dx / L;
+    v.push(x + nx * W, y, z + nz * W, x - nx * W, y, z - nz * W); if (i) { const k = i * 2; idx.push(k - 2, k, k - 1, k - 1, k, k + 1); } });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setIndex(idx); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, waterMat(0x2f9be0)); m.userData.water = true; ARENA.add(m); WATER.list.push(m);
+}
+// a wooden bridge wherever a road crosses the river
+function brBridges() {
+  const wood = mt(0x9a6a3a, .9), rail = mt(0x6e4a28, .9), P = BR.river.pts; BR.bridges = [];
+  for (const [ax, az, bx2, bz] of BR.roads || []) {
+    for (let k = 0; k < P.length - 1; k++) {
+      const [px, pz] = P[k], [qx, qz] = P[k + 1], rx = bx2 - ax, rz = bz - az, sx = qx - px, sz = qz - pz, den = rx * sz - rz * sx; if (Math.abs(den) < 1e-6) continue;
+      const t = ((px - ax) * sz - (pz - az) * sx) / den, u = ((px - ax) * rz - (pz - az) * rx) / den; if (t < 0 || t > 1 || u < 0 || u > 1) continue;
+      const cx = ax + rx * t, cz = az + rz * t, L = Math.hypot(rx, rz), dx = rx / L, dz = rz / L, a = Math.atan2(dx, dz), len = 34;
+      BR.bridges.push([cx, cz, a]);
+      addGeo(new THREE.BoxGeometry(4.6, .35, len), wood, cx, .15, cz, 0, a, 0);
+      for (const sd of [-1, 1]) { const ox = dz * 2.2 * sd, oz = -dx * 2.2 * sd;   // side rails and posts
+        addGeo(new THREE.BoxGeometry(.14, .14, len), rail, cx + ox, 1.15, cz + oz, 0, a, 0);
+        for (let q = -len / 2; q <= len / 2; q += 3.4) addGeo(new THREE.BoxGeometry(.18, 1.1, .18), rail, cx + ox + dx * q, .8, cz + oz + dz * q, 0, a, 0); }
+      for (const q of [-9, 0, 9]) addGeo(new THREE.CylinderGeometry(.35, .35, 3.4, 8), rail, cx + dx * q, -1.6, cz + dz * q);   // legs in the water
+      // walkable deck: small square steps along the line (the game's solid boxes cannot turn)
+      for (let q = -len / 2; q <= len / 2; q += 1) box(cx + dx * q - 1.3, cx + dx * q + 1.3, -.05, .32, cz + dz * q - 1.3, cz + dz * q + 1.3, null, { hidden:true, pen:0 });
+    }
+  }
+}
+
+/* ---------- the Cargo Yard: containers, a crane, warehouses ---------- */
+function brCargoYard(x, z) {
+  const conc = mt(0xd2cec4, .95), steel = mt(0xc4ccd6, .7), roofM = mt(0x9aa6b4, .7), loot = (dx, dz, y) => BR.spots.push({ x:x + dx, y:y || 0, z:z + dz }), chest = (dx, dz, y) => BR.chestSpots.push({ x:x + dx, y:y || 0, z:z + dz });
+  bx(x - 40, x + 40, -.6, .06, z - 32, z + 32, conc, { curb:false, ao:false, bevel:.04 });   // concrete yard
+  // two warehouses with big doors at both ends, crates and a chest inside
+  for (const [wx, wz] of [[x - 22, z - 16], [x - 22, z + 16]]) {
+    const W = 11, D = 7, Hh = 7.5, t = .4, door = 2.8;
+    for (const sd of [-1, 1]) { bx(wx - W, wx + W, 0, Hh, wz + sd * D - t / 2, wz + sd * D + t / 2, steel); }
+    for (const sd of [-1, 1]) { const ex = wx + sd * W; bx(ex - t / 2, ex + t / 2, 0, Hh, wz - D, wz - door, steel); bx(ex - t / 2, ex + t / 2, 0, Hh, wz + door, wz + D, steel); bx(ex - t / 2, ex + t / 2, 4.6, Hh, wz - door, wz + door, steel);
+      BR.doorZones.push([ex - 3, ex + 3, wz - door, wz + door]); }
+    slab(wx - W - .3, wx + W + .3, wz - D - .3, wz + D + .3, Hh + .35, roofM, .35);
+    for (let k = 0; k < 4; k++) prop(k % 2 ? 'k-barrel' : 'k-box-large', wx - 7 + k * 4.5, .06, wz + (k % 2 ? 4.5 : -4.5), 1.3, k, .9);
+    BR.chestSpots.push({ x:wx, y:.06, z:wz }); BR.spots.push({ x:wx - 5, y:.06, z:wz }, { x:wx + 5, y:.06, z:wz + 1 });
+  }
+  // rows of containers, some stacked two or three high, with walkways between
+  let n = 0;
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 6; c++) {
+    if (xr() < .18) continue;
+    const cx = x + 2 + c * 6.4, cz = z - 24 + r * 15 + (c % 2) * 1.2, h = xr() < .25 ? 3 : xr() < .55 ? 2 : 1;
+    for (let k = 0; k < h; k++) prop('x-cont' + ((n + k * 2) % 6), cx, .06 + k * 2.59, cz, 0, 0, 0, 1);
+    box(cx - 1.22, cx + 1.22, 0, .06 + h * 2.59, cz - 3.03, cz + 3.03, null, { hidden:true, pen:0 }).harv = 'metal';
+    if (h > 1) chest(cx - x, cz - z, .06 + h * 2.59); else loot(cx - x - 3.2, cz - z);
+    n++;
+  }
+  // an open container to duck into
+  { const ox = x - 6, oz = z; bx(ox - 1.25, ox + 1.25, .06, 2.65, oz - 3.05, oz - 2.85, steel); bx(ox - 1.25, ox - 1.05, .06, 2.65, oz - 3.05, oz + 3.05, mt(0x3d95e8, .7)); bx(ox + 1.05, ox + 1.25, .06, 2.65, oz - 3.05, oz + 3.05, mt(0x3d95e8, .7));
+    slab(ox - 1.25, ox + 1.25, oz - 3.05, oz + 3.05, 2.8, mt(0x3d95e8, .7), .15); chest(-6, -1.5, .06); }
+  prop('x-crane', x + 18, .06, z - 9, 0, 0, 0, 1); prop('x-crane', x + 18, .06, z + 15, 0, 0, 0, 1);
+  for (const [cx, cz] of [[x + 9, z - 9], [x + 27, z - 9], [x + 9, z + 15], [x + 27, z + 15]]) for (const dz of [-1.5, 1.5]) box(cx - .35, cx + .35, 0, 16, cz + dz - .35, cz + dz + .35, null, { hidden:true, pen:0 });   // crane legs
+  // fence round the yard with four gates
+  for (let k = -9; k <= 9; k++) { const fx = x + k * 4.2; if (Math.abs(k) > 1) { prop('x-fence', fx, .06, z - 33, 0, 0, 0, 1); prop('x-fence', fx, .06, z + 33, 0, 0, 0, 1); box(fx - 2, fx + 2, 0, 1.2, z - 33.1, z - 32.9, null, { hidden:true }); box(fx - 2, fx + 2, 0, 1.2, z + 32.9, z + 33.1, null, { hidden:true }); } }
+  for (let k = -7; k <= 7; k++) { const fz = z + k * 4.2; if (Math.abs(k) > 1) { prop('x-fence', x - 41, .06, fz, 0, Math.PI / 2, 0, 1); prop('x-fence', x + 41, .06, fz, 0, Math.PI / 2, 0, 1); box(x - 41.1, x - 40.9, 0, 1.2, fz - 2, fz + 2, null, { hidden:true }); box(x + 40.9, x + 41.1, 0, 1.2, fz - 2, fz + 2, null, { hidden:true }); } }
+  for (const [lx, lz] of [[-38, -30], [38, -30], [-38, 30], [38, 30], [0, -30], [0, 30]]) prop('x-lamp', x + lx, .06, z + lz, 0, 0, .3, 1);
+  for (let k = 0; k < 3; k++) prop('x-car' + k, x - 32 + k * 4, .06, z, 0, 0, .95, 1);
+  loot(0, 0); loot(-10, 26); loot(12, -28); loot(30, 3); chest(-34, -26);
+  sp(x, 0, z);
+}
+
+/* ---------- Granite cliffs: three rocky steps you climb by ramps, with loot at the top ---------- */
+function brCliff(x, z, flip) {
+  const rock = mt(0xd9c6a2, .95), rock2 = mt(0xc8b48e, .95), grass = mt(0x7cc35a, .95), s = flip ? -1 : 1;
+  const tiers = [[36, 30, 7], [26, 20, 6], [15, 12, 5]]; let y = 0, ox = 0;
+  tiers.forEach(([w, d, h], i) => {
+    const cx = x + ox * s;
+    bx(cx - w / 2, cx + w / 2, y, y + h, z - d / 2, z + d / 2, i % 2 ? rock2 : rock, { bevel:.3, curb:false });
+    vb(cx - w / 2 + .05, cx + w / 2 - .05, y + h, y + h + .06, z - d / 2 + .05, z + d / 2 - .05, grass, .02);
+    // a ramp up the front of this step
+    if (i === 0) rp(cx - 4, cx + 12, z - d / 2 - 3.2, z - d / 2, 'x', 0, h, rock2);   // solid wedge ramps, like a path cut into the rock
+    else rp(cx - w / 2 + 1, cx - w / 2 + 1 + h / .42, z - d / 2 - 3.1, z - d / 2, 'x', y, y + h, rock2);
+    y += h; ox += 2;
+  });
+  // boulders round the foot, trees and loot on top
+  for (let k = 0; k < 10; k++) { const a = k / 10 * 6.283, r = 21 + xr() * 3; if (Math.sin(a) < -.45) continue; /* leave the ramp side clear */ brRock(x + Math.cos(a) * r, z + Math.sin(a) * r * .9, 1.4 + xr() * 1.4, xr); }
+  prop('q-Pine_1', x + 3 * s, y, z + 3, 9, 0, .14); prop('q-Pine_2', x - 5 * s, y - 5, z - 7, 8, 1, .14);
+  BR.chestSpots.push({ x:x + 4 * s, y, z:z - 1 }, { x:x - 10 * s, y:7, z:z + 12.6 }); BR.spots.push({ x:x + 4 * s, y, z:z + 2 }, { x:x + 16.4 * s, y:7, z:z + 12.6 }, { x:x - 14, y:0, z:z - 19 });
+}
+
+// an indoor ramp: a sloped slab with no support pillar or railings (the catwalk ramp adds both)
+function xRamp(x0, x1, z0, z1, axis, h0, h1, mat, th) {
+  SOLIDS.push({ t:'ramp', x0, x1, z0, z1, axis, h0, h1, y0:0, thick:th });
+  const L = axis === 'x' ? x1 - x0 : z1 - z0, W = axis === 'x' ? z1 - z0 : x1 - x0, dh = h1 - h0, len = Math.hypot(L, dh), ang = Math.atan2(dh, L);
+  const g = axis === 'x' ? new THREE.BoxGeometry(len, th, W) : new THREE.BoxGeometry(W, th, len);
+  if (axis === 'x') addGeo(g, mat, (x0 + x1) / 2, (h0 + h1) / 2 - th / 2, (z0 + z1) / 2, 0, 0, ang);
+  else addGeo(g, mat, (x0 + x1) / 2, (h0 + h1) / 2 - th / 2, (z0 + z1) / 2, -ang, 0, 0);
+}
+/* ---------- tall towers in the middle city: 3 or 4 floors, ramps inside, a flat roof ---------- */
+function brTower(cx, cz, floors, door) {
+  const W = 12, F = 3.6, wallM = mt([0xe9e2d6, 0xd6e4f0, 0xf0dcd2][floors % 3], .85), trim = mt(0x6b7280, .6), floorM = mt(0xb08860, .85);
+  const x0 = cx - W / 2, x1 = cx + W / 2, z0 = cz - W / 2, z1 = cz + W / 2, t = .35;
+  (BR.towers || (BR.towers = [])).push({ cx, cz, floors, door });
+  // ramps up the west side: two lanes that switch back, so you never walk over a hole
+  const lA = [x0 + .4, x0 + 3], lB = [x0 + 3, x0 + 5.6], zl = z0 + 1.6, zh = z0 + 9.6;
+  for (let f = 0; f < floors; f++) {
+    const y0 = f * F;
+    // walls: a band under the windows, a band above, pillars between; the ground floor has a door
+    const side = (a0, a1, fixed, axis, hasDoor) => {
+      const seg = (p0, p1, ya, yb) => axis === 'x' ? bx(p0, p1, ya, yb, fixed - t / 2, fixed + t / 2, wallM, { curb:false }) : bx(fixed - t / 2, fixed + t / 2, ya, yb, p0, p1, wallM, { curb:false });
+      const mid = (a0 + a1) / 2;
+      if (hasDoor) { seg(a0, mid - 1.3, y0, y0 + 1); seg(mid + 1.3, a1, y0, y0 + 1); } else seg(a0, a1, y0, y0 + 1);
+      seg(a0, a1, y0 + 2.5, y0 + F);
+      for (const p of [a0, a0 + 3.4, a1 - 3.4 - .9, a1 - .9]) if (!hasDoor || Math.abs(p + .45 - mid) > 1.8) seg(p, p + .9, y0 + 1, y0 + 2.5);
+      if (hasDoor) { seg(mid - 2.2, mid - 1.3, y0 + 1, y0 + 2.5); seg(mid + 1.3, mid + 2.2, y0 + 1, y0 + 2.5); }
+    };
+    side(x0, x1, z0, 'x', f === 0 && door === 0); side(x0, x1, z1, 'x', f === 0 && door === 1);
+    side(z0 + t / 2, z1 - t / 2, x0, 'z', false); side(z0 + t / 2, z1 - t / 2, x1, 'z', f === 0 && door === 2);
+    // the floor above (or the roof), with a hole over the ramp you come up
+    const yT = y0 + F, lane = f % 2 ? lB : lA;
+    const fl = (a, b, c, d) => { if (b - a > .05 && d - c > .05) slab(a, b, c, d, yT, f === floors - 1 ? trim : floorM, .3); };
+    fl(x0, lane[0], z0, z1); fl(lane[1], x1, z0, z1); fl(lane[0], lane[1], z0, zl); fl(lane[0], lane[1], zh, z1);
+    // the ramp: even floors go up toward +z, odd floors back toward -z
+    if (f % 2 === 0) xRamp(lane[0], lane[1], zl, zh, 'z', y0 + .02, yT, trim, .25); else xRamp(lane[0], lane[1], zl, zh, 'z', yT, y0 + .02, trim, .25);
+    // a chest and loot on every floor
+    BR.chestSpots.push({ x:x1 - 2, y:y0 + (f ? 0 : .02), z:z1 - 2 }); BR.spots.push({ x:cx + 2, y:y0 + .02, z:cz }, { x:x1 - 2.5, y:y0 + .02, z:z0 + 2.5 });
+    prop('f-table', cx + 2.5, y0 + .02, cz - 2, 0, 0, .8, .19);
+  }
+  // roof railing you can hide behind, and a loot spot up top
+  const yR = floors * F;
+  bx(x0, x1, yR, yR + 1, z0, z0 + .3, trim, { curb:false }); bx(x0, x1, yR, yR + 1, z1 - .3, z1, trim, { curb:false }); bx(x1 - .3, x1, yR, yR + 1, z0, z1, trim, { curb:false }); bx(x0, x0 + .3, yR, yR + 1, zh + .3, z1, trim, { curb:false });
+  BR.chestSpots.push({ x:cx + 2, y:yR, z:cz + 2 });
+  const dz = door === 0 ? [cx - 1.5, cx + 1.5, z0 - 4, z0] : door === 1 ? [cx - 1.5, cx + 1.5, z1, z1 + 4] : [x1, x1 + 4, cz - 1.5, cz + 1.5]; BR.doorZones.push(dz);
+}
+
+/* ---------- placed before the towns are filled in, so houses, trees and hills keep clear ---------- */
+function brExtrasEarly(towns, H) {
+  BRX.seed = 4242; xModels(); BR.towers = [];
+  brRiverPlan(towns, H);
+  const far = (x, z, d) => towns.every(t => Math.hypot(t.x - x, t.z - z) > d) && brRiverD(x, z) > 80 && (BR.roads || []).every(([ax, az, bx2, bz]) => { const dx = bx2 - ax, dz = bz - az, L2 = dx * dx + dz * dz, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)); return Math.hypot(x - ax - dx * t, z - az - dz * t) > 55; });
+  // the Cargo Yard
+  for (let i = 0; i < 400; i++) { const x = xrr(-H * .7, H * .7), z = xrr(-H * .7, H * .7); if (!far(x, z, 190)) continue;
+    brCargoYard(x, z); BR.pois.push({ n:'Cargo Yard', x, z, big:true, r:60 }); break; }
+  // four Granite Cliffs
+  const CN = ['Granite Cliffs', 'Eagle Bluff', 'Thunder Rock', 'Echo Ledge']; let c = 0;
+  for (let i = 0; i < 600 && c < 4; i++) { const x = xrr(-H * .85, H * .85), z = xrr(-H * .85, H * .85); if (!far(x, z, 170) || BR.pois.some(p => Math.hypot(p.x - x, p.z - z) < 260)) continue;
+    brCliff(x, z, c % 2); BR.pois.push({ n:CN[c], x, z, big:false, lm:'cliff', r:34 }); c++; }
+  // towers round the middle city
+  const C = towns[0]; let k = 0;
+  for (const a of [.8, 2.4, 3.9, 5.5]) { const r = 60, x = C.x + Math.cos(a) * r, z = C.z + Math.sin(a) * r;
+    const dx = C.x - x, dz = C.z - z, door = dx > 0 && Math.abs(dx) > Math.abs(dz) ? 2 : dz > 0 ? 1 : 0;
+    if (!brFree(x - 7, x + 7, z - 7, z + 7)) continue; brTower(x, z, 3 + (k++ % 2), door); }
+  BRX.city = C;
+}
+
+/* ---------- after the trees: water, bridges, cars, lamps, walls, fences and hiding bushes ---------- */
+function brExtrasLate(H) {
+  if (BR.river) { brRiverWater(); brBridges(); }
+  // keep trees out of the middle city's tower ring next time round (they were placed by distance, so just mark it)
+  const towns = BR.pois.filter(p => !p.lm && p.n !== 'Cargo Yard');
+  // streetlamps and parked cars along the roads near towns
+  for (const [ax, az, bx2, bz] of BR.roads || []) {
+    const L = Math.hypot(bx2 - ax, bz - az), dx = (bx2 - ax) / L, dz = (bz - az) / L, a = Math.atan2(dx, dz);
+    for (let q = 30, side = 1; q < L - 30; q += 32, side = -side) {
+      const nearT = q < 160 || q > L - 160, x = ax + dx * q + dz * 2.9 * side, z = az + dz * q - dx * 2.9 * side;
+      if (brRiverD(x, z) < 22 || !brDoorClear(x - .5, x + .5, z - .5, z + .5)) continue;
+      if (nearT && floorAt(x, z, 1) < .3) prop('x-lamp', x, 0, z, 0, a + (side > 0 ? -Math.PI / 2 : Math.PI / 2), .25, 1);
+      if (xr() < (nearT ? .3 : .08)) { const cx = ax + dx * (q + 12) + dz * 3.4 * side, cz = az + dz * (q + 12) - dx * 3.4 * side; if (brRiverD(cx, cz) > 24 && brFree(cx - 2.3, cx + 2.3, cz - 2.3, cz + 2.3)) prop('x-car' + Math.floor(xr() * 5), cx, 0, cz, 0, a, .9, 1); }
+    }
+  }
+  // in and around each town: cars, low stone walls, fences and hiding bushes
+  for (const t of towns) {
+    const big = t.big;
+    for (let k = 0; k < (big ? 5 : 3); k++) { const a = xr() * 6.283, r = big ? 28 + xr() * 6 : 20 + xr() * 4, x = t.x + Math.cos(a) * r, z = t.z + Math.sin(a) * r;
+      if (brFree(x - 2.4, x + 2.4, z - 2.4, z + 2.4)) prop('x-car' + Math.floor(xr() * 5), x, 0, z, 0, a + Math.PI / 2, .9, 1); }
+    for (let k = 0; k < (big ? 10 : 7); k++) { const a = k / (big ? 10 : 7) * 6.283 + xr() * .4, r = (big ? 52 : 38) + xr() * 8, x = t.x + Math.cos(a) * r, z = t.z + Math.sin(a) * r;
+      const along = Math.abs(Math.sin(a)) > Math.abs(Math.cos(a)), w = along ? [x - 2.1, x + 2.1, z - .35, z + .35] : [x - .35, x + .35, z - 2.1, z + 2.1];
+      if (!brFree(w[0] - .5, w[1] + .5, w[2] - .5, w[3] + .5) || brRiverD(x, z) < 20) continue;
+      const kind = k % 3 === 1 ? 'x-fence' : 'x-wall', y = WORLD.hills ? terrainH(x, z) : 0;
+      prop(kind, x, 0, z, 0, along ? 0 : Math.PI / 2, 0, 1); box(w[0], w[1], y, y + (kind === 'x-wall' ? 1.05 : 1.2), w[2], w[3], null, { hidden:true });
+      if (k % 2 === 0) BR.spots.push({ x:x + (along ? 0 : 1.6), y:0, z:z + (along ? 1.6 : 0) });
+      if (xr() < .7) brHideBush(x + (along ? 3.6 : 1.8), z + (along ? 1.8 : 3.6));
+    }
+  }
+  // hiding bushes out in the fields too
+  for (let i = 0; i < 2500 && (BR.hb || []).length < 520; i++) { const x = xrr(-H + 20, H - 20), z = xrr(-H + 20, H - 20);
+    if (BR.pois.some(p => Math.hypot(p.x - x, p.z - z) < (p.r || (p.big ? 50 : 30))) || brRiverD(x, z) < 15 || !brDoorClear(x - 1.4, x + 1.4, z - 1.4, z + 1.4)) continue;
+    brHideBush(x, z); if (i % 3 === 0) brHideBush(x + 2.6, z + xrr(-1, 1)); }
+  propFlush();
+}
+function brHideBush(x, z) {
+  prop('x-hbush', x, 0, z, 0, xr() * 6, 0, 1 + xr() * .15);
+  (BR.hb || (BR.hb = [])).push([x, z]); const k = Math.floor(x / 50) + ',' + Math.floor(z / 50); (BR.hbg || (BR.hbg = new Map())).has(k) || BR.hbg.set(k, []); BR.hbg.get(k).push([x, z]);
+}
+function brInBush(e) {
+  if (!BR.hbg) return false; const x = e.pos.x, z = e.pos.z, L = BR.hbg.get(Math.floor(x / 50) + ',' + Math.floor(z / 50)); if (!L) return false;
+  if (e.pos.y - (WORLD.hills ? terrainH(x, z) : 0) > .6) return false;
+  for (const [bx2, bz] of L) if ((bx2 - x) ** 2 + (bz - z) ** 2 < .95 * .95) return true; return false;
+}
+// clear the old hiding-bush list when a new island is built
+{ const _cw = brClearWorld; brClearWorld = function () { BR.hb = []; BR.hbg = new Map(); BR.bridges = []; return _cw.apply(this, arguments); }; }
+// standing in a bush hides you from bots further than 7 m, until you shoot
+const HIDE = { t:0 };
+{
+  const _ff = fireShot;
+  fireShot = function (owner, w, org, dir, mz, spread, power) { const e = M.ents.get(owner); if (e) e.shotAt = performance.now(); return _ff.apply(this, arguments); };
+}
+function brHideTick(dt) {
+  if (!G.rules.br) { document.body.classList.remove('inbush'); return; } HIDE.t -= dt; if (HIDE.t > 0) return; HIDE.t = .15; const now = performance.now();
+  for (const e of M.ents.values()) { if (!e.alive || e.inBus || e.sky) { e.hid = false; continue; } e.hid = brInBush(e) && !(now - (e.shotAt || 0) < 1500); }
+  const el = $('hideTag'); if (el) el.hidden = !ME.hid; document.body.classList.toggle('inbush', !!ME.hid);
+}
+// in the river: you wade slower
+{
+  const _mp = movePlayer;
+  movePlayer = function (dt, pad) {
+    const r = _mp(dt, pad);
+    const wet = G.rules.br && BR.river && ME.pos.y < -.7 && !ME.mantle;
+    if (wet) { const sp = Math.hypot(ME.vel.x, ME.vel.z); if (sp > 5.5) { ME.vel.x *= 5.5 / sp; ME.vel.z *= 5.5 / sp; } }
+    if (wet && !ME.wet) sfx('land', .4); ME.wet = wet;
+    return r;
+  };
+}
+{ const _st = brStormTick; brStormTick = function (dt) { _st(dt); brHideTick(dt); }; }
+// leaving a match: no leftover bush overlay
+{ const _em = endMatch; endMatch = function () { document.body.classList.remove('inbush'); const el = $('hideTag'); if (el) el.hidden = true; return _em.apply(this, arguments); }; }
 
 /* ================= Test Range: try ANY weapon or gadget for free (owned or not) on practice dummies =================
    Offline only. Dummies never shoot back and pop back up after a KO. Nothing here counts toward
@@ -11720,7 +12113,7 @@ const UI = {
       <h3>Move fast</h3><p><b>Slide</b> while running (great down ramps). <b>Bunny-hop</b> by jumping again the moment you land. Step on the green <b>jump pads</b> to fly up to the towers. You can steer in the air.</p>
       <h3>Weapons</h3><p>Snipers: <b>hold</b> fire to scope, <b>let go</b> to shoot. Every other gun fires when you press (automatics keep firing while held) and <b>right click aims down the sights</b>. The minigun spins up first; the bow fires harder the longer you draw. Melee weapons have a right-click ability (block, dash, spin, build a wall). Your gadget (grenade, jump pad, medkit, grappler…) is on <b>G</b> and recharges by itself.</p>
       <h3>Power-ups</h3><p>Glowing crystals on the map's best spots: ⚔ damage boost, ✚ health, ⛨ overshield, ➤ speed. A 5 KO streak calls in a UAV that shows enemies through walls.</p>
-      <h3>Controls</h3><div class="keys"><div><b>Keyboard + mouse</b><br>WASD move · Mouse aim · Left click fire · Right click scope / aim / ability · Space jump · Shift/C slide · 1 2 3 weapons · Q swap · G gadget · R reload · F melee · Wheel/Z zoom · Tab scores · Esc pause</div>
+      <h3>Controls</h3><div class="keys"><div><b>Keyboard + mouse</b><br>WASD move · Mouse aim · Left click fire · Right click scope / aim / ability · Space jump (jump right as you land to bunny-hop) · Shift sprint · Ctrl/C slide (sprint first for a boost) · jump at a ledge to climb it · Y inspect · 1 2 3 weapons · Q swap · G gadget · R reload · F melee · Wheel/Z zoom · Tab scores · Esc pause</div>
       <div><b>Tablet</b><br>Left thumb: move stick (anywhere on the left). Right thumb: drag to look. Hold <b>FIRE</b> to scope (drag it to fine-aim) and let go to shoot. ◎ scopes without firing. Also: jump, slide, ⇄ switch weapon, reload, 🗡 melee, 💣 gadget, zoom.</div>
       <div><b>Controller</b><br>Left stick move · Right stick aim · RT fire · LT scope/aim · A jump · B slide · Y switch · X reload · RB melee · LB gadget</div></div>
       <h3>Credits</h3><p>Earn credits for KOs, headshots, long shots, mid-air KOs, wall-bangs and winning. Spend them in the Armory. Camos come from mastery only.</p>
@@ -11742,7 +12135,7 @@ const UI = {
     return `<div class="pause"><h2>Paused${G.online ? ' <small>(the match keeps going)</small>' : ''}</h2>
       ${lobby ? `<div class="panel center"><p>Lobby code</p><div class="code">${esc(NET.code)}</div><button data-a="copy">Copy invite link</button></div>` : ''}
       <button class="big pri" data-a="resume">Resume</button>
-      <div class="row"><button data-a="go" data-v="settings">⚙ Settings</button><button data-a="go" data-v="help">? Controls</button><button class="no" data-a="leave">Leave match</button></div></div>`;
+      <div class="row"><button data-a="go" data-v="settings">⚙ Settings</button><button data-a="go" data-v="help">? Controls</button>${window.KR_ADMIN ? '<button data-a="mods">🛠 Mods</button>' : ''}<button class="no" data-a="leave">Leave match</button></div></div>`;
   },
   s_results(a) {
     const S = M.myStats, rows = [...M.ents.values()].map(e => [e, M.score(e.id)]).sort((x, y) => G.rules.br ? (x[0].brPlace || 99) - (y[0].brPlace || 99) : G.rules.koth || G.rules.duel ? y[1].s - x[1].s : y[1].k - x[1].k);
@@ -11780,6 +12173,7 @@ const UI = {
   },
   act(a, v, b) {
     if (a === 'go') this.show(v);
+    else if (a === 'mods') { if (typeof modPanel === 'function') modPanel(true); }
     else if (a === 'quick') { this.show(null); quickPlay(v).then(() => { if (G.state === 'menu') this.show('menu'); }); }
     else if (a === 'bots') startMatch(v, {}, false);
     else if (a === 'join' || a === 'joinTyped') {
@@ -12166,7 +12560,7 @@ function modPanel(open) {
   b.addEventListener('click', e => { e.stopPropagation(); if (G.state === 'play' && !G.online) openPause(); if (document.pointerLockElement) document.exitPointerLock(); modPanel(true); });
   document.body.appendChild(b);
   // the button lights up and lists the mods that are on, so you always know when hacks are active
-  const show = () => { b.hidden = !MOD.admin(); if (!MOD.admin()) modPanel(false);
+  const show = () => { b.hidden = !MOD.admin() || G.state === 'play' || G.state === 'paused' || G.state === 'dead' || (UI.cur && UI.cur !== 'menu'); /* only on the home screen; in matches it is in the pause menu */ if (!MOD.admin()) modPanel(false);
     const on = MOD_LIST.filter(m => m[3] && MOD.S[m[0]]).map(m => m[1]);
     b.textContent = on.length ? '🛠 Mods ON: ' + (on.length > 2 ? on.length + ' active' : on.join(', ')) : '🛠 Mods (N)'; b.classList.toggle('modOn', on.length > 0); };
   addEventListener('kr-admin', show); setInterval(show, 1000); show();

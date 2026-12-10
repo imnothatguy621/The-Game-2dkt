@@ -320,24 +320,48 @@ function medal(t, c) {
 }
 let uavWas = false;
 // radar: a small top-left map. Always shows you + teammates; a UAV adds enemies (pinged, not through walls)
-const RADAR = { cv:null, t:0 };
+const RADAR = { cv:null, t:0, pings:[] };
+// someone fired a gun: a red flash shows on the minimap for a moment (you hear where fights are)
+function radarPing(x, z) { if (RADAR.pings.length > 40) RADAR.pings.shift(); RADAR.pings.push({ x, z, t:performance.now() }); }
+// the minimap, top right: turns with you; in Battle Royale it shows towns, roads, the storm, the next safe zone and the blimp path
 function radarTick(dt) {
   RADAR.t -= dt; if (RADAR.t > 0) return; RADAR.t = .1;
   const cv = RADAR.cv || (RADAR.cv = document.getElementById('radar')); if (!cv) return;
   const on = (G.state === 'play' || G.state === 'dead') && !G.rules.test; cv.hidden = !on; if (!on) return;
-  const g = cv.getContext('2d'), W = cv.width, R = W / 2, range = 38, k = (R - 6) / range, cy = Math.cos(ME.yaw), sy = Math.sin(ME.yaw);
-  g.clearRect(0, 0, W, W);
-  g.fillStyle = 'rgba(12,16,24,.55)'; g.beginPath(); g.arc(R, R, R - 1, 0, 7); g.fill();
-  g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 1; g.beginPath(); g.arc(R, R, (R - 6) / 2, 0, 7); g.stroke();
-  g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 2; g.beginPath(); g.arc(R, R, R - 2, 0, 7); g.stroke();
-  const dot = (e, col, sz) => { const dx = e.pos.x - ME.pos.x, dz = e.pos.z - ME.pos.z; let x = dx * cy - dz * sy, y = dx * sy + dz * cy; const L = Math.hypot(x, y) * k; if (L > R - 6) { x *= (R - 6) / L; y *= (R - 6) / L; } else { x *= k; y *= k; } g.fillStyle = col; g.beginPath(); g.arc(R + x, R + y, sz, 0, 7); g.fill(); };
-  for (const e of M.ents.values()) {
-    if (e === ME || !e.alive) continue;
-    const mate = G.rules.teams && M.sameTeam(e.id, 'me');
-    if (mate) dot(e, '#4fc3ff', 3.5);
-    else if (MEDAL.uavT > 0) dot(e, '#ff4d4d', 3.5);   // enemies only while your UAV is up
+  const br = !!(G.rules.br && typeof BR !== 'undefined' && BR.on), g = cv.getContext('2d'), W = cv.width, R = W / 2, range = br ? 160 : 40, k = (R - 8) / range, cy = Math.cos(ME.yaw), sy = Math.sin(ME.yaw);
+  const map = (x, z) => { const dx = x - ME.pos.x, dz = z - ME.pos.z; return [R + (dx * cy - dz * sy) * k, R + (dx * sy + dz * cy) * k]; };
+  g.clearRect(0, 0, W, W); g.save(); g.beginPath(); g.arc(R, R, R - 3, 0, 7); g.clip();
+  g.fillStyle = br ? 'rgba(52,96,54,.88)' : 'rgba(12,16,24,.6)'; g.fillRect(0, 0, W, W);
+  if (br) {
+    // hills, roads and towns
+    for (const [hx, hz, r, hh] of BR.hills || []) { const [x, y] = map(hx, hz); if (Math.abs(x - R) > R + r * k) continue; g.fillStyle = `rgba(150,200,110,${Math.min(.5, hh / 40)})`; g.beginPath(); g.arc(x, y, r * k, 0, 7); g.fill(); }
+    g.strokeStyle = 'rgba(205,175,120,.9)'; g.lineWidth = 3; for (const [a1, b1, a2, b2] of BR.roads || []) { const [x1, y1] = map(a1, b1), [x2, y2] = map(a2, b2); g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); }
+    if (BR.river) { g.strokeStyle = 'rgba(70,150,230,.95)'; g.lineWidth = Math.max(3, BR.river.w * k); g.beginPath(); BR.river.pts.forEach(([x0, z0], i) => { const [x, y] = map(x0, z0); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); }
+    for (const p of BR.pois) { const [x, y] = map(p.x, p.z); if (Math.hypot(x - R, y - R) > R + 40) continue; g.fillStyle = 'rgba(220,200,160,.85)'; g.beginPath(); g.arc(x, y, (p.big ? 40 : p.lm ? 14 : 24) * k, 0, 7); g.fill();
+      g.fillStyle = '#fff'; g.font = 'bold 15px system-ui'; g.textAlign = 'center'; g.fillText(p.n, x, y - (p.big ? 40 : 20) * k - 4); }
+    // storm: purple outside the circle, white dashed next circle
+    const S = BR.storm;
+    if (S) { const [sx, sz] = map(S.cx, S.cz); g.fillStyle = 'rgba(140,60,220,.45)'; g.beginPath(); g.rect(0, 0, W, W); g.arc(sx, sz, S.r * k, 0, Math.PI * 2, true); g.fill('evenodd');
+      g.strokeStyle = '#c07bff'; g.lineWidth = 3; g.beginPath(); g.arc(sx, sz, S.r * k, 0, 7); g.stroke();
+      if (S.nr != null && S.t < 1e8) { const [nx, nz] = map(S.nx, S.nz); g.strokeStyle = '#fff'; g.lineWidth = 2; g.setLineDash([7, 5]); g.beginPath(); g.arc(nx, nz, S.nr * k, 0, 7); g.stroke(); g.setLineDash([]); } }
+    if (BR.bus && (BR.phase === 'bus' || ME.inBus)) { const [x1, y1] = map(BR.bus.a.x, BR.bus.a.z), [x2, y2] = map(BR.bus.b.x, BR.bus.b.z); g.strokeStyle = '#ffd23f'; g.lineWidth = 3; g.setLineDash([10, 6]); g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); g.setLineDash([]); }
+  } else {
+    g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 2; g.beginPath(); g.arc(R, R, (R - 8) / 2, 0, 7); g.stroke();
   }
-  g.fillStyle = '#fff'; g.beginPath(); g.moveTo(R, R - 7); g.lineTo(R - 5, R + 5); g.lineTo(R + 5, R + 5); g.closePath(); g.fill();
+  // gunfire flashes
+  const now = performance.now(); RADAR.pings = RADAR.pings.filter(p => now - p.t < 1500);
+  for (const p of RADAR.pings) { let [x, y] = map(p.x, p.z); const L = Math.hypot(x - R, y - R); if (L > R - 12) { x = R + (x - R) * (R - 12) / L; y = R + (y - R) * (R - 12) / L; } const a = 1 - (now - p.t) / 1500; g.fillStyle = `rgba(255,70,70,${a})`; g.beginPath(); g.arc(x, y, 6 + 6 * (1 - a), 0, 7); g.fill(); }
+  for (const e of M.ents.values()) {
+    if (e === ME || !e.alive || e.inBus) continue;
+    const mate = G.rules.teams && M.sameTeam(e.id, 'me'), show = mate || MEDAL.uavT > 0;
+    if (!show) continue; let [x, y] = map(e.pos.x, e.pos.z); const L = Math.hypot(x - R, y - R); if (L > R - 10) { x = R + (x - R) * (R - 10) / L; y = R + (y - R) * (R - 10) / L; }
+    g.fillStyle = mate ? '#4fc3ff' : '#ff4d4d'; g.beginPath(); g.arc(x, y, 6, 0, 7); g.fill();
+  }
+  g.restore();
+  g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 4; g.beginPath(); g.arc(R, R, R - 3, 0, 7); g.stroke();
+  // N marker on the rim and your arrow in the middle
+  { const a = -ME.yaw, nx = R + Math.sin(a) * (R - 16) * -1, ny = R - Math.cos(a) * (R - 16); g.fillStyle = '#ffd23f'; g.font = 'bold 20px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('N', R - Math.sin(-ME.yaw) * (R - 18), R - Math.cos(-ME.yaw) * (R - 18)); g.textBaseline = 'alphabetic'; }
+  g.fillStyle = '#ffd23f'; g.strokeStyle = '#000'; g.lineWidth = 3; g.beginPath(); g.moveTo(R, R - 14); g.lineTo(R - 10, R + 10); g.lineTo(R, R + 5); g.lineTo(R + 10, R + 10); g.closePath(); g.stroke(); g.fill();
 }
 function uavTick(dt) {
   MEDAL.uavT = Math.max(0, MEDAL.uavT - dt);
@@ -480,3 +504,29 @@ function warmShaders(guns) {
 
 // a real picture of each map (falls back to its sky/floor colours while it loads)
 function mapThumb(id) { const T = THEMES[MAPS[id].theme] || THEMES.day, h = x => '#' + x.toString(16).padStart(6, '0'); return `background:url(/models/deadeye/maps/${id}.jpg) center/cover,linear-gradient(180deg,${h(T.sky[0])} 0%,${h(T.sky[1])} 55%,${T.floor[0]} 56%,${T.floor[1]} 100%)`; }
+
+/* ---------- weapon inspect (hold Y) and a crosshair that opens up when you move or jump ---------- */
+const INSP = { t:0, xh:null, k:1 };
+addEventListener('keydown', e => { if (e.code === 'KeyY' && !e.repeat && G.state === 'play' && INSP.t <= 0) INSP.t = 2.4; });
+{
+  const _vm = vmMotion;
+  vmMotion = function (vm, w, F, dt) {
+    _vm(vm, w, F, dt);
+    // inspect: turn the gun to look at it, then flip it back. Stops if you shoot, aim, swap or reload
+    if (INSP.t > 0) {
+      if (IN.fire || IN.aim || WEAP.swapT > 0 || WEAP.reloadT > 0 || !ME.alive) INSP.t = 0;
+      else {
+        INSP.t -= dt; const u = 1 - INSP.t / 2.4, e = Math.sin(Math.min(1, u * 1.25) * Math.PI);
+        const flip = u > .45 && u < .8 ? Math.sin((u - .45) / .35 * Math.PI) : 0;
+        vm.rotation.y += e * 1.15; vm.rotation.z += e * .45 + flip * .6; vm.rotation.x -= e * .25 + flip * .3;
+        vm.position.x -= e * .06; vm.position.y += e * .03; vm.position.z += e * .03;
+      }
+    }
+    // dynamic crosshair: wide while running or in the air, tight when aiming
+    const xh = INSP.xh || (INSP.xh = $('xh')); if (!xh) return;
+    const hs = Math.hypot(ME.vel.x, ME.vel.z), ads = WEAP.scope || 0;
+    let k = 1 + Math.min(1, hs / 10) * .55 + (ME.onGround ? 0 : .7) + (ME.slide > 0 ? .3 : 0) + (IN.fire ? .2 : 0); k = lerp(k, .7, ads);
+    INSP.k = lerp(INSP.k, k, Math.min(1, dt * 14));
+    if (Math.abs((xh._k || 0) - INSP.k) > .01) { xh._k = INSP.k; xh.style.transform = `translate(-50%,-50%) scale(${INSP.k.toFixed(3)})`; }
+  };
+}

@@ -85,6 +85,8 @@ input[type=checkbox]{width:22px;height:22px;min-height:0;accent-color:var(--cy)}
 @keyframes tin{from{opacity:0;transform:translateY(10px)}}
 /* ---------- HUD ---------- */
 #hud{position:fixed;inset:0;pointer-events:none;z-index:10} #hud[hidden]{display:none}
+#bushV{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .25s;background:radial-gradient(ellipse at center,transparent 45%,rgba(40,105,40,.55) 80%,rgba(25,75,25,.85) 100%)} body.inbush #bushV{opacity:1}
+#hideTag{position:absolute;left:50%;bottom:150px;transform:translateX(-50%);background:rgba(30,90,40,.75);color:#dfffd8;font:800 14px system-ui;padding:6px 14px;border-radius:999px;pointer-events:none}
 #xh{position:absolute;left:50%;top:50%;width:56px;height:56px;transform:translate(-50%,-50%)} #xh svg,#ret svg{width:100%;height:100%}
 #hitm{position:absolute;left:50%;top:50%;width:34px;height:34px;transform:translate(-50%,-50%) rotate(45deg);opacity:0}
 #hitm::before,#hitm::after{content:"";position:absolute;background:#fff;left:50%;top:0;bottom:0;width:3px;margin-left:-1.5px;box-shadow:0 0 4px #000;clip-path:polygon(0 0,100% 0,100% 30%,0 30%,0 70%,100% 70%,100% 100%,0 100%)}
@@ -152,7 +154,7 @@ body.has-qs #feed{top:calc(50px + env(safe-area-inset-top))}
 @media (orientation:portrait) and (max-width:900px){body.touch #rotate{display:grid}}
 @media (max-width:640px){.grid2{grid-template-columns:1fr}}
 /* ---------- admin mod menu ---------- */
-#modBtn{position:fixed;z-index:9400;top:calc(8px + env(safe-area-inset-top));left:calc(152px + env(safe-area-inset-left));min-height:38px;padding:6px 12px;font-weight:800;font-size:13px;background:#3a2a08;border-color:#ffc83d;color:#ffd77a}
+#modBtn{position:fixed;z-index:9400;top:calc(50px + env(safe-area-inset-top));right:calc(12px + env(safe-area-inset-right));min-height:38px;padding:6px 12px;font-weight:800;font-size:13px;background:#3a2a08;border-color:#ffc83d;color:#ffd77a;border-radius:12px}
 #modBtn[hidden]{display:none}
 #modBtn.modOn{background:#7a1010;border-color:#ff5a5a;color:#fff;animation:modPulse 1.6s infinite}@keyframes modPulse{50%{box-shadow:0 0 0 4px rgba(255,90,90,.35)}}
 .shopw{max-width:980px;margin:0 auto;padding:0 6px 30px}
@@ -213,8 +215,8 @@ body.touch #buffs{bottom:auto;top:calc(92px + env(safe-area-inset-top))}
 @media (max-width:520px){#modp .mgrid{grid-template-columns:1fr}}
 
 /* ===== HUD v3: clean layout, nothing overlaps ===== */
-#radar{position:absolute;left:calc(12px + env(safe-area-inset-left));top:calc(12px + env(safe-area-inset-top));width:118px;height:118px;pointer-events:none}
-body.touch #radar{top:calc(58px + env(safe-area-inset-top));width:100px;height:100px}
+#radar{position:absolute;right:calc(14px + env(safe-area-inset-right));top:calc(54px + env(safe-area-inset-top));width:150px;height:150px;pointer-events:none;filter:drop-shadow(0 4px 10px rgba(0,0,0,.45))}
+body.touch #radar{top:calc(52px + env(safe-area-inset-top));width:120px;height:120px}
 body.tr #radar{display:none}
 #hpBox{background:linear-gradient(90deg,rgba(6,10,22,.62),rgba(6,10,22,0));padding:6px 14px 6px 10px;border-radius:12px}
 #wBox{background:linear-gradient(270deg,rgba(6,10,22,.62),rgba(6,10,22,0));padding:6px 10px 6px 18px;border-radius:12px}
@@ -247,7 +249,8 @@ body.touch #buffs{top:auto;left:50%;transform:translateX(-50%);bottom:calc(74px 
 @media (max-height:430px){body.touch #radar{width:76px;height:76px;top:calc(54px + env(safe-area-inset-top))} body.touch .tb.fire2{bottom:calc(228 * var(--u) + env(safe-area-inset-bottom))!important}
   body.touch #hpW{width:70px} body.touch #hpN{font-size:22px;min-width:36px} body.touch #ammo{font-size:22px} body.touch #wslots{display:none} body.touch #wname{font-size:11px} body.touch #hpBox,body.touch #wBox{bottom:calc(6px + env(safe-area-inset-bottom));padding:4px 8px}}
 .dmgn{position:absolute;transform:translate(-50%,-50%);font:900 22px/1 system-ui,sans-serif;color:#fff;text-shadow:0 2px 0 #000,0 0 6px rgba(0,0,0,.8);pointer-events:none;opacity:0;z-index:5}
-.dmgn.hd{color:#ffd23f;font-size:27px}
+.dmgn.hd{color:#ffd23f;font-size:27px} .dmgn.sh{color:#5ec8ff}
+#xh{transition:none;will-change:transform}
 .dmgn.go{animation:dmgUp .7s ease-out forwards}
 @keyframes dmgUp{0%{opacity:1;transform:translate(-50%,-50%) scale(1.35)}15%{transform:translate(-50%,-60%) scale(1)}100%{opacity:0;transform:translate(-50%,-260%)}}
 #koRing{position:absolute;left:50%;top:50%;width:70px;height:70px;margin:-35px 0 0 -35px;border-radius:50%;border:4px solid #fff;opacity:0;pointer-events:none;box-shadow:0 0 12px rgba(255,255,255,.6)}
@@ -283,13 +286,13 @@ body.br #timer,body.br #utilB,body.br #utilH{display:none!important}
 #brHeal i{display:block;width:160px;height:7px;margin-top:5px;background:rgba(255,255,255,.2);border-radius:4px;overflow:hidden} #brHeal s{display:block;height:100%;background:#4ade80}
 .brB{position:absolute;pointer-events:auto;z-index:6;border-radius:50%;width:58px;height:58px;background:rgba(6,10,22,.55);border:2px solid rgba(255,255,255,.35);color:#fff;font-size:24px}
 #brPickB{border-radius:12px;width:auto;height:auto;padding:10px 16px;font:700 15px system-ui;left:50%;transform:translateX(-50%);bottom:calc(140px + env(safe-area-inset-bottom));background:rgba(6,10,22,.75)}
-#brHealB{right:calc(24px + env(safe-area-inset-right));top:calc(46% - 66px)} #brBuildB{right:calc(24px + env(safe-area-inset-right));top:46%}
+#brHealB{right:calc(24px + env(safe-area-inset-right));top:calc(max(46%, 290px) - 66px)} #brBuildB{right:calc(24px + env(safe-area-inset-right));top:max(46%, 290px)}
 #brBuildB.on{background:#4ea1ff;color:#06101e}
-#brMapB{right:calc(24px + env(safe-area-inset-right));top:calc(46% + 66px)}
+#brMapB{right:calc(24px + env(safe-area-inset-right));top:calc(max(46%, 290px) + 66px)}
 #brSprite{position:absolute;left:calc(16px + env(safe-area-inset-left));bottom:calc(150px + env(safe-area-inset-bottom));display:grid;grid-template-columns:28px auto;column-gap:8px;align-items:center;padding:7px 12px 7px 8px;border-radius:12px;background:rgba(8,14,26,.7);border:1px solid var(--sc);color:#fff;font:600 12px system-ui;max-width:260px;pointer-events:none}
 #brSprite i{grid-row:span 2;width:26px;height:26px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff 0 12%,var(--sc) 40%,transparent 72%);box-shadow:0 0 14px var(--sc)} #brSprite b{font-size:13px;color:var(--sc)} #brSprite small{opacity:.85} #brSprite[hidden]{display:none!important}
 body.touch #brSprite{bottom:auto;top:calc(64 * var(--u,1px) + env(safe-area-inset-top));left:calc(130 * var(--u,1px))}
-#brEditB{right:calc(24px + env(safe-area-inset-right));top:calc(46% + 132px)} #brMatB{right:calc(90px + env(safe-area-inset-right));top:calc(46% - 66px)}
+#brEditB{right:calc(24px + env(safe-area-inset-right));top:calc(max(46%, 290px) + 132px)} #brMatB{right:calc(90px + env(safe-area-inset-right));top:calc(max(46%, 290px) - 66px)}
 body.touch #brEditB{right:auto;left:calc(248 * var(--u,1px) + env(safe-area-inset-left));top:calc(10 * var(--u,1px) + env(safe-area-inset-top));width:46px;height:46px;font-size:20px}
 body.touch #brMatB{right:auto;left:calc(306 * var(--u,1px) + env(safe-area-inset-left));top:calc(10 * var(--u,1px) + env(safe-area-inset-top));bottom:auto;width:46px;height:46px;font-size:20px}
 .brStock b{font-weight:700;opacity:.6;margin-right:2px} .brStock b.cur{opacity:1;color:#ffd23f}
@@ -319,11 +322,11 @@ body.touch #brInv .bri{width:54px;height:48px}
 <div id="hud" hidden>
   <div id="hurt"></div>
   <div id="scope"><div id="ret"></div><div id="zoomN"></div></div>
-  <div id="xh"></div><div id="hitm"></div><div id="dmgDir"></div>
+  <div id="bushV"></div><div id="hideTag" hidden>🌿 Hidden in a bush</div><div id="xh"></div><div id="hitm"></div><div id="dmgDir"></div>
   <div id="topbar"><div id="timer">5:00</div><div id="score"></div><div id="modeN"></div></div>
   <div id="hillI" hidden><span id="hillA"></span><span id="hillD"></span></div>
   <div id="feed"></div>
-  <canvas id="radar" width="132" height="132" hidden></canvas>
+  <canvas id="radar" width="300" height="300" hidden></canvas>
   <div id="koRing"></div>
   <div id="brTint"></div>
   <div id="brInv" hidden></div>
@@ -344,7 +347,6 @@ body.touch #brInv .bri{width:54px;height:48px}
   <div id="touch">
     <div id="tLook"></div><div id="tStick"></div><div id="tKnob"><i></i></div>
     <button class="tb" data-k="fire">FIRE<small>hold·release</small></button>
-    <button class="tb fire2" data-k="fire">FIRE</button>
     <button class="tb" data-k="aim">◎</button>
     <button class="tb" data-k="jump">JUMP</button>
     <button class="tb" data-k="slide">SLIDE</button>

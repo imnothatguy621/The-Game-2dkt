@@ -134,7 +134,7 @@ const UI = {
       <h3>Move fast</h3><p><b>Slide</b> while running (great down ramps). <b>Bunny-hop</b> by jumping again the moment you land. Step on the green <b>jump pads</b> to fly up to the towers. You can steer in the air.</p>
       <h3>Weapons</h3><p>Snipers: <b>hold</b> fire to scope, <b>let go</b> to shoot. Every other gun fires when you press (automatics keep firing while held) and <b>right click aims down the sights</b>. The minigun spins up first; the bow fires harder the longer you draw. Melee weapons have a right-click ability (block, dash, spin, build a wall). Your gadget (grenade, jump pad, medkit, grappler…) is on <b>G</b> and recharges by itself.</p>
       <h3>Power-ups</h3><p>Glowing crystals on the map's best spots: ⚔ damage boost, ✚ health, ⛨ overshield, ➤ speed. A 5 KO streak calls in a UAV that shows enemies through walls.</p>
-      <h3>Controls</h3><div class="keys"><div><b>Keyboard + mouse</b><br>WASD move · Mouse aim · Left click fire · Right click scope / aim / ability · Space jump · Shift/C slide · 1 2 3 weapons · Q swap · G gadget · R reload · F melee · Wheel/Z zoom · Tab scores · Esc pause</div>
+      <h3>Controls</h3><div class="keys"><div><b>Keyboard + mouse</b><br>WASD move · Mouse aim · Left click fire · Right click scope / aim / ability · Space jump (jump right as you land to bunny-hop) · Shift sprint · Ctrl/C slide (sprint first for a boost) · jump at a ledge to climb it · Y inspect · 1 2 3 weapons · Q swap · G gadget · R reload · F melee · Wheel/Z zoom · Tab scores · Esc pause</div>
       <div><b>Tablet</b><br>Left thumb: move stick (anywhere on the left). Right thumb: drag to look. Hold <b>FIRE</b> to scope (drag it to fine-aim) and let go to shoot. ◎ scopes without firing. Also: jump, slide, ⇄ switch weapon, reload, 🗡 melee, 💣 gadget, zoom.</div>
       <div><b>Controller</b><br>Left stick move · Right stick aim · RT fire · LT scope/aim · A jump · B slide · Y switch · X reload · RB melee · LB gadget</div></div>
       <h3>Credits</h3><p>Earn credits for KOs, headshots, long shots, mid-air KOs, wall-bangs and winning. Spend them in the Armory. Camos come from mastery only.</p>
@@ -156,7 +156,7 @@ const UI = {
     return `<div class="pause"><h2>Paused${G.online ? ' <small>(the match keeps going)</small>' : ''}</h2>
       ${lobby ? `<div class="panel center"><p>Lobby code</p><div class="code">${esc(NET.code)}</div><button data-a="copy">Copy invite link</button></div>` : ''}
       <button class="big pri" data-a="resume">Resume</button>
-      <div class="row"><button data-a="go" data-v="settings">⚙ Settings</button><button data-a="go" data-v="help">? Controls</button><button class="no" data-a="leave">Leave match</button></div></div>`;
+      <div class="row"><button data-a="go" data-v="settings">⚙ Settings</button><button data-a="go" data-v="help">? Controls</button>${window.KR_ADMIN ? '<button data-a="mods">🛠 Mods</button>' : ''}<button class="no" data-a="leave">Leave match</button></div></div>`;
   },
   s_results(a) {
     const S = M.myStats, rows = [...M.ents.values()].map(e => [e, M.score(e.id)]).sort((x, y) => G.rules.br ? (x[0].brPlace || 99) - (y[0].brPlace || 99) : G.rules.koth || G.rules.duel ? y[1].s - x[1].s : y[1].k - x[1].k);
@@ -194,6 +194,7 @@ const UI = {
   },
   act(a, v, b) {
     if (a === 'go') this.show(v);
+    else if (a === 'mods') { if (typeof modPanel === 'function') modPanel(true); }
     else if (a === 'quick') { this.show(null); quickPlay(v).then(() => { if (G.state === 'menu') this.show('menu'); }); }
     else if (a === 'bots') startMatch(v, {}, false);
     else if (a === 'join' || a === 'joinTyped') {

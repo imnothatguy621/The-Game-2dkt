@@ -78,7 +78,7 @@ function spawnEnt(e) {
 /* ---------- damage & KOs (the owner of the victim decides, everyone hears about the KO) ---------- */
 M.damage = function (attacker, target, dmg, info) {
   const T = M.ents.get(target); if (!T || !T.alive) return;
-  if (attacker === 'me' && dmg > 0) { HUD.hit(info.head, dmg >= T.hp); dmgNum(T, Math.min(dmg, T.hp), info.head); }
+  if (attacker === 'me' && dmg > 0) { HUD.hit(info.head, dmg >= T.hp); dmgNum(T, Math.min(dmg, T.hp + (T.shield || 0)), info.head, (T.shield || 0) > 0); }
   if (M.owns(target)) applyDamage(T, attacker, dmg, info);
   else NET.send({ t:'dmg', to:M.gid(target), from:M.gid(attacker), dmg, i:info });
 };
@@ -143,11 +143,11 @@ function myKO(V, info, streak) {
 }
 /* floating damage numbers (yellow for headshots) */
 const DMGN = { pool:[], i:0 };
-function dmgNum(T, dmg, head) {
+function dmgNum(T, dmg, head, sh) {
   if (!T || dmg <= 0) return; const p = T.pos.clone().setY(T.pos.y + (head ? 2.1 : 1.6)); p.project(camera); if (p.z > 1) return;
   let el = DMGN.pool[DMGN.i]; if (!el) { el = DMGN.pool[DMGN.i] = document.createElement('div'); el.className = 'dmgn'; $('hud').appendChild(el); }
   DMGN.i = (DMGN.i + 1) % 10;
-  el.textContent = Math.round(dmg); el.className = 'dmgn' + (head ? ' hd' : '');
+  el.textContent = Math.round(dmg); el.className = 'dmgn' + (head ? ' hd' : sh ? ' sh' : '');
   el.style.left = ((p.x * .5 + .5) * innerWidth + rnd(-18, 18)) + 'px'; el.style.top = ((-p.y * .5 + .5) * innerHeight) + 'px';
   void el.offsetWidth; el.classList.add('go');
 }

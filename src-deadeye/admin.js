@@ -103,7 +103,7 @@ function modPanel(open) {
   b.addEventListener('click', e => { e.stopPropagation(); if (G.state === 'play' && !G.online) openPause(); if (document.pointerLockElement) document.exitPointerLock(); modPanel(true); });
   document.body.appendChild(b);
   // the button lights up and lists the mods that are on, so you always know when hacks are active
-  const show = () => { b.hidden = !MOD.admin(); if (!MOD.admin()) modPanel(false);
+  const show = () => { b.hidden = !MOD.admin() || G.state === 'play' || G.state === 'paused' || G.state === 'dead' || (UI.cur && UI.cur !== 'menu'); /* only on the home screen; in matches it is in the pause menu */ if (!MOD.admin()) modPanel(false);
     const on = MOD_LIST.filter(m => m[3] && MOD.S[m[0]]).map(m => m[1]);
     b.textContent = on.length ? '🛠 Mods ON: ' + (on.length > 2 ? on.length + ' active' : on.join(', ')) : '🛠 Mods (N)'; b.classList.toggle('modOn', on.length > 0); };
   addEventListener('kr-admin', show); setInterval(show, 1000); show();
