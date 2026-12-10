@@ -31,13 +31,14 @@ function applyState(e, s) {
   if (!was && e.alive) { e.pos.copy(e.tgt); e.prot = 1.2; }
   if (WBY[s[6]]) e.w = s[6]; if (s[7]) e.camo = s[7];
 }
-const meta = e => ({ id:M.gid(e.id), name:e.name, team:e.team, col:e.col, w:e.w, camo:e.camo, bot:!!e.bot });
+const meta = e => ({ id:M.gid(e.id), name:e.name, team:e.team, col:e.col, w:e.w, camo:e.camo, bot:!!e.bot, sk:typeof SKIN_OF !== 'undefined' ? SKIN_OF[e.name] || '' : '' });
 function snapshot() {
   const sc = {}; for (const [id, s] of M.sc) sc[M.gid(id)] = [s.k, s.d, s.hs, Math.floor(s.s)];
   return { t:'st', tl:Math.round(G.timeLeft), ts:M.ts.map(Math.floor), h:M.holder, e:[...M.ents.values()].map(e => [M.gid(e.id), ...entState(e)]), sc };
 }
 function upsertEnt(m) {
   const id = M.lid(m.id); if (id === 'me') { ME.team = m.team; return; }
+  if (typeof SKIN_OF !== 'undefined' && /^[a-r]$/.test(m.sk || '')) SKIN_OF[m.name] = m.sk;
   let e = M.ents.get(id);
   if (!e) e = makeEnt(id, { name:m.name, team:m.team, col:m.col, w:m.w, camo:m.camo, alive:false, isBot:!!m.bot });
   else if (e.team !== m.team || e.name !== m.name) { e.team = m.team; e.name = m.name; disposeOp(e.av); e.av = buildOperator(G.rules.teams ? TEAM_COLS[e.team] : e.col, e.name, e.w, e.camo); }
@@ -162,6 +163,7 @@ function hostConn(c) {
       const tc = teamCounts(); const hum = [0, 0]; for (const e of M.ents.values()) if (!e.bot) hum[e.team]++;
       const team = G.rules.teams ? (hum[0] <= hum[1] ? 0 : 1) : 0;
       const name = String(m.name || 'Player').replace(/[^A-Za-z0-9_ ]/g, '').slice(0, 16) || 'Player';
+      if (typeof SKIN_OF !== 'undefined' && /^[a-r]$/.test(m.sk || '')) SKIN_OF[name] = m.sk;
       const e = makeEnt(c.peer, { name, team, col:OP_COLS[(M.ents.size * 5) % OP_COLS.length], w:WBY[m.w] ? m.w : 'scout', camo:String(m.camo || 'none').slice(0, 10), alive:false });
       fillBots();
       c.send({ t:'welcome', you:c.peer, team, mode:G.mode, rules:G.rules, tl:G.timeLeft, hill:M.hillI, ents:[...M.ents.values()].filter(o => o !== e).map(meta), code:NET.code });
@@ -198,7 +200,7 @@ function netJoin(code, quiet, wait) {
     const to = setTimeout(() => fin(full ? 'full' : 'timeout'), (wait || 9000) + (quiet ? 1000 : 3000));
     const gone = () => { if (dead + full >= total) fin(full ? 'full' : 'none'); };
     if (r.peer) r.peer.on('error', e => { if (e && e.type === 'peer-unavailable') { dead++; gone(); } }); else dead += codes.length;
-    const hello = c => c.send({ t:'hello', name:PROG.name(), w:PROG.loadout().primary, camo:PROG.camoFor(PROG.loadout().primary) });
+    const hello = c => c.send({ t:'hello', name:PROG.name(), w:PROG.loadout().primary, camo:PROG.camoFor(PROG.loadout().primary), sk:typeof SHOP !== 'undefined' ? SHOP.get('outfit') : '' });
     const wire = (c, cd) => {
       c.on('data', m => {
         if (!m || typeof m !== 'object') return;

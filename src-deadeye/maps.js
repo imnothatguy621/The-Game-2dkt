@@ -911,7 +911,7 @@ function loadMap(id) {
   ARENA.traverse(o => { if (o.geometry) o.geometry.dispose(); const m = o.material; if (m && !Array.isArray(m) && !keepM.has(m) && m.map && m.map.isCanvasTexture && m.map !== TEX.floor && m.map !== TEX.concrete && m.map !== TEX.slate) m.map.dispose(); });
   ARENA.clear(); if (typeof WATER !== 'undefined') { WATER.list.length = 0; for (const m of WATER.mats) m.dispose(); WATER.mats.length = 0; } SOLIDS.length = 0; PADS.length = 0; SPAWNS.length = 0; HILLS_.length = 0; STATIC.clear(); AO.pos = []; AO.uv = []; MAPFX.length = 0; TILES.list = []; TILES.grid = {}; TILES.mesh = null;
   const k = Mp.w.big ? 1 : TIGHT[Mp.id] || 1;
-  Object.assign(WORLD, { floor:true, killY:-20, teamAxis:'x', navStep:3, big:false }, Mp.w, { id:Mp.id, hx:Math.round(Mp.w.hx * k), hz:Math.round(Mp.w.hz * k), navStep:Math.max(2.5, (Mp.w.navStep || 3) * Math.min(1, k + .1)) });
+  Object.assign(WORLD, { floor:true, killY:-20, teamAxis:'x', navStep:3, big:false, hills:null }, Mp.w, { id:Mp.id, hx:Math.round(Mp.w.hx * k), hz:Math.round(Mp.w.hz * k), navStep:Math.max(2.5, (Mp.w.navStep || 3) * Math.min(1, k + .1)) });
   applyTheme(THEMES[Mp.theme] || THEMES.day);
   SG.off = true; K = k; try { Mp.build(); } finally { K = 1; SG.off = false; SG.n = -1; }
   flushStatic(); flushAO(); tilesFlush();

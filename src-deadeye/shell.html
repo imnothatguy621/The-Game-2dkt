@@ -155,6 +155,17 @@ body.has-qs #feed{top:calc(50px + env(safe-area-inset-top))}
 #modBtn{position:fixed;z-index:9400;top:calc(8px + env(safe-area-inset-top));left:calc(152px + env(safe-area-inset-left));min-height:38px;padding:6px 12px;font-weight:800;font-size:13px;background:#3a2a08;border-color:#ffc83d;color:#ffd77a}
 #modBtn[hidden]{display:none}
 #modBtn.modOn{background:#7a1010;border-color:#ff5a5a;color:#fff;animation:modPulse 1.6s infinite}@keyframes modPulse{50%{box-shadow:0 0 0 4px rgba(255,90,90,.35)}}
+.shopw{max-width:980px;margin:0 auto;padding:0 6px 30px}
+.shoph{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:6px 0 4px} .shoph .bucks{font:900 22px system-ui;background:linear-gradient(90deg,#ffd23f,#ffb020);-webkit-background-clip:text;background-clip:text;color:transparent} .shoph small{color:var(--dim);flex:1}
+.shopw h3{margin:16px 0 8px;font-size:18px}
+.shopg{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px} .shopg.feat{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
+.shopc{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 10px 12px;border-radius:16px;background:#162232;border:2px solid var(--rc);background:linear-gradient(160deg,color-mix(in srgb,var(--rc) 40%,#162232),#101826 70%);border:2px solid color-mix(in srgb,var(--rc) 70%,transparent);text-align:center}
+.shopc.cur{box-shadow:0 0 0 3px #ffd23f} .shopc .pic{width:100%;aspect-ratio:1;display:grid;place-items:center;border-radius:12px;background:radial-gradient(circle at 50% 40%,color-mix(in srgb,var(--rc) 45%,transparent),transparent 70%)}
+.shopc .pic img{width:88%;height:88%;object-fit:contain} .shopc.big .pic{aspect-ratio:4/3}
+.shopc b{font-size:15px} .shopc small{color:var(--rc);font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.shopc button{margin-top:4px;width:100%;min-height:38px;font-weight:800} .shopc .buy{background:#ffd23f;color:#1a1200;border-color:#ffd23f} .shopc .own{background:#1f3a2a;border-color:#4ade80;color:#c8ffd9}
+.shopn{color:var(--dim);font-size:13px;margin-top:14px} .shopw .tabs{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 12px} .shopw .tabs .on{background:#ffd23f;color:#1a1200;border-color:#ffd23f}
+.shoprow{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0} .shopbtn{background:linear-gradient(135deg,#ffb020,#ff6a3d)!important;border-color:#ffd23f!important;color:#fff} .lockbtn{background:linear-gradient(135deg,#4b3fbf,#2f8fff)!important;border-color:#8fb4ff!important;color:#fff}
 #modp{position:fixed;inset:0;z-index:9450;display:grid;place-items:center;background:rgba(5,8,14,.55);padding:16px}
 .duelrow{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;margin:10px auto 4px;background:rgba(10,16,32,.55);border:1px solid rgba(255,93,58,.45);border-radius:14px;padding:8px 12px;max-width:560px}
 .duelrow b{font:900 italic 18px system-ui;color:#ff8a5c;margin-right:6px} .duelrow button{padding:9px 14px;font-weight:800}
@@ -181,14 +192,18 @@ body.touch #buffs{bottom:auto;top:calc(92px + env(safe-area-inset-top))}
 .vopts{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px} .vopt .vc{color:var(--yl);font-size:14px;letter-spacing:2px} .vopt .vc em{color:var(--dim);font-style:normal;letter-spacing:0;font-size:12px;margin-left:4px}
 .results{max-width:860px!important}
 .slotlbl{font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.08em}
-#modp .mbox{width:min(560px,100%);max-height:88vh;overflow:auto;background:#141d29;border:1px solid #ffc83d;border-radius:18px;padding:16px;touch-action:pan-y}
-#modp .mhd{display:flex;justify-content:space-between;align-items:center;font-size:20px}
-#modp .mhd button{min-height:36px;padding:4px 12px}
-#modp .mnote{color:var(--dim);font-size:13px;margin:6px 0 10px}
+#modp .mbox{width:min(640px,100%);max-height:90vh;overflow:auto;background:linear-gradient(180deg,#18212f,#0f1620);border:1px solid #3a4a60;border-radius:22px;padding:18px 18px 20px;touch-action:pan-y;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+#modp .mhd{display:flex;align-items:center;gap:10px;font-size:22px;margin-bottom:4px} #modp .mhd b{flex:1}
+#modp .mtag{font:800 11px system-ui;letter-spacing:.1em;padding:3px 8px;border-radius:6px;background:#ffc83d;color:#2a1c00}
+#modp .mhd button{min-height:36px;width:40px;padding:0;border-radius:12px}
+#modp .mnote{color:var(--dim);font-size:13px;margin:4px 0 6px} #modp .mwarn{background:#3a2a08;border:1px solid #ffc83d;color:#ffd77a;border-radius:12px;padding:8px 12px;font-size:13px;margin:6px 0}
+#modp h4{margin:14px 0 8px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#8fa3bf}
 #modp .mgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-#modp .mrow{display:flex;gap:10px;align-items:center;background:#1c2836;border:1px solid var(--line);border-radius:12px;padding:10px;cursor:pointer}
-#modp .mrow small{display:block;color:var(--dim);font-size:12px}
-#modp .mrowb{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+#modp .mtog{display:flex;align-items:center;gap:10px;text-align:left;background:#1a2535;border:1px solid #2c3b50;border-radius:14px;padding:10px 12px;min-height:58px;cursor:pointer;transition:background .15s,border-color .15s}
+#modp .mtog.on{background:#16321f;border-color:#4ade80} #modp .mic{font-size:22px;width:28px;text-align:center} #modp .mtx{flex:1} #modp .mtx b{display:block;font-size:14px} #modp .mtx small{display:block;color:var(--dim);font-size:12px;line-height:1.25}
+#modp .msw{position:relative;width:40px;height:22px;border-radius:11px;background:#34445a;flex:none;transition:background .15s} #modp .msw s{position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .15s}
+#modp .mtog.on .msw{background:#4ade80} #modp .mtog.on .msw s{left:21px}
+#modp .macts{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px} #modp .mact{display:flex;align-items:center;gap:8px;justify-content:flex-start;min-height:44px;border-radius:12px;font-weight:700;font-size:13px} #modp .mact span{font-size:18px}
 @media (max-width:520px){#modp .mgrid{grid-template-columns:1fr}}
 
 /* ===== HUD v3: clean layout, nothing overlaps ===== */
@@ -265,6 +280,13 @@ body.br #timer,body.br #utilB,body.br #utilH{display:none!important}
 #brHealB{right:calc(24px + env(safe-area-inset-right));top:calc(46% - 66px)} #brBuildB{right:calc(24px + env(safe-area-inset-right));top:46%}
 #brBuildB.on{background:#4ea1ff;color:#06101e}
 #brMapB{right:calc(24px + env(safe-area-inset-right));top:calc(46% + 66px)}
+#brSprite{position:absolute;left:calc(16px + env(safe-area-inset-left));bottom:calc(150px + env(safe-area-inset-bottom));display:grid;grid-template-columns:28px auto;column-gap:8px;align-items:center;padding:7px 12px 7px 8px;border-radius:12px;background:rgba(8,14,26,.7);border:1px solid var(--sc);color:#fff;font:600 12px system-ui;max-width:260px;pointer-events:none}
+#brSprite i{grid-row:span 2;width:26px;height:26px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff 0 12%,var(--sc) 40%,transparent 72%);box-shadow:0 0 14px var(--sc)} #brSprite b{font-size:13px;color:var(--sc)} #brSprite small{opacity:.85} #brSprite[hidden]{display:none!important}
+body.touch #brSprite{bottom:auto;top:calc(64 * var(--u,1px) + env(safe-area-inset-top));left:calc(130 * var(--u,1px))}
+#brEditB{right:calc(24px + env(safe-area-inset-right));top:calc(46% + 132px)} #brMatB{right:calc(90px + env(safe-area-inset-right));top:calc(46% - 66px)}
+body.touch #brEditB{right:auto;left:calc(248 * var(--u,1px) + env(safe-area-inset-left));top:calc(10 * var(--u,1px) + env(safe-area-inset-top));width:46px;height:46px;font-size:20px}
+body.touch #brMatB{right:auto;left:calc(306 * var(--u,1px) + env(safe-area-inset-left));top:calc(10 * var(--u,1px) + env(safe-area-inset-top));bottom:auto;width:46px;height:46px;font-size:20px}
+.brStock b{font-weight:700;opacity:.6;margin-right:2px} .brStock b.cur{opacity:1;color:#ffd23f}
 body.touch #brMapB{right:auto;left:calc(190 * var(--u,1px) + env(safe-area-inset-left));top:calc(10 * var(--u,1px) + env(safe-area-inset-top));width:46px;height:46px;font-size:20px}
 #brMap{position:absolute;inset:0;z-index:7;display:grid;place-items:center;background:rgba(4,8,16,.72);pointer-events:auto}
 #brMap[hidden]{display:none!important}
@@ -304,6 +326,8 @@ body.touch #brInv .bri{width:54px;height:48px}
   <button id="brHealB" class="brB" hidden>✚</button>
   <button id="brBuildB" class="brB" hidden>🧱</button>
   <button id="brMapB" class="brB" hidden>🗺</button>
+  <button id="brMatB" class="brB" hidden>🪵</button>
+  <button id="brEditB" class="brB" hidden>✏️</button>
   <div id="brMap" hidden><canvas id="brMapC" width="720" height="720"></canvas><div class="brMapT">Battle Island map · <b>M</b> or 🗺 to close</div></div>
   <div id="hpBox"><div id="hpN">100</div><div id="hpW"><div id="hpBar"></div></div><div id="stW"><div id="stBar"></div></div></div>
   <div id="wBox"><div id="ammo"></div><div id="wname"></div><div id="wslots"></div><div id="utilH" hidden></div></div>

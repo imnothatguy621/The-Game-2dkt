@@ -502,8 +502,16 @@ function solidsNear(x, z) {
   if (SG.n !== SOLIDS.length || !SG.map || SOLIDS[SG.n - 1] !== SG.last) sgBuild();
   return SG.map.get(sgKey(Math.floor(x / SG.cell), Math.floor(z / SG.cell))) || SG.none;
 }
+// rolling hills: a height grid sampled with bilinear filtering (WORLD.hills is set by maps that have them)
+function terrainH(x, z) {
+  const T = WORLD.hills; if (!T) return 0;
+  const fx = (x - T.x0) / T.res, fz = (z - T.z0) / T.res, i = Math.floor(fx), j = Math.floor(fz);
+  if (i < 0 || j < 0 || i >= T.n - 1 || j >= T.n - 1) return 0;
+  const u = fx - i, v = fz - j, k = j * T.n + i, H = T.h;
+  return (H[k] * (1 - u) + H[k + 1] * u) * (1 - v) + (H[k + T.n] * (1 - u) + H[k + T.n + 1] * u) * v;
+}
 function floorAt(x, z, maxY, r) {
-  let best = WORLD.floor ? 0 : -1000; r = r || 0;
+  let best = WORLD.floor ? (WORLD.hills ? terrainH(x, z) : 0) : -1000; r = r || 0;
   for (const s of solidsNear(x, z)) {
     if (s.off) continue;
     if (x < s.x0 - r || x > s.x1 + r || z < s.z0 - r || z > s.z1 + r) continue;
@@ -577,7 +585,16 @@ function rayWorld(o, dir, maxD, all) {
     const n = new V3(); n.setComponent(nAxis, nSign); hits.push({ d:tmin, s, n });
   }
   // floor plane
-  if (dir.y < 0 && WORLD.floor) { const t = -o.y / dir.y; if (t > 0 && t < maxD) hits.push({ d:t, s:{ pen:0, floor:true }, n:new V3(0, 1, 0) }); }
+  if (WORLD.hills && WORLD.floor) {
+    // march the ray over the hills (only where it is low enough to touch them), then narrow it down
+    const top = WORLD.hills.max; let t0 = 0, t1 = maxD;
+    if (dir.y > 1e-6) t1 = Math.min(t1, (top - o.y) / dir.y); else if (dir.y < -1e-6) t0 = Math.max(0, (top - o.y) / dir.y);
+    if (o.y <= top || dir.y < 0) {
+      const st = 2.5; let prev = t0, hit = -1;
+      for (let t = t0; t <= t1 + st; t += st) { const tt = Math.min(t, t1), y = o.y + dir.y * tt; if (y <= terrainH(o.x + dir.x * tt, o.z + dir.z * tt)) { hit = tt; break; } prev = tt; if (tt >= t1) break; }
+      if (hit >= 0) { let a = prev, b = hit; for (let i = 0; i < 6; i++) { const m = (a + b) / 2; if (o.y + dir.y * m <= terrainH(o.x + dir.x * m, o.z + dir.z * m)) b = m; else a = m; } if (b < maxD) hits.push({ d:b, s:{ pen:0, floor:true }, n:new V3(0, 1, 0) }); }
+    }
+  } else if (dir.y < 0 && WORLD.floor) { const t = -o.y / dir.y; if (t > 0 && t < maxD) hits.push({ d:t, s:{ pen:0, floor:true }, n:new V3(0, 1, 0) }); }
   hits.sort((a, b) => a.d - b.d);
   return all ? hits : hits[0] || null;
 }

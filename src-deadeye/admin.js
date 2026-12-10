@@ -17,17 +17,17 @@ const MOD = (() => {
 })();
 const ALLG = WDEF.filter(w => w.slot !== 'util').map(w => w.id);
 const MOD_LIST = [
-  ['god', 'God mode', 'Nothing can KO you', true],
-  ['ammo', 'Infinite ammo', 'No reloading, unlimited gadgets, instant abilities', true],
-  ['oneshot', 'One-shot KOs', 'Every hit is a headshot KO', true],
-  ['rapid', 'Rapid fire', 'Shoot as fast as you can tap', true],
-  ['speed', 'Super speed', 'Run 1.7× faster', true],
-  ['jump', 'Super jump', 'Jump much higher', true],
-  ['moon', 'Moon gravity', 'Float through the air', true],
-  ['walls', 'See through walls', 'Players show through walls', true],
-  ['freeze', 'Freeze bots', 'Bots stand still', true],
-  ['allguns', 'Every weapon', 'Q cycles through every gun in the game', true],
-  ['unlock', 'Unlock everything', 'Every gun, camo and reticle', false],
+  ['god', 'God mode', 'Nothing can KO you', true, '🛡', 'Combat'],
+  ['oneshot', 'One-shot KOs', 'Every hit is a headshot KO', true, '💥', 'Combat'],
+  ['ammo', 'Infinite ammo', 'No reloading, unlimited gadgets', true, '♾', 'Combat'],
+  ['rapid', 'Rapid fire', 'Shoot as fast as you can tap', true, '⚡', 'Combat'],
+  ['allguns', 'Every weapon', 'Q cycles through every gun', true, '🔫', 'Combat'],
+  ['speed', 'Super speed', 'Run 1.7× faster', true, '🏃', 'Movement'],
+  ['jump', 'Super jump', 'Jump much higher', true, '🦘', 'Movement'],
+  ['moon', 'Moon gravity', 'Float through the air', true, '🌙', 'Movement'],
+  ['walls', 'See through walls', 'Players show through walls', true, '👁', 'Vision'],
+  ['freeze', 'Freeze bots', 'Bots stand still', true, '🧊', 'Match'],
+  ['unlock', 'Unlock everything', 'Every gun, camo, reticle and shop item', false, '🔓', 'Unlocks'],
 ];
 
 /* ---------- hooks into the game ---------- */
@@ -68,33 +68,44 @@ function modPanel(open) {
   let p = document.getElementById('modp');
   if (!open || !MOD.admin()) { if (p) p.remove(); return; }
   if (!p) { p = document.createElement('div'); p.id = 'modp'; document.body.appendChild(p); }
-  const tog = ([k, n, d, fight]) => `<label class="mrow"><input type="checkbox" data-mod="${k}" ${MOD.S[k] ? 'checked' : ''}><span><b>${n}</b><small>${d}${fight && !MOD.alone() ? ' · paused while real players are in your match' : ''}</small></span></label>`;
-  p.innerHTML = `<div class="mbox"><div class="mhd"><b>🛠 Mod menu</b><button data-m="x" aria-label="Close">✕</button></div>
-    <p class="mnote">Admin only. Combat hacks work whenever your match only has bots (Quick Play included). They pause if a real player joins, so nobody else is affected.</p>
-    <div class="mgrid">${MOD_LIST.map(tog).join('')}</div>
-    <div class="mrowb"><button data-m="c10">+10,000 credits</button><button data-m="c100">+100,000 credits</button></div>
-    ${G.state === 'play' || G.state === 'paused' ? `<div class="mrowb"><button data-m="tower">Teleport to high ground</button>${MOD.alone() && M.authority ? '<button data-m="bot">Add a bot</button><button data-m="win">Win this match</button>' : ''}</div>` : ''}
-  </div>`;
-  p.querySelectorAll('[data-mod]').forEach(i => i.addEventListener('change', () => { MOD.S[i.dataset.mod] = i.checked; MOD.save(); if (i.dataset.mod === 'unlock' && UI.cur) UI.refresh(); }));
+  const live = G.state === 'play' || G.state === 'paused', alone = MOD.alone(), br = live && G.rules.br;
+  const tog = ([k, n, d, fight, ic]) => `<button class="mtog ${MOD.S[k] ? 'on' : ''}" data-mod="${k}"><span class="mic">${ic}</span><span class="mtx"><b>${n}</b><small>${d}</small></span><i class="msw"><s></s></i></button>`;
+  const groups = [...new Set(MOD_LIST.map(m => m[5]))];
+  const act = (k, ic, n, ok = true) => ok ? `<button class="mact" data-m="${k}"><span>${ic}</span>${n}</button>` : '';
+  p.innerHTML = `<div class="mbox">
+    <div class="mhd"><b>🛠 Mods</b><span class="mtag">ADMIN</span><button data-m="x" aria-label="Close">✕</button></div>
+    ${live && !alone ? '<p class="mwarn">⚠ A real player is in this match, so combat mods are paused for fairness.</p>' : '<p class="mnote">Combat mods only work in matches with bots, so nobody else is affected.</p>'}
+    ${groups.map(g => `<h4>${g}</h4><div class="mgrid">${MOD_LIST.filter(m => m[5] === g).map(tog).join('')}</div>`).join('')}
+    <h4>Quick actions</h4><div class="macts">
+      ${act('c10', '◆', '+10,000 credits')}${act('d5', '🪙', '+5,000 D-Bucks')}
+      ${act('tower', '⛰', 'Teleport up high', live && !br)}${act('bot', '🤖', 'Add a bot', live && alone && M.authority)}${act('win', '🏆', 'Win this match', live && alone && M.authority)}
+      ${act('mats', '🪵', 'Max building materials', br)}${act('leg', '🟨', 'Legendary loot here', br)}${act('storm', '⛈', 'Pause the storm', br && alone)}${act('spr', '✨', 'Get every Sprite', br)}
+    </div></div>`;
+  p.querySelectorAll('[data-mod]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); const k = b.dataset.mod; MOD.S[k] = !MOD.S[k]; MOD.save(); b.classList.toggle('on', !!MOD.S[k]); if (k === 'unlock' && UI.cur) UI.refresh(); sfx('click', .6); }));
   p.querySelectorAll('[data-m]').forEach(b => b.addEventListener('click', e => {
     e.stopPropagation(); const a = b.dataset.m;
     if (a === 'x') modPanel(false);
-    else if (a === 'c10' || a === 'c100') { PROG.data.credits += a === 'c10' ? 10000 : 100000; PROG.save(); UI.toast('Credits added'); if (UI.cur) UI.refresh(); }
+    else if (a === 'c10') { PROG.data.credits += 10000; PROG.save(); UI.toast('Credits added'); if (UI.cur) UI.refresh(); }
+    else if (a === 'd5' && typeof SHOP !== 'undefined') { SHOP.d().dbucks += 5000; PROG.save(); UI.toast('🪙 D-Bucks added'); if (UI.cur) UI.refresh(); }
     else if (a === 'tower') { const hs = HILLS.slice().sort((a, b) => b.y - a.y), h = hs[(Math.random() * Math.min(2, hs.length)) | 0] || { x:0, y:0, z:0 }; ME.pos.set(h.x, floorAt(h.x, h.z, h.y + 1, .3), h.z); ME.vel.set(0, 0, 0); modPanel(false); }
     else if (a === 'bot' && MOD.alone() && M.authority) { addBot(G.rules.teams ? 1 : 0); UI.toast('Bot added'); }
     else if (a === 'win' && MOD.alone() && M.authority) { modPanel(false); endMatch(G.rules.teams ? ME.team : 'me'); }
+    else if (a === 'mats' && G.rules.br) { BR.res = { wood:999, brick:999, metal:999 }; brInvHUD(); UI.toast('🪵🧱⚙️ 999 of each'); }
+    else if (a === 'leg' && G.rules.br) { for (let i = 0; i < 3; i++) brDrop({ kind:'gun', id:pick(BR_GUNS), r:4, x:ME.pos.x + Math.cos(i * 2.1) * 2, y:ME.pos.y, z:ME.pos.z + Math.sin(i * 2.1) * 2 }); UI.toast('Legendary loot dropped next to you'); modPanel(false); }
+    else if (a === 'storm' && G.rules.br && BR.storm) { BR.storm.t = 1e9; BR.storm.shrinking = false; UI.toast('Storm paused'); }
+    else if (a === 'spr' && G.rules.br) { const ks = Object.keys(SPRITES); ks.forEach((k, i) => brDrop({ kind:'sprite', id:k, x:ME.pos.x + Math.cos(i * 1.6) * 3, y:ME.pos.y, z:ME.pos.z + Math.sin(i * 1.6) * 3, wait:performance.now() + 1500 })); UI.toast('All four Sprites are next to you'); modPanel(false); }
   }));
   p.onclick = e => { if (e.target === p) modPanel(false); };
 }
-// a 🛠 button on screen for admins (menu and in matches); M key on a keyboard
+// a 🛠 button on screen for admins (menu and in matches); N key on a keyboard (M opens the Battle Royale map)
 {
-  const b = document.createElement('button'); b.id = 'modBtn'; b.type = 'button'; b.textContent = '🛠 Mods (M)'; b.hidden = true;
+  const b = document.createElement('button'); b.id = 'modBtn'; b.type = 'button'; b.textContent = '🛠 Mods (N)'; b.hidden = true;
   b.addEventListener('click', e => { e.stopPropagation(); if (G.state === 'play' && !G.online) openPause(); if (document.pointerLockElement) document.exitPointerLock(); modPanel(true); });
   document.body.appendChild(b);
   // the button lights up and lists the mods that are on, so you always know when hacks are active
   const show = () => { b.hidden = !MOD.admin(); if (!MOD.admin()) modPanel(false);
     const on = MOD_LIST.filter(m => m[3] && MOD.S[m[0]]).map(m => m[1]);
-    b.textContent = on.length ? '🛠 Mods ON: ' + (on.length > 2 ? on.length + ' active' : on.join(', ')) : '🛠 Mods (M)'; b.classList.toggle('modOn', on.length > 0); };
+    b.textContent = on.length ? '🛠 Mods ON: ' + (on.length > 2 ? on.length + ' active' : on.join(', ')) : '🛠 Mods (N)'; b.classList.toggle('modOn', on.length > 0); };
   addEventListener('kr-admin', show); setInterval(show, 1000); show();
-  addEventListener('keydown', e => { if (e.code === 'KeyM' && MOD.admin() && !/INPUT|SELECT|TEXTAREA/.test((document.activeElement || {}).tagName || '')) { if (document.getElementById('modp')) modPanel(false); else { if (document.pointerLockElement) document.exitPointerLock(); modPanel(true); } } });
+  addEventListener('keydown', e => { if (e.code === 'KeyN' && MOD.admin() && !/INPUT|SELECT|TEXTAREA/.test((document.activeElement || {}).tagName || '')) { if (document.getElementById('modp')) modPanel(false); else { if (document.pointerLockElement) document.exitPointerLock(); modPanel(true); } } });
 }
