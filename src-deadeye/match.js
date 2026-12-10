@@ -182,7 +182,7 @@ function startMatch(mode, rules, online) {
   hillMesh();
   G.state = 'play'; UI.show(null); $('hud').hidden = false;
   HUD.weapon(); HUD.hp(); HUD.board(); HUD.mode(); $('feed').innerHTML = '';
-  if (!TOUCH) canvas.requestPointerLock && canvas.requestPointerLock();
+  if (!TOUCH) lockPointer();
   audioInit();
   HUD.big(MODES[mode].n.toUpperCase(), (MAPS[WORLD.id] || {}).n + ' · ' + MODES[mode].s);
 }

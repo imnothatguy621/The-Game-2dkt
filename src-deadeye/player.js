@@ -26,7 +26,7 @@ addEventListener('keyup', e => { IN.keys[e.code] = false; });
 addEventListener('blur', () => { IN.keys = {}; if (IN.fire) { IN.fire = false; IN.fireRelease = true; } IN.aim = false; });
 canvas.addEventListener('mousedown', e => {
   if (TOUCH) return;
-  if (!IN.locked) { if (G.state === 'play') canvas.requestPointerLock(); return; }
+  if (!IN.locked) { if (G.state === 'play') lockPointer(); return; }
   if (e.button === 0) { IN.fire = true; IN.firePress = true; }
   if (e.button === 2) IN.aim = true;
 });

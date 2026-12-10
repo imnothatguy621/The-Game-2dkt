@@ -423,7 +423,7 @@ function rematch(map) {
   PU.setup();
   G.state = 'play'; UI.show(null); $('hud').hidden = false; $('koBan').classList.remove('on');
   HUD.weapon(); HUD.hp(); HUD.board(); HUD.mode(); $('feed').innerHTML = '';
-  if (!TOUCH && canvas.requestPointerLock) canvas.requestPointerLock();
+  if (!TOUCH) lockPointer();
   HUD.big(MODES[G.mode].n.toUpperCase(), (MAPS[WORLD.id] || {}).n + ' · ' + MODES[G.mode].s);
 }
 {

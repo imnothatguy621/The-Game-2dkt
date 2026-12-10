@@ -227,4 +227,4 @@ const UI = {
   },
 };
 function openPause() { if (G.state !== 'play') return; G.state = 'paused'; IN.fire = false; WEAP.holding = false; IN.aim = false; UI.show('pause'); }
-function resumeGame() { UI.show(null); G.state = 'play'; if (!TOUCH && canvas.requestPointerLock) canvas.requestPointerLock(); }
+function resumeGame() { UI.show(null); G.state = 'play'; if (!TOUCH) lockPointer(); }

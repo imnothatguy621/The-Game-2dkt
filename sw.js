@@ -1,5 +1,5 @@
 // Skywarden offline support: keeps the game and its fonts on the device so it runs with no connection.
-const VERSION = 'sw-2026-12-10e';
+const VERSION = 'sw-2026-12-10f';
 const CORE = ['./manifest.webmanifest', './icon-192.png', './icon-512.png'];   // pages are saved as you visit them
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(CORE)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION && k.startsWith('sw-')).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
@@ -10,11 +10,11 @@ self.addEventListener('fetch', e => {
   const fonts = /fonts\.(googleapis|gstatic)\.com$/.test(u.host);
   if (u.origin !== self.location.origin && !fonts) return;
   if (u.pathname.startsWith('/api/')) return;
-  // the page itself: network first so updates arrive, the saved copy only when offline (or after 6 s on a bad connection)
+  // the page itself: network first so updates arrive, the saved copy only when offline (or after 10 s on a bad connection)
   if (r.mode === 'navigate') {
     e.respondWith(new Promise(res => {
-      let done = false; const fall = () => caches.match(r, { ignoreSearch:true }).then(m => m || caches.match('./index.html')).then(m => { if (m && !done) { done = true; res(m); } });
-      const t = setTimeout(fall, 6000);
+      let done = false; const fall = () => caches.match(r, { ignoreSearch:true }).then(m => { if (m && !done) { done = true; res(m); } });   // only this page's own saved copy, never a different game
+      const t = setTimeout(fall, 10000);
       fetch(r).then(net => { clearTimeout(t); if (net && net.ok) { const cp = net.clone(); caches.open(VERSION).then(c => c.put(r, cp)); } if (!done) { done = true; res(net); } }).catch(() => { clearTimeout(t); fall().then(() => { if (!done) { done = true; res(Response.error()); } }); });
     }));
     return;

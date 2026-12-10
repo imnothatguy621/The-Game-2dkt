@@ -31,6 +31,8 @@ scene.fog = new THREE.Fog(0xc9dcef, 70, 220);
 const camera = new THREE.PerspectiveCamera(60, 1, .1, 600);   // near .1: much better depth precision far away (no flickering surfaces)
 // the FOV setting is horizontal (like most shooters): turn it into three.js's vertical FOV for this screen shape,
 // so wide screens are not stretched like a fish-eye lens
+// pointer lock: Safari and Chrome may refuse (no focus / no click yet); that is fine, the next click tries again
+function lockPointer() { try { const r = canvas.requestPointerLock && canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) {} }
 function vfov(h) { const a = Math.max(.5, camera.aspect || 1.6); return clamp(2 * Math.atan(Math.tan(h * Math.PI / 360) / a) * 180 / Math.PI, 40, 78); }
 scene.add(camera);
 const vmScene = new THREE.Scene(), vmCam = new THREE.PerspectiveCamera(62, 1, .01, 10);
