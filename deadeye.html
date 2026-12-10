@@ -134,6 +134,8 @@ input[type=checkbox]{width:22px;height:22px;min-height:0;accent-color:var(--cy)}
 .tb.fire2{width:80px!important;height:80px!important;left:calc(28px + env(safe-area-inset-left));right:auto!important;bottom:auto!important;top:32vh}
 .tb[data-k=aim]{right:calc(258px + env(safe-area-inset-right));bottom:calc(150px + env(safe-area-inset-bottom));width:74px;height:74px}
 .tb[data-k=jump]{right:calc(26px + env(safe-area-inset-right));bottom:calc(60px + env(safe-area-inset-bottom));width:86px;height:86px}
+.tb[data-k=sprint]{left:calc(18px + env(safe-area-inset-left));bottom:calc(84px + env(safe-area-inset-bottom));width:70px;height:70px;font-size:22px}
+.tb[data-k=sprint].lit{background:rgba(255,190,40,.55);border-color:#ffd23f}
 .tb[data-k=slide]{right:calc(150px + env(safe-area-inset-right));bottom:calc(26px + env(safe-area-inset-bottom));width:76px;height:76px}
 .tb[data-k=swap]{right:calc(30px + env(safe-area-inset-right));bottom:calc(170px + env(safe-area-inset-bottom))}
 .tb[data-k=reload]{right:calc(40px + env(safe-area-inset-right));bottom:calc(252px + env(safe-area-inset-bottom));width:58px;height:58px}
@@ -203,6 +205,7 @@ body.touch{--u:1px}
 body.touch .tb{right:auto;bottom:auto;font-size:calc(12 * var(--u))}
 body.touch .tb[data-k=fire]{width:calc(112 * var(--u));height:calc(112 * var(--u));right:calc(154 * var(--u) + env(safe-area-inset-right));bottom:calc(119 * var(--u) + env(safe-area-inset-bottom));font-size:calc(16 * var(--u))}
 body.touch .tb[data-k=jump]{width:calc(86 * var(--u));height:calc(86 * var(--u));right:calc(35 * var(--u) + env(safe-area-inset-right));bottom:calc(107 * var(--u) + env(safe-area-inset-bottom))}
+body.touch .tb[data-k=sprint]{top:auto;right:auto;left:calc(205 * var(--u,1px) + env(safe-area-inset-left));bottom:calc(22 * var(--u,1px) + env(safe-area-inset-bottom));width:calc(66 * var(--u,1px));height:calc(66 * var(--u,1px));font-size:calc(22 * var(--u,1px))}
 body.touch .tb[data-k=slide]{width:calc(72 * var(--u));height:calc(72 * var(--u));right:calc(56 * var(--u) + env(safe-area-inset-right));bottom:calc(16 * var(--u) + env(safe-area-inset-bottom))}
 body.touch .tb[data-k=swap]{width:calc(64 * var(--u));height:calc(64 * var(--u));right:calc(178 * var(--u) + env(safe-area-inset-right));bottom:calc(16 * var(--u) + env(safe-area-inset-bottom));font-size:calc(22 * var(--u))}
 body.touch .tb[data-k=aim]{width:calc(74 * var(--u));height:calc(74 * var(--u));right:calc(303 * var(--u) + env(safe-area-inset-right));bottom:calc(113 * var(--u) + env(safe-area-inset-bottom));font-size:calc(24 * var(--u))}
@@ -315,6 +318,7 @@ body.touch #brInv .bri{width:54px;height:48px}
     <button class="tb" data-k="aim">◎</button>
     <button class="tb" data-k="jump">JUMP</button>
     <button class="tb" data-k="slide">SLIDE</button>
+    <button class="tb" data-k="sprint">🏃<small>SPRINT</small></button>
     <button class="tb" data-k="swap">⇄</button>
     <button class="tb" data-k="reload">↻</button>
     <button class="tb" data-k="melee">🗡</button>
@@ -6179,7 +6183,7 @@ if (TOUCH) {
     const k = b.dataset.k; let bid = null, bx = 0, by = 0;
     b.addEventListener('touchstart', e => {
       const t = e.changedTouches[0]; bid = t.identifier; bx = t.clientX; by = t.clientY; b.classList.add('on'); audioInit();
-      if (k === 'fire') { IN.fire = true; IN.firePress = true; } else if (k === 'jump') IN.jumpPress = true; else if (k === 'slide') IN.slide = true;
+      if (k === 'fire') { IN.fire = true; IN.firePress = true; } else if (k === 'jump') IN.jumpPress = true; else if (k === 'slide') IN.slide = true; else if (k === 'sprint') { IN.sprintT = !IN.sprintT; b.classList.toggle('lit', IN.sprintT); }
       else if (k === 'swap') IN.swapPress = 'cycle'; else if (k === 'reload') IN.reloadPress = true; else if (k === 'melee') IN.meleePress = true; else if (k === 'zoom') IN.zoomPress = true; else if (k === 'aim') IN.aim = !IN.aim; else if (k === 'util') IN.utilPress = true;
       if (navigator.vibrate) navigator.vibrate(6); e.preventDefault(); e.stopPropagation();
     }, { passive:false });
@@ -6231,7 +6235,9 @@ function movePlayer(dt, pad) {
   const wantSlide = IN.slide || IN.keys.ControlLeft || (IN.keys.KeyC && !brC) || (IN.keys.ShiftLeft && ME.stam <= 0 && false);
   // sprint: hold Shift (or push the touch stick all the way); uses stamina, which comes back when you stop
   if (ME.stam == null) ME.stam = 100;
-  const sprintKey = IN.keys.ShiftLeft || IN.keys.ShiftRight || (IN.tstick && Math.hypot(IN.tx, IN.tz) > .93) || (pad && pad.sprint);
+  // touch: the SPRINT button toggles it on until you stop moving
+  if (IN.sprintT && wl < .1) { ME.stopT = (ME.stopT || 0) + dt; if (ME.stopT > .6) { IN.sprintT = false; const sb = document.querySelector('.tb[data-k=sprint]'); if (sb) sb.classList.remove('lit'); } } else ME.stopT = 0;
+  const sprintKey = IN.keys.ShiftLeft || IN.keys.ShiftRight || IN.sprintT || (IN.tstick && Math.hypot(IN.tx, IN.tz) > .93) || (pad && pad.sprint);
   ME.sprinting = !!(sprintKey && wl > .3 && ME.stam > 0 && !scoped && !IN.fire && !ME.slide && (wn.x * -Math.sin(ME.yaw) + wn.z * -Math.cos(ME.yaw)) > .2);
   if (ME.sprinting && ME.onGround) { ME.stam = Math.max(0, ME.stam - 18 * dt); ME.stamT = .9; if (ME.stam <= 0) ME.stamOut = true; }
   else { ME.stamT = (ME.stamT || 0) - dt; if (ME.stamT <= 0) ME.stam = Math.min(100, ME.stam + 28 * dt); if (ME.stam > 25) ME.stamOut = false; }
@@ -10903,7 +10909,7 @@ function brInvHUD() {
   const lab = s => s.r === -1 ? '⛏' : s.kind === 'heal' ? `${HEALS[s.id].i}<small>${BR.items[s.id] || 0}</small>` : esc(WBY[s.id].n.split(' ')[0]);
   while (slots.length < 6) slots.push(null);
   el.innerHTML = slots.map((s, i) => s ? `<button class="bri ${i === WEAP.slot ? 'on' : ''}" data-bri="${i}" style="--rc:#${s.r === -1 ? '8a94a6' : s.kind === 'heal' ? '4ade80' : new THREE.Color(RAR[s.r].c).getHexString()}"><b>${i === 0 ? 'F' : i}</b>${lab(s)}</button>` : `<button class="bri empty" disabled><b>${i}</b></button>`).join('')
-    + `<span class="brStock">${G.rules.zb ? '' : `🪵${BR.mats}`}${BR.buildOn ? ` · building ${PIECE_ICON[PIECES[BR.piece]]} <small>Q wall · Z floor · C ramp · V roof · look up to build higher</small>` : G.rules.zb ? '' : ' <small>B or Q / Z / C / V to build</small>'}</span>`;
+    + `<span class="brStock">${G.rules.zb ? '' : `🪵${BR.mats}`}${BR.buildOn ? ` · building ${PIECE_ICON[PIECES[BR.piece]]} <small>${MOBILE ? 'tap 🧱 to change piece · FIRE to place' : 'Q wall · Z floor · C ramp · V roof'} · look up to build higher</small>` : G.rules.zb ? '' : ` <small>${MOBILE ? 'tap 🧱 to build' : 'B or Q / Z / C / V to build'}</small>`}</span>`;
   $('brBuildB').hidden = !!G.rules.zb; $('brBuildB').classList.toggle('on', BR.buildOn); $('brBuildB').innerHTML = BR.buildOn ? PIECE_ICON[PIECES[BR.piece]] : '🧱';
 }
 function brTopHUD() {

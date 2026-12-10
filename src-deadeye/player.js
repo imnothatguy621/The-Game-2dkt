@@ -56,7 +56,7 @@ if (TOUCH) {
     const k = b.dataset.k; let bid = null, bx = 0, by = 0;
     b.addEventListener('touchstart', e => {
       const t = e.changedTouches[0]; bid = t.identifier; bx = t.clientX; by = t.clientY; b.classList.add('on'); audioInit();
-      if (k === 'fire') { IN.fire = true; IN.firePress = true; } else if (k === 'jump') IN.jumpPress = true; else if (k === 'slide') IN.slide = true;
+      if (k === 'fire') { IN.fire = true; IN.firePress = true; } else if (k === 'jump') IN.jumpPress = true; else if (k === 'slide') IN.slide = true; else if (k === 'sprint') { IN.sprintT = !IN.sprintT; b.classList.toggle('lit', IN.sprintT); }
       else if (k === 'swap') IN.swapPress = 'cycle'; else if (k === 'reload') IN.reloadPress = true; else if (k === 'melee') IN.meleePress = true; else if (k === 'zoom') IN.zoomPress = true; else if (k === 'aim') IN.aim = !IN.aim; else if (k === 'util') IN.utilPress = true;
       if (navigator.vibrate) navigator.vibrate(6); e.preventDefault(); e.stopPropagation();
     }, { passive:false });
@@ -108,7 +108,9 @@ function movePlayer(dt, pad) {
   const wantSlide = IN.slide || IN.keys.ControlLeft || (IN.keys.KeyC && !brC) || (IN.keys.ShiftLeft && ME.stam <= 0 && false);
   // sprint: hold Shift (or push the touch stick all the way); uses stamina, which comes back when you stop
   if (ME.stam == null) ME.stam = 100;
-  const sprintKey = IN.keys.ShiftLeft || IN.keys.ShiftRight || (IN.tstick && Math.hypot(IN.tx, IN.tz) > .93) || (pad && pad.sprint);
+  // touch: the SPRINT button toggles it on until you stop moving
+  if (IN.sprintT && wl < .1) { ME.stopT = (ME.stopT || 0) + dt; if (ME.stopT > .6) { IN.sprintT = false; const sb = document.querySelector('.tb[data-k=sprint]'); if (sb) sb.classList.remove('lit'); } } else ME.stopT = 0;
+  const sprintKey = IN.keys.ShiftLeft || IN.keys.ShiftRight || IN.sprintT || (IN.tstick && Math.hypot(IN.tx, IN.tz) > .93) || (pad && pad.sprint);
   ME.sprinting = !!(sprintKey && wl > .3 && ME.stam > 0 && !scoped && !IN.fire && !ME.slide && (wn.x * -Math.sin(ME.yaw) + wn.z * -Math.cos(ME.yaw)) > .2);
   if (ME.sprinting && ME.onGround) { ME.stam = Math.max(0, ME.stam - 18 * dt); ME.stamT = .9; if (ME.stam <= 0) ME.stamOut = true; }
   else { ME.stamT = (ME.stamT || 0) - dt; if (ME.stamT <= 0) ME.stam = Math.min(100, ME.stam + 28 * dt); if (ME.stam > 25) ME.stamOut = false; }

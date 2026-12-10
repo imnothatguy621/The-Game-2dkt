@@ -134,6 +134,8 @@ input[type=checkbox]{width:22px;height:22px;min-height:0;accent-color:var(--cy)}
 .tb.fire2{width:80px!important;height:80px!important;left:calc(28px + env(safe-area-inset-left));right:auto!important;bottom:auto!important;top:32vh}
 .tb[data-k=aim]{right:calc(258px + env(safe-area-inset-right));bottom:calc(150px + env(safe-area-inset-bottom));width:74px;height:74px}
 .tb[data-k=jump]{right:calc(26px + env(safe-area-inset-right));bottom:calc(60px + env(safe-area-inset-bottom));width:86px;height:86px}
+.tb[data-k=sprint]{left:calc(18px + env(safe-area-inset-left));bottom:calc(84px + env(safe-area-inset-bottom));width:70px;height:70px;font-size:22px}
+.tb[data-k=sprint].lit{background:rgba(255,190,40,.55);border-color:#ffd23f}
 .tb[data-k=slide]{right:calc(150px + env(safe-area-inset-right));bottom:calc(26px + env(safe-area-inset-bottom));width:76px;height:76px}
 .tb[data-k=swap]{right:calc(30px + env(safe-area-inset-right));bottom:calc(170px + env(safe-area-inset-bottom))}
 .tb[data-k=reload]{right:calc(40px + env(safe-area-inset-right));bottom:calc(252px + env(safe-area-inset-bottom));width:58px;height:58px}
@@ -203,6 +205,7 @@ body.touch{--u:1px}
 body.touch .tb{right:auto;bottom:auto;font-size:calc(12 * var(--u))}
 body.touch .tb[data-k=fire]{width:calc(112 * var(--u));height:calc(112 * var(--u));right:calc(154 * var(--u) + env(safe-area-inset-right));bottom:calc(119 * var(--u) + env(safe-area-inset-bottom));font-size:calc(16 * var(--u))}
 body.touch .tb[data-k=jump]{width:calc(86 * var(--u));height:calc(86 * var(--u));right:calc(35 * var(--u) + env(safe-area-inset-right));bottom:calc(107 * var(--u) + env(safe-area-inset-bottom))}
+body.touch .tb[data-k=sprint]{top:auto;right:auto;left:calc(205 * var(--u,1px) + env(safe-area-inset-left));bottom:calc(22 * var(--u,1px) + env(safe-area-inset-bottom));width:calc(66 * var(--u,1px));height:calc(66 * var(--u,1px));font-size:calc(22 * var(--u,1px))}
 body.touch .tb[data-k=slide]{width:calc(72 * var(--u));height:calc(72 * var(--u));right:calc(56 * var(--u) + env(safe-area-inset-right));bottom:calc(16 * var(--u) + env(safe-area-inset-bottom))}
 body.touch .tb[data-k=swap]{width:calc(64 * var(--u));height:calc(64 * var(--u));right:calc(178 * var(--u) + env(safe-area-inset-right));bottom:calc(16 * var(--u) + env(safe-area-inset-bottom));font-size:calc(22 * var(--u))}
 body.touch .tb[data-k=aim]{width:calc(74 * var(--u));height:calc(74 * var(--u));right:calc(303 * var(--u) + env(safe-area-inset-right));bottom:calc(113 * var(--u) + env(safe-area-inset-bottom));font-size:calc(24 * var(--u))}
@@ -315,6 +318,7 @@ body.touch #brInv .bri{width:54px;height:48px}
     <button class="tb" data-k="aim">◎</button>
     <button class="tb" data-k="jump">JUMP</button>
     <button class="tb" data-k="slide">SLIDE</button>
+    <button class="tb" data-k="sprint">🏃<small>SPRINT</small></button>
     <button class="tb" data-k="swap">⇄</button>
     <button class="tb" data-k="reload">↻</button>
     <button class="tb" data-k="melee">🗡</button>
