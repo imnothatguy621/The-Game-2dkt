@@ -205,6 +205,8 @@ async function loadChars() {
 }
 
 /* ---------- loading ---------- */
+// Kenney's mint-green nature recoloured to a warmer cartoon green that matches the ground
+const KENNEY_RECOLOR = { leafsGreen:[.22, .52, .12], leafsDark:[.13, .38, .1], plant:[.25, .55, .14], stone:[.8, .8, .76], stoneDark:[.64, .64, .62] };
 async function loadAssets() {
   if (!THREE.GLTFLoader) return;
   const L = new THREE.GLTFLoader(), get = f => new Promise((res, rej) => L.load(ASSETS.base + f, res, null, rej));
@@ -227,11 +229,11 @@ async function loadAssets() {
   // real house and city models for Battle Island (Kenney City Kits, CC0)
   try { const c = await get('citykit.glb'); ASSETS.city = {}; for (const n of c.scene.children) ASSETS.city[n.name.replace(/_\d+$/, '')] = n; c.scene.traverse(o => { if (o.geometry) o.geometry.userData.keep = true; if (o.isMesh) { o.castShadow = o.receiveShadow = SET.shadows; } }); } catch (e) { console.warn('city', e); }
   // nature (trees, rocks, grass, flowers) and furniture (Kenney Nature Kit + Furniture Pack, CC0)
-  try { const c = await get('props.glb'); ASSETS.props = {}; for (const n of c.scene.children) ASSETS.props[n.name.replace(/_\d+$/, '')] = n; c.scene.traverse(o => { if (o.geometry) o.geometry.userData.keep = true; if (o.isMesh) { o.material.metalness = 0; o.material.roughness = .85; } if (o.isMesh && /grass|leafs|plant|color/.test(o.material.name)) { o.material.side = THREE.DoubleSide; if (o.material.name === 'grass') o.material.color.setRGB(.36, .72, .3); } }); } catch (e) { console.warn('props', e); }
+  try { const c = await get('props.glb'); ASSETS.props = {}; for (const n of c.scene.children) ASSETS.props[n.name.replace(/_\d+$/, '')] = n; c.scene.traverse(o => { if (o.geometry) o.geometry.userData.keep = true; if (o.isMesh) { o.material.metalness = 0; o.material.roughness = .85; const rc = KENNEY_RECOLOR[o.material.name]; if (rc && !o.material.userData.rc) { o.material.color.setRGB(...rc); o.material.userData.rc = 1; } } if (o.isMesh && /grass|leafs|plant|color/.test(o.material.name)) { o.material.side = THREE.DoubleSide; if (o.material.name === 'grass') o.material.color.setRGB(.17, .42, .11); } }); } catch (e) { console.warn('props', e); }
   // survival props: pickaxe, chests, crates, barrels, potions, planks (Kenney Survival Kit, CC0)
   try { const c = await get('surv.glb'); ASSETS.props = ASSETS.props || {}; for (const n of c.scene.children) ASSETS.props[n.name.replace(/_\d+$/, '')] = n; c.scene.traverse(o => { if (o.geometry) o.geometry.userData.keep = true; if (o.isMesh) { o.material.metalness = 0; o.material.roughness = .8; } }); } catch (e) { console.warn('surv', e); }
   // walls, doorways and roofs for the walk-in houses (Kenney Building Kit, CC0)
-  try { const c = await get('bkit.glb'); ASSETS.props = ASSETS.props || {}; for (const n of c.scene.children) ASSETS.props[n.name.replace(/_\d+$/, '')] = n; c.scene.traverse(o => { if (o.geometry) o.geometry.userData.keep = true; if (o.isMesh) { o.material.metalness = 0; o.material.roughness = .85; } }); } catch (e) { console.warn('bkit', e); }
+  try { const c = await get('bkit.glb'); ASSETS.props = ASSETS.props || {}; for (const n of c.scene.children) ASSETS.props[n.name.replace(/_\d+$/, '')] = n; c.scene.traverse(o => { if (o.geometry) o.geometry.userData.keep = true; if (o.isMesh) { o.material.metalness = 0; o.material.roughness = .85; if (o.material.name === 'colormap') { o.material.map = null; o.material.color.setRGB(.92, .9, .86); o.material.needsUpdate = true; } } });   /* clean painted walls: each house gets its own pastel colour */ } catch (e) { console.warn('bkit', e); }
   // detailed stylized trees, rocks, bushes and ferns for stronger computers (Quaternius Stylized Nature MegaKit, CC0)
   if (gpuTier() === 'high') try { const c = await get('qnat.glb'); for (const n of c.scene.children) ASSETS.props[n.name] = n; c.scene.traverse(o => { if (o.geometry) o.geometry.userData.keep = true; if (o.isMesh) { o.material.metalness = 0; if (o.material.alphaTest) o.material.side = THREE.DoubleSide; } }); } catch (e) { console.warn('qnat', e); }
   ASSETS.ready = true;

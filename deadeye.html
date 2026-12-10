@@ -8706,6 +8706,8 @@ async function loadChars() {
 }
 
 /* ---------- loading ---------- */
+// Kenney's mint-green nature recoloured to a warmer cartoon green that matches the ground
+const KENNEY_RECOLOR = { leafsGreen:[.22, .52, .12], leafsDark:[.13, .38, .1], plant:[.25, .55, .14], stone:[.8, .8, .76], stoneDark:[.64, .64, .62] };
 async function loadAssets() {
   if (!THREE.GLTFLoader) return;
   const L = new THREE.GLTFLoader(), get = f => new Promise((res, rej) => L.load(ASSETS.base + f, res, null, rej));
@@ -8728,11 +8730,11 @@ async function loadAssets() {
   // real house and city models for Battle Island (Kenney City Kits, CC0)
   try { const c = await get('citykit.glb'); ASSETS.city = {}; for (const n of c.scene.children) ASSETS.city[n.name.replace(/_\d+$/, '')] = n; c.scene.traverse(o => { if (o.geometry) o.geometry.userData.keep = true; if (o.isMesh) { o.castShadow = o.receiveShadow = SET.shadows; } }); } catch (e) { console.warn('city', e); }
   // nature (trees, rocks, grass, flowers) and furniture (Kenney Nature Kit + Furniture Pack, CC0)
-  try { const c = await get('props.glb'); ASSETS.props = {}; for (const n of c.scene.children) ASSETS.props[n.name.replace(/_\d+$/, '')] = n; c.scene.traverse(o => { if (o.geometry) o.geometry.userData.keep = true; if (o.isMesh) { o.material.metalness = 0; o.material.roughness = .85; } if (o.isMesh && /grass|leafs|plant|color/.test(o.material.name)) { o.material.side = THREE.DoubleSide; if (o.material.name === 'grass') o.material.color.setRGB(.36, .72, .3); } }); } catch (e) { console.warn('props', e); }
+  try { const c = await get('props.glb'); ASSETS.props = {}; for (const n of c.scene.children) ASSETS.props[n.name.replace(/_\d+$/, '')] = n; c.scene.traverse(o => { if (o.geometry) o.geometry.userData.keep = true; if (o.isMesh) { o.material.metalness = 0; o.material.roughness = .85; const rc = KENNEY_RECOLOR[o.material.name]; if (rc && !o.material.userData.rc) { o.material.color.setRGB(...rc); o.material.userData.rc = 1; } } if (o.isMesh && /grass|leafs|plant|color/.test(o.material.name)) { o.material.side = THREE.DoubleSide; if (o.material.name === 'grass') o.material.color.setRGB(.17, .42, .11); } }); } catch (e) { console.warn('props', e); }
   // survival props: pickaxe, chests, crates, barrels, potions, planks (Kenney Survival Kit, CC0)
   try { const c = await get('surv.glb'); ASSETS.props = ASSETS.props || {}; for (const n of c.scene.children) ASSETS.props[n.name.replace(/_\d+$/, '')] = n; c.scene.traverse(o => { if (o.geometry) o.geometry.userData.keep = true; if (o.isMesh) { o.material.metalness = 0; o.material.roughness = .8; } }); } catch (e) { console.warn('surv', e); }
   // walls, doorways and roofs for the walk-in houses (Kenney Building Kit, CC0)
-  try { const c = await get('bkit.glb'); ASSETS.props = ASSETS.props || {}; for (const n of c.scene.children) ASSETS.props[n.name.replace(/_\d+$/, '')] = n; c.scene.traverse(o => { if (o.geometry) o.geometry.userData.keep = true; if (o.isMesh) { o.material.metalness = 0; o.material.roughness = .85; } }); } catch (e) { console.warn('bkit', e); }
+  try { const c = await get('bkit.glb'); ASSETS.props = ASSETS.props || {}; for (const n of c.scene.children) ASSETS.props[n.name.replace(/_\d+$/, '')] = n; c.scene.traverse(o => { if (o.geometry) o.geometry.userData.keep = true; if (o.isMesh) { o.material.metalness = 0; o.material.roughness = .85; if (o.material.name === 'colormap') { o.material.map = null; o.material.color.setRGB(.92, .9, .86); o.material.needsUpdate = true; } } });   /* clean painted walls: each house gets its own pastel colour */ } catch (e) { console.warn('bkit', e); }
   // detailed stylized trees, rocks, bushes and ferns for stronger computers (Quaternius Stylized Nature MegaKit, CC0)
   if (gpuTier() === 'high') try { const c = await get('qnat.glb'); for (const n of c.scene.children) ASSETS.props[n.name] = n; c.scene.traverse(o => { if (o.geometry) o.geometry.userData.keep = true; if (o.isMesh) { o.material.metalness = 0; if (o.material.alphaTest) o.material.side = THREE.DoubleSide; } }); } catch (e) { console.warn('qnat', e); }
   ASSETS.ready = true;
@@ -10203,7 +10205,7 @@ function brHouse(cx, cz, w, d, side, m, roofM, ramp) {
 }
 // the same house built from Kenney Building Kit walls, a doorway and a flat roof, with hidden boxes to bump into
 function brHouseK(cx, cz, w, d, side, m, roofM, ramp) {
-  const T = .3, H = 3.2, dg = 1.9, DW = 4.2, TW = 2.7, col = m.color.clone().lerp(new THREE.Color(0xffffff), .6).getHex();
+  const T = .3, H = 3.2, dg = 1.9, DW = 4.2, TW = 2.7, col = m.color.getHex();
   const X0 = cx - w / 2, X1 = cx + w / 2, Z0 = cz - d / 2, Z1 = cz + d / 2;
   const solid = (x0, x1, y0, y1, z0, z1) => bx(x0, x1, y0, y1, z0, z1, null, { hidden:true });
   // lay tiles along one side: axis 'x' runs along x at fixed z, axis 'z' along z at fixed x
@@ -10263,7 +10265,7 @@ function prop(name, x, y, z, h, rot, solid, sc) {
   // detailed trees and rocks get a simple Kenney stand-in for far away (level of detail)
   const far = LOD_FAR[name];
   if (far && propInfo(far)) { const fi = propInfo(far), fk = inf.h * k / fi.h, fb = fi.bb, F = new THREE.Matrix4().compose(new THREE.Vector3(x, y - fb.min.y * fk, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot || 0), new THREE.Vector3(fk, fk, fk));
-    F.multiply(new THREE.Matrix4().makeTranslation(-(fb.min.x + fb.max.x) / 2, 0, -(fb.min.z + fb.max.z) / 2)); F.col = far.startsWith('n-tree') ? 0x9fd08a : null; const key = far + '@far'; if (!PROPI.list.has(key)) PROPI.list.set(key, []); PROPI.list.get(key).push(F); }
+    F.multiply(new THREE.Matrix4().makeTranslation(-(fb.min.x + fb.max.x) / 2, 0, -(fb.min.z + fb.max.z) / 2)); F.col = null; const key = far + '@far'; if (!PROPI.list.has(key)) PROPI.list.set(key, []); PROPI.list.get(key).push(F); }
   const w = (bb.max.x - bb.min.x) * k, d = (bb.max.z - bb.min.z) * k, c = Math.abs(Math.cos(rot || 0)), s2 = Math.abs(Math.sin(rot || 0));
   const W = w * c + d * s2, D = w * s2 + d * c;
   if (solid) box(x - W / 2 * solid, x + W / 2 * solid, y, y + inf.h * k * (solid < .5 ? 1 : .9), z - D / 2 * solid, z + D / 2 * solid, null, { hidden:true, pen:0 });
@@ -10308,7 +10310,7 @@ const BRTX = {};   // ground photos from Poly Haven (CC0): grass, cobblestones, 
 function brMat(kind) {
   if (BRT[kind]) return BRT[kind];
   const t = new THREE.TextureLoader().load(ASSETS.base + 'tex_' + kind + '.jpg'); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  return BRT[kind] = new (SET.q >= 1 ? THREE.MeshStandardMaterial : THREE.MeshLambertMaterial)(Object.assign({ map:t, color:kind === 'grass' ? 0xc4cfb4 : 0xffffff }, SET.q >= 1 ? { roughness:.95, metalness:0 } : {}));
+  return BRT[kind] = new (SET.q >= 1 ? THREE.MeshStandardMaterial : THREE.MeshLambertMaterial)(Object.assign({ map:t, color:0xffffff }, SET.q >= 1 ? { roughness:.95, metalness:0 } : {}));
 }
 // tile a texture by stretching the UVs instead of making a new material
 function uvTile(geo, rx, ry) { const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * rx, uv.getY(i) * (ry || rx)); return geo; }
@@ -10347,7 +10349,7 @@ function buildIsland() {
   if (typeof water === 'function') water(-3, -H * 3, H * 3, -H * 3, H * 3, 0x2b9be8);
   invisWalls(H, H, 60);
   BR.pois = []; BR.spots = []; BR.chestSpots = [];
-  const cols = [0xe8b07a, 0xd9e2ec, 0xf2d27a, 0xb9d98c, 0xe89a8a, 0x9ec7e8, 0xd6b3e8], roofs = [0xc0583a, 0x3f6ea8, 0x4f8f4a, 0x8a5a3a];
+  const cols = [0xfff1dc, 0xffffff, 0xfff6d0, 0xeef8e0, 0xffe6e0, 0xe6f2ff, 0xf3e8ff], roofs = [0xd8644a, 0x4f86c8, 0x5fae58, 0xb07848];   // light pastel walls, bright roofs
   // towns on a wobbly 7 x 7 grid, about 270 m apart; the middle one is a big city and a few others are big too
   const towns = [], GAP = H * .27;
   for (let gx = -3; gx <= 3; gx++) for (let gz = -3; gz <= 3; gz++) {
@@ -10440,7 +10442,7 @@ function brLandmark(type, x, z, R, rr) {
   if (type === 'camp') {
     // tents around a campfire, logs to sit on
     prop('k-campfire-pit', x, 0, z, .6, 0, .8);
-    for (let k = 0; k < 4; k++) { const a = k / 4 * 6.283 + rr(-.3, .3); prop('k-tent', x + Math.cos(a) * 7, 0, z + Math.sin(a) * 7, 2.6, -a + Math.PI / 2, .9); loot(Math.cos(a) * 9.5, Math.sin(a) * 9.5); }
+    for (let k = 0; k < 4; k++) { const a = k / 4 * 6.283 + rr(-.3, .3); prop('k-tent-canvas', x + Math.cos(a) * 7, 0, z + Math.sin(a) * 7, 2.6, -a + Math.PI / 2, .9); loot(Math.cos(a) * 9.5, Math.sin(a) * 9.5); }
     for (let k = 0; k < 3; k++) { const a = k / 3 * 6.283 + .5; prop('n-log', x + Math.cos(a) * 3, 0, z + Math.sin(a) * 3, .5, a, .7); }
     prop('k-workbench', x + 3, 0, z - 9, 1.1, 0, .9); chest(0, 4);
   } else if (type === 'farm') {
@@ -10870,7 +10872,7 @@ function brMapDraw() {
   const _gm = gunMesh;
   gunMesh = function (w, camo, third) {
     if (!(G.rules && G.rules.br && w.id === 'axe' && ASSETS.props && ASSETS.props['k-tool-pickaxe'])) return _gm(w, camo, third);
-    const pk = kClone('k-tool-pickaxe', .62, true); pk.rotation.x = -Math.PI / 2; pk.position.z = .12;   // handle points forward, head at the far end
+    const pk = kClone('k-tool-pickaxe', .5, true); pk.rotation.x = -Math.PI / 2; pk.position.z = .12;   // handle points forward, head at the far end
     const r = new THREE.Group(); r.add(pk); r.rotation.x = .95;
     const g = new THREE.Group(); g.add(r); g.userData = { muz:.7, grip:[0, 0], fore:null, s:1, custom:true };
     if (!third && typeof fpArms === 'function') fpArms(g, { s:1, grip:[0, 0], fore:null, knife:true });
