@@ -164,6 +164,12 @@ body.has-qs #feed{top:calc(50px + env(safe-area-inset-top))}
 .shopc .pic img{width:88%;height:88%;object-fit:contain} .shopc.big .pic{aspect-ratio:4/3}
 .shopc b{font-size:15px} .shopc small{color:var(--rc);font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
 .shopc button{margin-top:4px;width:100%;min-height:38px;font-weight:800} .shopc .buy{background:#ffd23f;color:#1a1200;border-color:#ffd23f} .shopc .own{background:#1f3a2a;border-color:#4ade80;color:#c8ffd9}
+.ltdh{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap} .shopw .ltdh h3{background:linear-gradient(90deg,#ff4dd2,#ffb020);-webkit-background-clip:text;background-clip:text;color:transparent!important;-webkit-text-fill-color:transparent;font-weight:900} .ltdh span{color:#ff9be8;font-size:13px;font-weight:700}
+.shopc.ltdc{border-width:3px;border-color:transparent;background:linear-gradient(#141c2a,#141c2a) padding-box,linear-gradient(120deg,#ff4dd2,#ffb020,#4ff0ff,#ff4dd2) border-box;background-size:auto,300% 300%;animation:ltdGlow 4s linear infinite}
+@keyframes ltdGlow{to{background-position:0 0,300% 0}}
+.shopc.ltdc .pic{background:radial-gradient(circle at 50% 45%,rgba(255,77,210,.35),transparent 70%)}
+.ltdtag{position:absolute;top:8px;left:8px;z-index:1;font:900 10px system-ui;letter-spacing:.1em;padding:3px 7px;border-radius:6px;background:linear-gradient(90deg,#ff4dd2,#ffb020);color:#fff;font-style:normal;box-shadow:0 2px 8px rgba(255,77,210,.5)}
+.shopc .desc{font-style:normal;font-size:12px;color:#c9d4e3;opacity:.85}
 .shopn{color:var(--dim);font-size:13px;margin-top:14px} .shopw .tabs{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 12px} .shopw .tabs .on{background:#ffd23f;color:#1a1200;border-color:#ffd23f}
 .shoprow{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0} .shopbtn{background:linear-gradient(135deg,#ffb020,#ff6a3d)!important;border-color:#ffd23f!important;color:#fff} .lockbtn{background:linear-gradient(135deg,#4b3fbf,#2f8fff)!important;border-color:#8fb4ff!important;color:#fff}
 #modp{position:fixed;inset:0;z-index:9450;display:grid;place-items:center;background:rgba(5,8,14,.55);padding:16px}

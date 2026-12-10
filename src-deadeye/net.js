@@ -38,7 +38,7 @@ function snapshot() {
 }
 function upsertEnt(m) {
   const id = M.lid(m.id); if (id === 'me') { ME.team = m.team; return; }
-  if (typeof SKIN_OF !== 'undefined' && /^[a-r]$/.test(m.sk || '')) SKIN_OF[m.name] = m.sk;
+  if (typeof SKIN_OF !== 'undefined' && /^([a-r]|x-[a-z]+)$/.test(m.sk || '')) SKIN_OF[m.name] = m.sk;
   let e = M.ents.get(id);
   if (!e) e = makeEnt(id, { name:m.name, team:m.team, col:m.col, w:m.w, camo:m.camo, alive:false, isBot:!!m.bot });
   else if (e.team !== m.team || e.name !== m.name) { e.team = m.team; e.name = m.name; disposeOp(e.av); e.av = buildOperator(G.rules.teams ? TEAM_COLS[e.team] : e.col, e.name, e.w, e.camo); }
@@ -163,7 +163,7 @@ function hostConn(c) {
       const tc = teamCounts(); const hum = [0, 0]; for (const e of M.ents.values()) if (!e.bot) hum[e.team]++;
       const team = G.rules.teams ? (hum[0] <= hum[1] ? 0 : 1) : 0;
       const name = String(m.name || 'Player').replace(/[^A-Za-z0-9_ ]/g, '').slice(0, 16) || 'Player';
-      if (typeof SKIN_OF !== 'undefined' && /^[a-r]$/.test(m.sk || '')) SKIN_OF[name] = m.sk;
+      if (typeof SKIN_OF !== 'undefined' && /^([a-r]|x-[a-z]+)$/.test(m.sk || '')) SKIN_OF[name] = m.sk;
       const e = makeEnt(c.peer, { name, team, col:OP_COLS[(M.ents.size * 5) % OP_COLS.length], w:WBY[m.w] ? m.w : 'scout', camo:String(m.camo || 'none').slice(0, 10), alive:false });
       fillBots();
       c.send({ t:'welcome', you:c.peer, team, mode:G.mode, rules:G.rules, tl:G.timeLeft, hill:M.hillI, ents:[...M.ents.values()].filter(o => o !== e).map(meta), code:NET.code });

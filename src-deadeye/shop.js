@@ -15,7 +15,9 @@ const COS = {
     { id:'candy', n:'Candy Cloud', r:2, p:800, c:'#ff6fb3' }, { id:'midnight', n:'Midnight', r:2, p:800, c:'#4b3fbf' }, { id:'gold', n:'Golden Wings', r:4, p:1800, c:'#ffc83d' },
     { id:'rainbow', n:'Rainbow Rider', r:4, p:2000, c:'linear-gradient(90deg,#ff4d4d,#ffb84d,#ffe84d,#5ee06a,#4da6ff,#a66bff)' } ],
 };
-const COS_RAR = [{ n:'Common', c:'#9aa5b1' }, { n:'Uncommon', c:'#4ade80' }, { n:'Rare', c:'#4ea1ff' }, { n:'Epic', c:'#b06bff' }, { n:'Legendary', c:'#ffb020' }];
+const COS_RAR = [{ n:'Common', c:'#9aa5b1' }, { n:'Uncommon', c:'#4ade80' }, { n:'Rare', c:'#4ea1ff' }, { n:'Epic', c:'#b06bff' }, { n:'Legendary', c:'#ffb020' }, { n:'Limited Edition', c:'#ff4dd2' }];
+// limited edition outfits: two at a time, each pair for one week only
+const LTD = ['x-galaxy', 'x-lava', 'x-holo', 'x-gold', 'x-frost', 'x-neon', 'x-shadow', 'x-circuit'], LTD_PRICE = { 'x-galaxy':2800, 'x-lava':3000, 'x-holo':2500, 'x-gold':3500, 'x-frost':2800, 'x-neon':2500, 'x-shadow':3200, 'x-circuit':2800 };
 const COS_KIND = { outfit:'Outfit', pick:'Pickaxe', glider:'Glider' };
 const GLIDER_HEX = { orange:0xff8a3d, ocean:0x2f8fff, lime:0x7ad13a, candy:0xff6fb3, midnight:0x4b3fbf, gold:0xffc83d, rainbow:0xff4d4d };
 
@@ -34,9 +36,10 @@ const SHOP = {
   apply() { SKIN_OF[PROG.name()] = SHOP.get('outfit') || undefined; },
   earn(n, why) { if (n <= 0) return; SHOP.d().dbucks += n; PROG.save(); if (window.HUD && HUD.big && G.state !== 'menu') UI.toast(`🪙 +${n} D-Bucks · ${why}`); },
   // today's shop: two featured items and six daily ones, the same for everyone on the same day
+  ltdNow() { const wk = Math.floor((Date.now() / 864e5 + 3) / 7), i = (wk * 2) % LTD.length; return { ids:[LTD[i], LTD[(i + 1) % LTD.length]], left:(7 - ((Date.now() / 864e5 + 3) % 7)) * 864e5 }; },
   today() {
     const day = Math.floor(Date.now() / 864e5); let s = day * 9301 + 49297; const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
-    const all = []; for (const k of Object.keys(COS)) for (const it of COS[k]) if (it.p > 0) all.push([k, it]);
+    const all = []; for (const k of Object.keys(COS)) for (const it of COS[k]) if (it.p > 0 && !it.ltd) all.push([k, it]);
     for (let i = all.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [all[i], all[j]] = [all[j], all[i]]; }
     const feat = all.filter(([, it]) => it.r >= 3).slice(0, 2), rest = all.filter(x => !feat.includes(x)).slice(0, 6);
     return { feat, daily:rest, left:864e5 - (Date.now() % 864e5) };
@@ -46,7 +49,7 @@ const SHOP = {
 const SKIN_OF = {};
 {
   const _sf = skinFor;
-  skinFor = function (name, col) { if (G.rules && G.rules.infect && col === TEAM_COLS[1]) return _sf(name, col); const k = SKIN_OF[name]; return k && SKINS.includes(k) ? k : _sf(name, col); };
+  skinFor = function (name, col) { if (G.rules && G.rules.infect && col === TEAM_COLS[1]) return _sf(name, col); const k = SKIN_OF[name]; return k && (SKINS.includes(k) || (typeof XSKINS !== 'undefined' && XSKINS[k])) ? k : _sf(name, col); };
   SHOP.apply();
 }
 
@@ -61,7 +64,7 @@ function cosPic(kind, id) {
     let o, cam;
     if (kind === 'outfit') {
       // wait for the outfit's picture to download, then draw it
-      const sm = skinMat(id); if (!sm.map || !sm.map.image || !sm.map.image.complete) { clearTimeout(COSPIC.t); COSPIC.t = setTimeout(() => { if (UI.cur === 'shop' || UI.cur === 'locker') UI.refresh(); }, 500); return ''; }
+      const sm = skinMat(typeof XSKINS !== 'undefined' && XSKINS[id] ? XSKINS[id].base : id); if (!sm.map || !sm.map.image || !sm.map.image.complete) { clearTimeout(COSPIC.t); COSPIC.t = setTimeout(() => { if (UI.cur === 'shop' || UI.cur === 'locker') UI.refresh(); }, 500); return ''; }
       const nm = '__pic_' + id; SKIN_OF[nm] = id; const av = buildOperator(0xffffff, nm, 'scout', 'none'); o = av.root || av; if (av.tag) av.tag.visible = false; o.traverse(m => { if (m.isSprite) m.visible = false; });
       o.rotation.y = Math.PI + .5; sc.add(o); cam = new THREE.PerspectiveCamera(30, 1, .1, 50); cam.position.set(0, 1.1, 4.2); cam.lookAt(0, .95, 0);
     } else {
@@ -76,11 +79,12 @@ Object.assign(UI, {
   s_shop() {
     const T = SHOP.today(), h = Math.floor(T.left / 36e5), m = Math.floor(T.left / 6e4) % 60;
     const card = ([kind, it], big) => { const own = SHOP.owns(kind, it.id), R = COS_RAR[it.r];
-      return `<div class="shopc ${big ? 'big' : ''}" style="--rc:${R.c}"><div class="pic">${(u => u ? `<img src="${u}" alt="">` : `<span style="font-size:44px">${kind === 'outfit' ? '👕' : '⛏'}</span>`)(cosPic(kind, it.id))}</div>
-        <b>${esc(it.n)}</b><small>${R.n} ${COS_KIND[kind]}</small>
+      return `<div class="shopc ${big ? 'big' : ''} ${it.ltd ? 'ltdc' : ''}" style="--rc:${R.c}">${it.ltd ? '<em class="ltdtag">LIMITED</em>' : ''}<div class="pic">${(u => u ? `<img src="${u}" alt="">` : `<span style="font-size:44px">${kind === 'outfit' ? '👕' : '⛏'}</span>`)(cosPic(kind, it.id))}</div>
+        <b>${esc(it.n)}</b><small>${R.n} ${COS_KIND[kind]}</small>${it.d ? `<i class="desc">${esc(it.d)}</i>` : ''}
         ${own ? `<button class="own" data-a="equip" data-v="${kind}:${it.id}">${SHOP.get(kind) === it.id ? '✔ Equipped' : 'Equip'}</button>` : `<button class="buy" data-a="buyCos" data-v="${kind}:${it.id}">🪙 ${it.p.toLocaleString()}</button>`}</div>`; };
     return `${this.top('🛒 Item Shop')}<div class="shopw">
       <div class="shoph"><div class="bucks">🪙 <b>${SHOP.bucks().toLocaleString()}</b> D-Bucks</div><small>New items in ${h}h ${m}m · D-Bucks are earned by playing, never bought</small><button data-a="go" data-v="locker">🎒 Locker</button></div>
+      ${(() => { const L = SHOP.ltdNow(), d = Math.floor(L.left / 864e5), hh = Math.floor(L.left / 36e5) % 24; return `<div class="ltdh"><h3>🔥 LIMITED EDITION</h3><span>leaves the shop in ${d}d ${hh}h · rarely comes back</span></div><div class="shopg feat ltd">${L.ids.map(id => card(['outfit', COS.outfit.find(x => x.id === id)], true)).join('')}</div>`; })()}
       <h3>⭐ Featured</h3><div class="shopg feat">${T.feat.map(x => card(x, true)).join('')}</div>
       <h3>📅 Daily</h3><div class="shopg">${T.daily.map(x => card(x)).join('')}</div>
       <p class="shopn">How to earn D-Bucks: Battle Royale win +300, top 10 +100, any match +30, every KO +10, daily challenges +50.</p></div>`;
@@ -89,7 +93,7 @@ Object.assign(UI, {
     tab = tab || UI.lockTab || 'outfit'; UI.lockTab = tab;
     const list = COS[tab].filter(it => SHOP.owns(tab, it.id)), cur = SHOP.get(tab);
     const rows = (tab === 'outfit' ? [{ id:'', n:'Random (default)', r:0, p:0 }] : []).concat(list).map(it => { const R = COS_RAR[it.r];
-      return `<div class="shopc ${cur === it.id ? 'cur' : ''}" style="--rc:${R.c}"><div class="pic">${it.id || tab !== 'outfit' ? ((u => u ? `<img src="${u}" alt="">` : '<span style="font-size:44px">👕</span>')(cosPic(tab, it.id))) : '<span style="font-size:44px">🎲</span>'}</div><b>${esc(it.n)}</b><small>${R.n}</small>
+      return `<div class="shopc ${cur === it.id ? 'cur' : ''} ${it.ltd ? 'ltdc' : ''}" style="--rc:${R.c}">${it.ltd ? '<em class="ltdtag">LIMITED</em>' : ''}<div class="pic">${it.id || tab !== 'outfit' ? ((u => u ? `<img src="${u}" alt="">` : '<span style="font-size:44px">👕</span>')(cosPic(tab, it.id))) : '<span style="font-size:44px">🎲</span>'}</div><b>${esc(it.n)}</b><small>${R.n}</small>
         <button class="own" data-a="equip" data-v="${tab}:${it.id}">${cur === it.id ? '✔ Equipped' : 'Equip'}</button></div>`; }).join('');
     return `${this.top('🎒 Locker')}<div class="shopw">
       <div class="tabs">${Object.keys(COS).map(k => `<button class="${k === tab ? 'on' : ''}" data-a="lockTab" data-v="${k}">${COS_KIND[k]}s</button>`).join('')}<button data-a="go" data-v="shop">🛒 Item Shop</button></div>
