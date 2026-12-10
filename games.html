@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Kabir's Games</title>
+<meta name="theme-color" content="#0b1020">
+<link rel="icon" href="icon-192.png">
+<style>
+  *{box-sizing:border-box;margin:0}
+  body{min-height:100vh;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#eef3ff;
+    background:radial-gradient(1200px 600px at 20% -10%,#2a3d8f 0%,transparent 60%),radial-gradient(900px 500px at 110% 110%,#7a2a8f 0%,transparent 55%),#0b1020;
+    display:flex;flex-direction:column;align-items:center;padding:clamp(24px,6vh,64px) 18px 40px}
+  h1{font-size:clamp(34px,6vw,58px);font-weight:900;letter-spacing:-.02em;text-align:center}
+  h1 span{background:linear-gradient(90deg,#ffd23f,#ff7a59);-webkit-background-clip:text;background-clip:text;color:transparent}
+  p.sub{opacity:.75;margin:10px 0 34px;text-align:center;font-size:17px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:20px;width:100%;max-width:980px}
+  a.card{position:relative;display:flex;flex-direction:column;gap:10px;padding:26px 22px 22px;border-radius:22px;text-decoration:none;color:#fff;
+    min-height:230px;overflow:hidden;box-shadow:0 14px 40px rgba(0,0,0,.45);transition:transform .15s ease,box-shadow .15s ease}
+  a.card:hover,a.card:focus-visible{transform:translateY(-4px) scale(1.02);box-shadow:0 20px 50px rgba(0,0,0,.55);outline:none}
+  a.card:active{transform:scale(.98)}
+  .k{background:linear-gradient(150deg,#1f8f4e,#0f5a33)}
+  .d{background:linear-gradient(150deg,#e2513a,#8a1f2c)}
+  .s{background:linear-gradient(150deg,#2f74d6,#1a2f7a)}
+  .ic{font-size:54px;line-height:1}
+  .card b{font-size:26px;font-weight:900;letter-spacing:.01em}
+  .card small{font-size:15px;opacity:.88;line-height:1.4}
+  .play{margin-top:auto;align-self:flex-start;padding:9px 18px;border-radius:999px;background:rgba(255,255,255,.95);color:#111;font-weight:800;font-size:15px}
+  footer{margin-top:34px;opacity:.5;font-size:13px;text-align:center}
+</style>
+</head>
+<body>
+  <h1><span>Kabir's</span> Games</h1>
+  <p class="sub">Pick a game and play.</p>
+  <div class="grid">
+    <a class="card k" href="/"><div class="ic">⚽</div><b>Kickoff Rivals</b><small>Real clubs and nations, leagues, careers and street football.</small><span class="play">▶ Play</span></a>
+    <a class="card d" href="/deadeye"><div class="ic">🎯</div><b>Deadeye Protocol</b><small>Blocky arena shooter with 40+ weapons, ranked, and a 50-player Battle Royale.</small><span class="play">▶ Play</span></a>
+    <a class="card s" href="/skywarden"><div class="ic">🚀</div><b>Skywarden</b><small>Fly armoured flight suits over the city, earn new frames, visit other worlds.</small><span class="play">▶ Play</span></a>
+  </div>
+  <footer>Made by Kabir</footer>
+</body>
+</html>
