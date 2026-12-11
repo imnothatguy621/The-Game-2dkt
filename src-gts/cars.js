@@ -70,7 +70,7 @@ function carDrive(v, dt, I) {
   if (v.nitro == null) v.nitro = 1;
   const boost = !!(I && I.boost && v.nitro > .02 && v.speed > 2); if (boost) v.nitro = Math.max(0, v.nitro - dt * .28); else v.nitro = Math.min(1, v.nitro + dt * .07);
   v.boosting = boost;
-  const max = T.max * (boost ? 1.22 : 1) * (hurt ? .65 : 1) * (wet ? .25 : 1), thr = I ? I.thr || 0 : 0;
+  const max = T.max * (boost ? 1.22 : 1) * (hurt ? .65 : 1) * (wet ? .25 : 1), thr = I && !v.air ? I.thr || 0 : 0;
   if (thr > 0) { if (v.speed < -.5) v.speed += 24 * dt * thr;   // braking while rolling backwards
     else { const pull = Math.max(0, 1 - Math.pow(Math.max(0, v.speed) / max, 2)); v.speed += T.acc * (boost ? 1.55 : 1) * (.5 + .5 * pull) * pull * dt * thr * .8 + (boost ? 3 * dt : 0); } }
   else if (thr < 0) { if (v.speed > .5) v.speed -= 26 * dt * -thr; else v.speed = Math.max(-11, v.speed - T.acc * .7 * dt * -thr); }
@@ -83,7 +83,7 @@ function carDrive(v, dt, I) {
   v.steerV = lerp(v.steerV || 0, steerIn, Math.min(1, dt * (Math.abs(steerIn) > Math.abs(v.steerV || 0) ? 7 : 11)));
   const wheelbase = T.hl * 1.5, maxAng = lerp(T.bike ? .7 : .62, T.bike ? .16 : .11, clamp(sp / 45, 0, 1)), ang = v.steerV * maxAng;
   const drift = !!(I && I.hb && sp > 8 && !T.bike);
-  let want = v.speed * Math.tan(ang) / wheelbase * (drift ? 1.45 : 1);
+  let want = v.speed * Math.tan(ang) / wheelbase * (drift ? 1.45 : 1) * (v.air ? .15 : 1);
   // tyres can only grip so hard: cap the turn by sideways grip (handbrake lets the back slide out on purpose)
   const gripA = T.grip * (T.bike ? 1.8 : 2.3) * (wet ? .4 : 1), cap = sp > 1 ? gripA / sp : 9; if (!drift) want = clamp(want, -cap, cap);
   v.yawRate = lerp(v.yawRate || 0, want, Math.min(1, dt * (drift ? 4 : 9)));
@@ -107,7 +107,11 @@ function carDrive(v, dt, I) {
       if (imp > 9) { carHurt(v, (imp - 8) * 11); if (v === HERO.car) { SFX.crash(); CAM.shake = Math.min(.5, imp * .02); } }
       v.speed = vel.dot(fwd); v.lat = vel.dot(rt); v.yawRate *= .5; }
   }
-  const f = floorY(v.pos.x, v.pos.z); v.pos.y = lerp(v.pos.y, Math.max(f, -1.2), Math.min(1, dt * 12));
+  // the ground under the car: follow it, or fly if it drops away faster than gravity (ramps, hills)
+  const f = Math.max(floorY(v.pos.x, v.pos.z), -1.2);
+  if (v.air || v.pos.y > f + .25) { v.air = true; v.vy = (v.vy || 0) - 22 * dt; v.pos.y += v.vy * dt; v.airT = (v.airT || 0) + dt;
+    if (v.pos.y <= f) { const hard = -v.vy; v.pos.y = f; v.air = false; v.vy = 0; if (hard > 9) { carHurt(v, (hard - 9) * 8); if (v === HERO.car) { SFX.crash(); CAM.shake = Math.min(.45, hard * .02); } } if (typeof onLand === 'function') onLand(v, v.airT); v.airT = 0; } }
+  else { const vy = (f - v.pos.y) / Math.max(dt, .001); v.pos.y = f; v.vy = clamp(vy, -30, 30); }
   v.spin += clamp(v.speed / (.3 * T.sc), -22, 22) * dt;   // capped so fast wheels don't strobe backwards
   // people in the way get knocked over (and the driver is in trouble)
   if (sp > 5) for (const p of PEOPLE.concat(typeof COPS !== 'undefined' ? COPS : [], typeof ENEMIES !== 'undefined' ? ENEMIES : [])) { const c = p.c; if (c.down > 0 || p.dead) continue; if (Math.hypot(c.pos.x - v.pos.x, c.pos.z - v.pos.z) < T.hl * .9) { if (v === HERO.car && typeof hitPerson === 'function') { hitPerson(p, sp * 5, v.pos.clone().addScaledVector(fwd, -3)); if (!p.dead) c.down = 3; } else c.down = 4; p.flee = 10; v.speed *= .85; SFX.hit(); } }

@@ -100,6 +100,8 @@ function radarDraw() {
   g.strokeStyle = '#d9d2c8'; g.lineWidth = 10 * k; g.beginPath();
   for (const a of WORLD.lines) { let s = map(a, WORLD.lo), e = map(a, WORLD.hi); g.moveTo(...s); g.lineTo(...e); s = map(WORLD.lo, a); e = map(WORLD.hi, a); g.moveTo(...s); g.lineTo(...e); }
   g.stroke();
+  // the highway, suburbs, mountain road and runway
+  for (const r of REG.roads) { const s = map(r[0], r[1]), e = map(r[2], r[3]); if ((s[0] < -40 && e[0] < -40) || (s[0] > W + 40 && e[0] > W + 40) || (s[1] < -40 && e[1] < -40) || (s[1] > W + 40 && e[1] > W + 40)) continue; g.lineWidth = Math.max(2, r[4] * k); g.beginPath(); g.moveTo(...s); g.lineTo(...e); g.stroke(); }
   const dot = (x, z, col, r, txt) => { let [X, Y] = map(x, z); const L = Math.hypot(X - R, Y - R); if (L > R - 10) { X = R + (X - R) * (R - 10) / L; Y = R + (Y - R) * (R - 10) / L; } g.fillStyle = col; g.beginPath(); g.arc(X, Y, r, 0, 7); g.fill(); if (txt) { g.fillStyle = '#fff'; g.font = 'bold 20px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, X, Y + 1); } };
   const P = WORLD.places;
   if (P.bank && !(HEIST.cool.bank > G.t)) dot(P.bank.x, P.bank.z, '#20c060', 14, '$');

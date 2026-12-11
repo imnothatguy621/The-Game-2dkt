@@ -89,7 +89,7 @@ function model(name, k) { const src = ASSETS.parts[name]; if (!src) return null;
 // Each patch gets its own bounding sphere so patches out of view are skipped.
 function instanced(name, list, k, patch) {
   const src = ASSETS.parts[name]; if (!src || !list.length) return null;
-  patch = patch || 160; const chunks = new Map();
+  patch = patch || 480; const chunks = new Map();   // big patches: fewer draw calls (the GPU copes with the extra instances better than the CPU with extra calls)
   for (const it of list) { const key = Math.floor(it.x / patch) + ',' + Math.floor(it.z / patch); if (!chunks.has(key)) chunks.set(key, []); chunks.get(key).push(it); }
   const g = new THREE.Group(), parts = []; src.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(src.matrixWorld).invert();

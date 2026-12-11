@@ -4,7 +4,7 @@ const GFX = { tex:{} };
 const ANISO = Math.min(8, renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4);
 function ptex(name, rep, srgb) {
   const key = name + rep; if (GFX.tex[key]) return GFX.tex[key];
-  const t = TEXL.load(ASSETS.base + 'tex/' + name + '.jpg'); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = ANISO; if (srgb) t.encoding = THREE.sRGBEncoding; t.repeat.set(rep, rep);
+  const t = TEXL.load(ASSETS.base + 'tex/' + name + '.jpg'); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = ANISO; if (srgb !== false && !/_n$/.test(name)) t.encoding = THREE.sRGBEncoding; t.repeat.set(rep, rep);   // colour maps are sRGB (normal maps aren't)
   return GFX.tex[key] = t;
 }
 function canvasTex(w, h, draw, srgb) { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; draw(cv.getContext('2d'), w, h); const t = new THREE.CanvasTexture(cv); t.anisotropy = ANISO; if (srgb) t.encoding = THREE.sRGBEncoding; return t; }
@@ -199,3 +199,72 @@ function carLights(v) {
   const sh = blobShadow(1); sh.scale.set(T.hw * 1.25, T.hl * 1.1, 1); sh.position.y = .05; v.g.add(sh); v.shadow = sh;
 }
 function carBrakeLights(v, on) { if (!v.tails) return; const m = on ? CARLIGHT.brake : CARLIGHT.tail; for (const t of v.tails) if (t.material !== m) t.material = m; }
+
+/* ---------- city buildings: real-looking facades instead of toy blocks ----------
+   Each building is a box the size of its old model, painted by one shader: floors, window frames, reflective glass,
+   some windows lit for the evening, shop fronts at street level, ledges, brick or plaster walls, a gravel roof. */
+function facadeMat() {
+  const m = new THREE.MeshStandardMaterial({ color:0xffffff, roughness:.85, metalness:0, envMapIntensity:.8 });
+  m.onBeforeCompile = sh => {
+    sh.uniforms.tBrick = { value:ptex('brick', 1) }; sh.uniforms.tPlas = { value:ptex('plaster', 1) }; sh.uniforms.tConc = { value:ptex('concrete', 1) };
+    sh.vertexShader = 'attribute vec4 aSt; varying vec4 vSt; varying vec3 vFW; varying vec3 vFN; varying vec3 vFC; varying vec3 vFS;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vSt = aSt; vec4 fw = modelMatrix * instanceMatrix * vec4(transformed, 1.); vFW = fw.xyz; vFN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal);
+      vFC = (modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.)).xyz; vFS = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));`);
+    sh.fragmentShader = 'uniform sampler2D tBrick, tPlas, tConc; varying vec4 vSt; varying vec3 vFW; varying vec3 vFN; varying vec3 vFC; varying vec3 vFS;\nfloat fh1(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }\n' + sh.fragmentShader
+      .replace('#include <map_fragment>', `
+        vec3 N = normalize(vFN); float y = vFW.y - .2; float glass = 0., lit = 0., frame = 0.;
+        vec3 wallC;
+        if (N.y > .6) { wallC = pow(texture2D(tConc, vFW.xz * .15).rgb, vec3(2.2)) * vec3(.32, .31, .3); }   // flat roof
+        else {
+          float u = abs(N.x) > .5 ? vFW.z : vFW.x;
+          float tall = vSt.y;                                  // 0 = brick/plaster block, 1 = glass tower
+          float fh = 3.3 + vSt.z * .7, fl = floor(y / fh), fy = fract(y / fh), cw = 2.4 + vSt.x * 1.6, col = floor(u / cw), cx = fract(u / cw);
+          vec3 brick = pow(texture2D(tBrick, vec2(u, y) * .25).rgb, vec3(2.2)), plas = pow(texture2D(tPlas, vec2(u, y) * .2).rgb, vec3(2.2));
+          wallC = mix(plas * 1.6, brick * 1.4, step(.55, vSt.w)) * vColor.rgb;
+          // windows: a frame round each pane, the pane is glass
+          float ww = mix(.5, .86, tall), wh = mix(.52, .82, tall);
+          // soft edges sized to the pixel, and far away the pattern melts into its average (no shimmering)
+          vec2 fw = fwidth(vec2(u / cw, y / fh)) + 1e-4; float far = smoothstep(.12, .4, max(fw.x, fw.y));
+          float inX = 1. - smoothstep(ww * .5 - fw.x, ww * .5 + fw.x, abs(cx - .5)), inY = 1. - smoothstep(wh * .5 - fw.y, wh * .5 + fw.y, abs(fy - .56));
+          float fX = 1. - smoothstep(ww * .5 + .05 - fw.x, ww * .5 + .05 + fw.x, abs(cx - .5)), fY = 1. - smoothstep(wh * .5 + .06 - fw.y, wh * .5 + .06 + fw.y, abs(fy - .56));
+          glass = mix(inX * inY, ww * wh * .9, far); frame = mix(fX * fY * (1. - inX * inY), .1, far);
+          // ledges between floors
+          float ledge = (1. - step(.06, fy)) * (1. - far); wallC *= 1. - ledge * .35;
+          // shop fronts at street level, with a dark band for the signs above
+          if (y < fh * 1.25) { float sx = fract(u / 6.5); glass = step(.6, y) * step(y, 3.3) * (1. - step(.46, abs(sx - .5))); frame = (1. - glass) * step(y, 3.5) * (1. - step(.49, abs(sx - .5))); if (y > 3.5 && y < 4.4) wallC = vec3(.04, .04, .05); }
+          // the very top of the wall: a cornice
+          float topY = vFC.y + vFS.y * .5 - .2; if (y > topY - .9 - .2) { wallC = mix(wallC, vec3(.55, .53, .5) * .5, .7); glass = 0.; frame = 0.; }
+          wallC *= mix(.6, 1., smoothstep(0., 2.5, y));        // darker where it meets the street
+          lit = glass * step(.88, fh1(vec3(fl, col, vSt.w * 91.))) * step(fh * 1.25, y) * (1. - far * .6);
+        }
+        vec3 glassC = mix(vec3(.025, .035, .05), vec3(.06, .075, .09), vSt.y);
+        diffuseColor.rgb = mix(mix(wallC, vec3(.75, .74, .72) * .45, frame), glassC, glass);
+        float gGlass = glass, gLit = lit;`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(.86, .06, gGlass);')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor = gGlass * .9;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += vec3(1., .66, .34) * .45 * gLit;');
+  };
+  m.extensions = { derivatives:true }; m.customProgramCacheKey = () => 'gtsFacade'; return m;
+}
+const ROOFS = [];
+function drawBuildings(BLDI) {
+  const items = []; for (const [name, list] of Object.entries(BLDI)) { if (!/^cm-building/.test(name)) continue; const [w, h, d] = bldSize(name);
+    for (const it of list) { const turned = Math.abs(Math.sin(it.r)) > .5; items.push({ x:it.x, z:it.z, w:(turned ? d : w) * it.s, d:(turned ? w : d) * it.s, h:h * it.s, tall:/skyscraper/.test(name) ? 1 : 0 }); } delete BLDI[name]; }
+  if (!items.length) return;
+  const geo = new THREE.BoxGeometry(1, 1, 1), st = new Float32Array(items.length * 4);
+  const im = new THREE.InstancedMesh(geo, facadeMat(), items.length), M = new THREE.Matrix4(), C = new THREE.Color();
+  const tints = [0xe8e0d4, 0xd8c8b0, 0xc8ccd2, 0xe0d0c8, 0xb8a898, 0xd4d8c8, 0xf0e8dc, 0xa8b0b8];
+  items.forEach((b, i) => { M.makeScale(b.w, b.h, b.d); M.setPosition(b.x, b.h / 2 + .2, b.z); im.setMatrixAt(i, M); im.setColorAt(i, C.set(wpick(tints)).convertSRGBToLinear());
+    st.set([wr(), b.tall ? .85 + wr() * .15 : wr() * .45, wr(), b.tall ? .3 : wr()], i * 4);
+    // rooftop clutter: air-conditioning boxes and a water tank on some roofs
+    const n = 1 + (wr() * 3 | 0); for (let k = 0; k < n; k++) ROOFS.push({ x:b.x + (wr() - .5) * b.w * .6, z:b.z + (wr() - .5) * b.d * .6, y:b.h + .2, t:wr() < .25 && !b.tall ? 'tank' : 'ac', r:wr() * 3 }); });
+  geo.setAttribute('aSt', new THREE.InstancedBufferAttribute(st, 4));
+  im.castShadow = SET.q >= 2; im.receiveShadow = true; scene.add(im);
+  const ac = ROOFS.filter(r => r.t === 'ac'), tk = ROOFS.filter(r => r.t === 'tank');
+  const acM = new THREE.InstancedMesh(new THREE.BoxGeometry(2.2, 1.3, 1.8), new THREE.MeshStandardMaterial({ color:0x9a9ea4, roughness:.5, metalness:.6 }), ac.length);
+  ac.forEach((r, i) => { M.makeRotationY(r.r); M.setPosition(r.x, r.y + .65, r.z); acM.setMatrixAt(i, M); }); scene.add(acM);
+  const tkM = new THREE.InstancedMesh(new THREE.CylinderGeometry(1.4, 1.4, 2.6, 12), new THREE.MeshStandardMaterial({ map:ptex('planks', 1), color:0x8a6a4a, roughness:.8 }), tk.length);
+  tk.forEach((r, i) => { M.makeTranslation(r.x, r.y + 2.9, r.z); tkM.setMatrixAt(i, M); }); scene.add(tkM);
+  const legs = new THREE.InstancedMesh(new THREE.CylinderGeometry(.1, .1, 1.6, 5), new THREE.MeshStandardMaterial({ color:0x3a3a3a }), tk.length * 4); let li = 0;
+  for (const r of tk) for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { M.makeTranslation(r.x + a * .9, r.y + .8, r.z + b * .9); legs.setMatrixAt(li++, M); } scene.add(legs);
+}

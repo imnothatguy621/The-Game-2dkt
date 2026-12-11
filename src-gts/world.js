@@ -1,7 +1,7 @@
 /* ================= the city: Neon Bay. A grid of streets with Kenney City Kit buildings,
    palm-lined beach and harbour on the east, parks, and the special places (bank, jewellery store,
    police station, your hideout, the helipad). The same seed builds the same city for every player. ================= */
-const WORLD = { half:520, step:70, n:9, lines:[], blocks:[], places:{}, beachX:300, seaX:365, lamps:[] };
+const WORLD = { half:900, step:70, n:9, lines:[], blocks:[], places:{}, beachX:300, seaX:365, lamps:[] };
 let wseed = 1234567;
 const wr = () => (wseed = (wseed * 16807) % 2147483647) / 2147483647, wpick = a => a[(wr() * a.length) | 0];
 const BLD_K = 13, BLDI = {};   // buildings to draw, by model   // 1 Kenney building unit = 13 m
@@ -35,8 +35,8 @@ function groundTex(base, line) {
 const SEA = { mat:null };
 function buildGround() {
   const H = WORLD.half;
-  const grass = groundTex('#6fae4a', '20,60,10'); grass.repeat.set(140, 140);
-  const g = new THREE.Mesh(new THREE.PlaneGeometry(H * 2, H * 2), new THREE.MeshStandardMaterial({ map:grass, roughness:1 })); g.rotation.x = -Math.PI / 2; g.receiveShadow = true; scene.add(g);
+  const grass = ptex('grass', H * 2 / 7, true), gn = ptex('grass_n', H * 2 / 7);
+  const g = new THREE.Mesh(new THREE.PlaneGeometry(H * 2, H * 2), new THREE.MeshStandardMaterial({ map:grass, normalMap:gn, color:0x6a9450, roughness:1, envMapIntensity:.6 })); g.rotation.x = -Math.PI / 2; g.receiveShadow = true; scene.add(g);
   const sandT = groundTex('#e6c27e', '120,90,40'); sandT.repeat.set(10, 90);
   const sand = new THREE.Mesh(new THREE.PlaneGeometry(WORLD.seaX + 40 - WORLD.beachX, H * 2), new THREE.MeshStandardMaterial({ map:sandT, roughness:1 })); sand.rotation.x = -Math.PI / 2; sand.position.set((WORLD.beachX + WORLD.seaX + 40) / 2, .03, 0); sand.receiveShadow = true; scene.add(sand);
   // the sea: gently moving waves with a sunset shine
@@ -53,10 +53,15 @@ function buildGround() {
         float d = length(cameraPosition.xz - vW.xz); c = mix(c, vec3(.95,.62,.48), smoothstep(400.,1500.,d));
         gl_FragColor = vec4(c, .93); }` });
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(1800, 2400, 60, 60), SEA.mat); sea.rotation.x = -Math.PI / 2; sea.position.set(WORLD.seaX + 880, -.4, 0); scene.add(sea);
-  // far mountains on the other sides, so the city doesn't end in nothing
-  const hills = new THREE.Group(), hm = new THREE.MeshStandardMaterial({ color:0x6e5a8c, roughness:1, flatShading:true });
-  for (let i = 0; i < 26; i++) { const a = Math.PI * .55 + (i / 26) * Math.PI * .9 + rnd(-.03, .03), R = 800 + wr() * 200, h = 90 + wr() * 160; const m = new THREE.Mesh(new THREE.ConeGeometry(120 + wr() * 120, h, 6), hm); m.position.set(Math.cos(a) * R, h / 2 - 5, Math.sin(a) * R * 1.2); hills.add(m); }
-  scene.add(hills);
+  // far mountain ranges all round the land side: a ring of noisy ridges that fade into the haze
+  { const segs = 220, rows = 6, pos = [], col = [], idx = [], c0 = new THREE.Color(0x5e5a78), c1 = new THREE.Color(0x9a8aa8);
+    for (let i = 0; i <= segs; i++) { const a = Math.PI * .42 + i / segs * Math.PI * 1.16, ca = Math.cos(a), sa = Math.sin(a);
+      let n = 0, A = 1, F = 3; for (let k = 0; k < 4; k++) { n += (Math.sin(a * F * 7.1 + k * 1.7) * .5 + .5) * (Math.sin(a * F * 3.3 + k) * .5 + .5) * A; A *= .5; F *= 2.2; }
+      const top = 120 + n * 260;
+      for (let r = 0; r <= rows; r++) { const t = r / rows, R = 1500 - t * 260, y = (1 - Math.pow(1 - t, 1.6)) * top - 10; pos.push(ca * R, y, sa * R * 1.05); const c = c0.clone().lerp(c1, t * .35); col.push(c.r, c.g, c.b); } }
+    for (let i = 0; i < segs; i++) for (let r = 0; r < rows; r++) { const a = i * (rows + 1) + r, b = a + rows + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors:true, side:THREE.DoubleSide })); scene.add(m); }
 }
 
 /* ---------- streets: see buildStreets2 in gfx.js ---------- */
@@ -197,6 +202,7 @@ function floorY(x, z) {
   const P = WORLD.places.pier; if (P && x > P.x0 && x < P.x1 && z > P.z0 && z < P.z1) return .4;
   if (P && Math.hypot(x - P.pad.x, z - P.pad.z) < 9) return .4;
   if (x > WORLD.seaX) return -.4 - Math.min(2, (x - WORLD.seaX) * .1);
+  { const rf = typeof regionFloor === 'function' ? regionFloor(x, z) : null; if (rf != null) return rf; }
   if (x < WORLD.lo || x > WORLD.hi || z < WORLD.lo || z > WORLD.hi) return 0;
   for (const B of WORLD.blocks) if (Math.abs(x - B.cx) < 30 && Math.abs(z - B.cz) < 30) return .2;
   return 0;
@@ -205,9 +211,10 @@ function isSea(x, z) { const P = WORLD.places.pier; if (P && x > P.x0 && x < P.x
 
 /* ---------- build everything ---------- */
 function buildWorld() {
-  wseed = 1234567; for (const k in BLDI) delete BLDI[k]; upgradeMaterials(); makeEnv(); buildGround(); buildStreets2(); buildBlocks(); buildBeach(); buildDocks(); buildFurniture();
+  wseed = 1234567; for (const k in BLDI) delete BLDI[k]; upgradeMaterials(); makeEnv(); buildGround(); buildStreets2(); buildBlocks(); buildBeach(); buildDocks(); buildRegion(); buildFurniture();
   // tone down sky reflections on the city itself (more contrast, less haze)
   const seen = new Set(); scene.traverse(o => { const m = o.material; if (m && m.isMeshStandardMaterial && !seen.has(m)) { seen.add(m); m.envMapIntensity *= .55; } });
+  drawBuildings(BLDI);   // the city's buildings, with proper facades
   for (const [n, list] of Object.entries(BLDI)) instanced(n, list, 1, 300);
   for (const [t, list] of Object.entries((WORLD.palms || []).reduce((a, p) => ((a[p.t] = a[p.t] || []).push(p), a), {}))) instanced(t, list, 10);
   if (WORLD.bushes) instanced('nt-plant_bushLarge', WORLD.bushes, 10);
