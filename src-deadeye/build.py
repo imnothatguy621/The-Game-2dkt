@@ -3,7 +3,7 @@ import os
 D = os.path.dirname(os.path.abspath(__file__)); R = os.path.dirname(D)
 rd = lambda *f: open(os.path.join(*f)).read()
 VENDOR = ['three.min.js', 'CopyShader.js', 'LuminosityHighPassShader.js', 'EffectComposer.js', 'RenderPass.js', 'ShaderPass.js', 'UnrealBloomPass.js', 'GLTFLoader.js', 'SkeletonUtils.js', 'yuka.min.js']
-MODS = ['core.js', 'player.js', 'weapons.js', 'actors.js', 'maps.js', 'water.js', 'models.js', '../src-gts/humans.js', 'dehum.js', 'prog.js', 'match.js', 'net.js', 'fx.js', 'duel.js', 'infect.js', 'br.js','brmore.js', 'testrange.js', 'ui.js', 'shop.js', 'xskins.js','tp.js','ammo.js','veh.js','brbots.js', 'admin.js', 'boot.js']
+MODS = ['core.js', 'player.js', 'weapons.js', 'actors.js', 'maps.js', 'water.js', 'models.js', 'blocky.js', 'prog.js', 'match.js', 'net.js', 'fx.js', 'duel.js', 'infect.js', 'br.js','brmore.js', 'testrange.js', 'ui.js', 'shop.js', 'xskins.js','tp.js','ammo.js','veh.js','brbots.js', 'admin.js', 'boot.js']
 vendor = '\n'.join(rd(D, 'vendor', f) for f in VENDOR)
 game = '\n'.join(rd(D, f) for f in MODS)
 social = rd(R, 'src-social', 'social.js') + '\n' + rd(R, 'src-social', 'gate.js')
