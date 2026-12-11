@@ -2,8 +2,15 @@
    4 seats, fuel, boost, handbrake drifts, smashes through builds, rams players, explodes at 0 HP.
    Keys: E get in/out · W/S gas/brake/reverse · A/D steer · Space handbrake · Shift boost · X switch seat ================= */
 const VTYPES = {
-  suv:{ n:'SUV', m:'c-suv', sc:1.65, hp:1000, max:27, boostMax:36, acc:11, rev:9, grip:7, off:.92, half:[.72, 1.25], h:1.1, ram:3.2,
+  // n name · m model · sc scale · max/boostMax top speeds (m/s) · acc · rev reverse · grip · off speed off-road · half [half width, half length] (model units) · h height · ram damage per m/s · drop how low you sit
+  suv:{ n:'SUV', m:'c-suv', sc:1.65, hp:1000, max:27, boostMax:36, acc:11, rev:9, grip:7, off:.92, half:[.72, 1.25], h:1.1, ram:3.2, drop:1, skip:'wheel-back',
     seats:[[.3, .5, .18], [-.3, .5, .18], [.3, .5, -.48], [-.3, .5, -.48]] },
+  sports:{ n:'Whiplash', m:'c-sedan-sports', sc:1.6, hp:700, max:36, boostMax:47, acc:15, rev:10, grip:9, off:.55, half:[.65, 1.27], h:1.0, ram:2.6, drop:1.05,
+    seats:[[.3, .42, -.05], [-.3, .42, -.05]] },
+  bike:{ n:'Dirt Bike', m:'m-bike', sc:.58, hp:350, max:31, boostMax:40, acc:14, rev:6, grip:6, off:.97, half:[.47, 1.9], h:1.3, ram:1.8, drop:.42, bike:true,
+    seats:[[0, 1.05, -.25], [0, 1.1, -1.05]] },
+  boat:{ n:'Speedboat', m:'w-boat-speed-a', sc:1.5, hp:800, max:24, boostMax:32, acc:10, rev:6, grip:2.2, off:1, half:[.89, 1.69], h:1.1, ram:2.4, drop:.75, boat:true,
+    seats:[[.32, .55, .05], [-.32, .55, .05], [0, .55, -.9]] },
 };
 const VEH = { list:[], dyn:[], selfQ:false, t:0, near:null, use:false, seat:false, tin:{ gas:0, brake:0, left:0, right:0, boost:0, hb:0 }, sendT:0 };
 const _vF = new V3(), _vR = new V3();
@@ -11,8 +18,10 @@ function vehFwd(v) { return _vF.set(-Math.sin(v.yaw), 0, -Math.cos(v.yaw)); }
 function vehRight(v) { return _vR.set(Math.cos(v.yaw), 0, -Math.sin(v.yaw)); }
 
 /* ---------- making and clearing ---------- */
+// the water surface here, or null on land (boats only go where the river is deep enough)
+function vehWaterY(x, z) { if (BR.river && brRiverD(x, z) < 14 && (WORLD.hills ? terrainH(x, z) : 0) < -1.05) return -.9; return null; }
 function vehMake(type, x, z, yaw) {
-  const T = VTYPES[type], v = { id:VEH.list.length, type, T, pos:new V3(x, WORLD.hills ? terrainH(x, z) : 0, z), yaw, speed:0, lat:0, vy:0, pitch:0, roll:0, hp:T.hp, fuel:100, boost:100, boostCd:0,
+  const T = VTYPES[type], v = { id:VEH.list.length, type, T, pos:new V3(x, T.boat ? -1 : WORLD.hills ? terrainH(x, z) : 0, z), trick:0, flip:0, airT:0, yaw, speed:0, lat:0, vy:0, pitch:0, roll:0, hp:T.hp, fuel:100, boost:100, boostCd:0,
     seats:T.seats.map(() => null), g:null, wheels:[], solid:null, dead:false, burnT:0, ramCd:new Map(), lastBy:null, steerV:0, spin:0 };
   v.solid = { t:'box', x0:0, x1:0, y0:0, y1:0, z0:0, z1:0, veh:v, harv:'metal' }; VEH.dyn.push(v.solid);
   VEH.list.push(v); vehSolid(v); return v;
@@ -22,7 +31,7 @@ function vehMesh(v) {
   if (src) { g = src.clone(true); g.position.set(0, 0, 0); g.rotation.set(0, 0, 0); g.scale.setScalar(v.T.sc); }
   else { g = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.1, 2.5), new THREE.MeshStandardMaterial({ color:0x3b82f6 })); g.scale.setScalar(v.T.sc); }
   const outer = new THREE.Group(); outer.add(g); scene.add(outer); v.g = outer; v.body = g; v.wheels = [];
-  g.traverse(o => { if (/^wheel/.test(o.name) && o.name !== 'wheel-back') v.wheels.push({ o, front:/front/.test(o.name) }); if (o.isMesh) o.castShadow = SET.shadows; });
+  g.traverse(o => { if (/^wheel/.test(o.name) && o.name !== v.T.skip) v.wheels.push({ o, front:/front/.test(o.name) }); if (o.isMesh) o.castShadow = SET.shadows; });
   vehPose(v);
 }
 function vehClear() { for (const v of VEH.list) if (v.g) { v.g.removeFromParent(); } VEH.list = []; VEH.dyn.length = 0; VEH.near = null; if (ME.veh) ME.veh = null; document.body.classList.remove('driving', 'riding'); vehHud(); }
@@ -34,7 +43,7 @@ function vehSolid(v) {
   s.off = v.dead && v.burnT > 8; s.mine = !!(ME.veh && ME.veh.v === v);
 }
 function vehPose(v) {
-  if (!v.g) return; v.g.position.copy(v.pos); v.g.rotation.set(0, 0, 0); v.g.rotateY(v.yaw + Math.PI); v.g.rotateX(-v.pitch); v.g.rotateZ(-v.roll);
+  if (!v.g) return; v.g.position.copy(v.pos); v.g.rotation.set(0, 0, 0); v.g.rotateY(v.yaw + Math.PI + v.trick); v.g.rotateX(-v.pitch - v.flip); v.g.rotateZ(-v.roll + (v.T.bike ? v.steerV * Math.min(1, Math.abs(v.speed) / 14) * .45 : 0));
   for (const w of v.wheels) { w.o.rotation.x = v.spin; if (w.front) w.o.rotation.y = v.steerV * .45; }
 }
 
@@ -46,17 +55,20 @@ function vehPose(v) {
     const towns = BR.pois.filter(p => !p.lm);
     for (const t of towns) {
       for (let k = 0; k < 12; k++) { const a = xr() * 6.283, r = (t.big ? 40 : 28) + xr() * 10, x = t.x + Math.cos(a) * r, z = t.z + Math.sin(a) * r;
-        if (brRiverD(x, z) < 22 || !brFree(x - 3, x + 3, z - 3, z + 3)) continue; BR.vehSpots.push([x, z, a + Math.PI / 2]); break; }
+        if (brRiverD(x, z) < 22 || !brFree(x - 3, x + 3, z - 3, z + 3)) continue; const q = xr(); BR.vehSpots.push([x, z, a + Math.PI / 2, q < .45 ? 'suv' : q < .8 ? 'sports' : 'bike']); break; }
     }
     // a few on the roads between towns
     const R = BR.roads || []; for (let i = 0; i < R.length; i += 3) { const [ax, az, bx2, bz] = R[i], L = Math.hypot(bx2 - ax, bz - az); if (L < 200) continue;
       const q = L * (.35 + xr() * .3), dx = (bx2 - ax) / L, dz = (bz - az) / L, x = ax + dx * q + dz * 4.5, z = az + dz * q - dx * 4.5;
-      if (brRiverD(x, z) > 24 && brFree(x - 3, x + 3, z - 3, z + 3)) BR.vehSpots.push([x, z, Math.atan2(-dx, -dz)]); }
+      if (brRiverD(x, z) > 24 && brFree(x - 3, x + 3, z - 3, z + 3)) BR.vehSpots.push([x, z, Math.atan2(-dx, -dz), xr() < .6 ? 'sports' : 'bike']); }
+    // speedboats on the river, away from the bridges
+    if (BR.river) { const P = BR.river.pts; for (let i = 4; i < P.length - 4; i += 7) { const [x, z] = P[i], [x2, z2] = P[i + 1];
+      if ((BR.bridges || []).some(b => Math.hypot(b[0] - x, b[1] - z) < 40)) continue; BR.vehSpots.push([x, z, Math.atan2(-(x2 - x), -(z2 - z)), 'boat']); } }
   };
   const _sm = startMatch;
   startMatch = function () {
     vehClear(); const r = _sm.apply(this, arguments);
-    if (G.rules.br && BR.vehSpots) for (const [x, z, a] of BR.vehSpots) vehMake('suv', x, z, a);
+    if (G.rules.br && BR.vehSpots) for (const [x, z, a, t] of BR.vehSpots) vehMake(t || 'suv', x, z, a);
     return r;
   };
   const _em = endMatch; endMatch = function () { if (ME.veh) vehExit(true); return _em.apply(this, arguments); };
@@ -104,7 +116,7 @@ function vehMode() { const R = ME.veh; document.body.classList.toggle('driving',
 function vehSeatPos(v, seat, out) {
   const s = v.T.seats[seat], k = v.T.sc, f = vehFwd(v), r = vehRight(v);
   // model space: +z is the car's front, +x its left; the car's front faces our forward
-  return (out || new V3()).copy(v.pos).addScaledVector(f, s[2] * k).addScaledVector(r, -s[0] * k).setY(v.pos.y + s[1] * k - 1);   // sitting: only your upper body shows in the windows
+  return (out || new V3()).copy(v.pos).addScaledVector(f, s[2] * k).addScaledVector(r, -s[0] * k).setY(v.pos.y + s[1] * k - v.T.drop);   // sitting: only your upper body shows in the windows
 }
 
 /* ---------- driving ---------- */
@@ -117,7 +129,7 @@ function vehInput() {
 function vehPhys(v, dt, I) {
   const T = v.T, fwd = vehFwd(v), rt = vehRight(v);
   const onRoad = (BR.roads || []).some(([ax, az, bx2, bz]) => { const dx = bx2 - ax, dz = bz - az, L2 = dx * dx + dz * dz, t = clamp(((v.pos.x - ax) * dx + (v.pos.z - az) * dz) / L2, 0, 1); return Math.hypot(v.pos.x - ax - dx * t, v.pos.z - az - dz * t) < 4; });
-  const wet = v.pos.y < -.7, grounded = v.ground;
+  const wet = v.pos.y < -.7 && !T.boat, grounded = v.ground;
   // boost: drains while held, refills after a short rest
   const boosting = I && I.boost && v.boost > 0 && I.thr > 0 && v.fuel > 0;
   if (boosting) { v.boost = Math.max(0, v.boost - 28 * dt); v.boostCd = 1.2; } else if ((v.boostCd -= dt) <= 0) v.boost = Math.min(100, v.boost + 14 * dt);
@@ -139,6 +151,7 @@ function vehPhys(v, dt, I) {
     if (I && I.hb && sp > 8) v.lat += -rate * v.speed * .35 * dt;
     v.lat *= Math.max(0, 1 - dt * (I && I.hb ? 1.4 : T.grip));
   }
+  if (T.boat) return vehBoat(v, dt, I, fwd, rt);
   // move, then bump into things
   const vx = fwd.x * v.speed + rt.x * v.lat, vz = fwd.z * v.speed + rt.z * v.lat;
   const before = v.pos.clone(); v.pos.x += vx * dt; v.pos.z += vz * dt;
@@ -148,16 +161,18 @@ function vehPhys(v, dt, I) {
   for (const k of [1, -1]) { const c = v.pos.clone().addScaledVector(fwd, k * hl), c0 = c.clone(); c.y = v.pos.y + .35; const cy = c.y; pushOut(c, 1.2, rr, .7); c.y = cy; const dx = c.x - c0.x, dz = c.z - c0.z; if (Math.hypot(dx, dz) > .01) { v.pos.x += dx; v.pos.z += dz; hit = true; } }
   // smash through player builds in front
   if (Math.abs(v.speed) > 6 && typeof brRemovePiece === 'function') { const o = v.pos.clone().setY(v.pos.y + 1), d = Math.sign(v.speed); const h = rayWorld(o, fwd.clone().multiplyScalar(d), hl / .72 + 1.2); if (h && h.s && h.s.piece) { brRemovePiece(h.s.piece); v.speed *= .75; sfxAt('land', o, .8); hit = false; } }
-  v.solid.off = false;
   if (hit) { const imp = Math.abs(v.speed); if (imp > 9) { vehHurt(v, (imp - 8) * 12, null); CAMK.shake = Math.max(CAMK.shake || 0, .25); sfxAt('land', v.pos, 1); } v.speed *= -.25; v.lat *= .3; }
   // ground under the four wheels: height, nose up/down and lean
   const fl = (a, b) => { const p = v.pos.clone().addScaledVector(fwd, a).addScaledVector(rt, b); return floorAt(p.x, p.z, v.pos.y + 1.2, .2); };
   const hf = Math.max(fl(hl, rr * .7), fl(hl, -rr * .7)), hb = Math.max(fl(-hl, rr * .7), fl(-hl, -rr * .7)), hlft = Math.max(fl(hl, -rr * .7), fl(-hl, -rr * .7)), hrgt = Math.max(fl(hl, rr * .7), fl(-hl, rr * .7));
   const gy = Math.max((hf + hb) / 2, Math.min(hf, hb)), tp = Math.atan2(hf - hb, hl * 2), tr = Math.atan2(hrgt - hlft, rr * 1.4);
-  if (v.pos.y > gy + .08 || v.vy > 0) { v.vy -= 24 * dt; v.pos.y += v.vy * dt; v.ground = false; if (v.pos.y <= gy) { if (v.vy < -14) { vehHurt(v, (-v.vy - 13) * 10, null); sfxAt('land', v.pos, 1); } v.pos.y = gy; v.vy = 0; v.ground = true; } }
+  if (v.pos.y > gy + .08 || v.vy > 0) { v.vy -= 24 * dt; v.pos.y += v.vy * dt; v.ground = false; v.airT += dt;
+    // dirt bike tricks: steer to spin, gas/brake to flip
+    if (T.bike && I && v.airT > .15) { v.trick += I.steer * 7.5 * dt; v.flip += I.thr * 6 * dt; }
+    if (v.pos.y <= gy) { if (v.vy < -14) { vehHurt(v, (-v.vy - 13) * 10, null); sfxAt('land', v.pos, 1); } v.pos.y = gy; v.vy = 0; v.ground = true; vehLand(v); } }
   else { // driving off a slope or ramp throws you a little
-    const dropped = before.y - gy; v.pos.y = gy; v.ground = true; v.vy = 0;
-    if (dropped < -.01 && v.speed > 12) {} }
+    const was = v.ground; v.pos.y = gy; v.ground = true; v.vy = 0; if (was === false) vehLand(v);}
+  v.solid.off = false;   // (kept off while finding the ground, or a car would drive up onto its own roof)
   if (v.ground) { v.pitch = lerp(v.pitch, tp, Math.min(1, dt * 10)); v.roll = lerp(v.roll, tr, Math.min(1, dt * 10)); }
   else { v.pitch = lerp(v.pitch, v.vy * -.02, dt * 2); }
   // launched off a ramp or hill crest
@@ -167,6 +182,28 @@ function vehPhys(v, dt, I) {
   if (v.pos.y < -40) vehHurt(v, 9999, null);
 }
 
+// landing a trick: clean = boost refill and a cheer, crooked = a crash
+function vehLand(v) {
+  const wrap = a => { a = a % 6.2832; if (a > Math.PI) a -= 6.2832; if (a < -Math.PI) a += 6.2832; return a; };
+  const spun = Math.abs(v.trick) + Math.abs(v.flip), off = Math.abs(wrap(v.trick)) + Math.abs(wrap(v.flip)), mine = ME.veh && ME.veh.v === v;
+  if (spun > 2.6 && off < .8) { const n = Math.round(spun / 6.2832 * 360 / 90) * 90; v.boost = 100; if (mine) { HUD.pop('🏍 TRICK! ' + (n >= 180 ? n + '°' : 'nice'), '+boost'); sfx('medal', .5); } }
+  else if (off > .8) { vehHurt(v, 90, null); v.speed *= .3; if (mine) HUD.pop('💥 Crashed the landing', ''); }
+  v.trick = 0; v.flip = 0; v.airT = 0;
+}
+// boats: float on the river, slide in the turns, stop at the banks
+function vehBoat(v, dt, I, fwd, rt) {
+  const T = v.T, vx = fwd.x * v.speed + rt.x * v.lat, vz = fwd.z * v.speed + rt.z * v.lat, nx = v.pos.x + vx * dt, nz = v.pos.z + vz * dt;
+  const w = vehWaterY(nx, nz);
+  if (w == null) { if (Math.abs(v.speed) > 6 && ME.veh && ME.veh.v === v) HUD.pop('🏝 Too shallow', 'boats stay on the river'); v.speed *= -.2; v.lat *= -.2; }
+  else { v.pos.x = nx; v.pos.z = nz; }
+  v.solid.off = true; const c = v.pos.clone().setY(v.pos.y + .3), c0 = c.clone(); pushOut(c, .45, T.half[0] * T.sc * .9, .1); v.solid.off = false;
+  if (Math.hypot(c.x - c0.x, c.z - c0.z) > .01) { v.pos.x = c.x; v.pos.z = c.z; v.speed *= .5; }
+  const t = performance.now() / 1000, sp = Math.abs(v.speed);
+  v.pos.y = (w == null ? v.pos.y : w) - .12 + Math.sin(t * 2.2 + v.id) * .05; v.ground = true; v.vy = 0;
+  v.pitch = lerp(v.pitch, Math.min(.12, sp / 220), Math.min(1, dt * 4)); v.roll = lerp(v.roll, -v.steerV * Math.min(1, sp / 15) * .12, Math.min(1, dt * 4));
+  if (sp > 8 && v.g && Math.random() < dt * 20) burst(v.pos.clone().addScaledVector(fwd, -T.half[1] * T.sc).setY(-.85), 0xdff6ff, 2, 3, .4, .7);
+  v.spin = 0;
+}
 /* ---------- damage, ramming, explosions ---------- */
 function vehHurt(v, dmg, by) {
   if (v.dead || dmg <= 0) return; v.hp -= dmg; if (by) v.lastBy = by;
@@ -208,8 +245,8 @@ function vehRam(v, dt) {
     return r;
   };
   // pickaxe hits dent vehicles and give metal
-  const _st = brStormTick;
-  brStormTick = function (dt) { _st(dt); vehTick(dt); };
+  const _lt = brLiveTick;
+  brLiveTick = function (dt) { _lt(dt); vehTick(dt); };
 }
 
 /* ---------- every frame ---------- */
@@ -224,7 +261,7 @@ function vehTick(dt) {
     const driving = R && R.v === v && R.seat === 0, remote = v.remoteT && performance.now() - v.remoteT < 600;
     if (driving) { vehPhys(v, dt, vehInput()); vehRam(v, dt); }
     else if (remote) { v.pos.lerp(v.tgt, Math.min(1, dt * 12)); v.yaw += angDiff(v.tgtYaw, v.yaw) * Math.min(1, dt * 12); v.speed = v.tgtS; v.spin += v.speed * dt / (.3 * v.T.sc); }
-    else if (Math.abs(v.speed) > .2 || !v.ground) vehPhys(v, dt, null);
+    else if (!v.botDriver && (Math.abs(v.speed) > .2 || !v.ground)) vehPhys(v, dt, null);   // (bot drivers run their own physics in brbots.js)
     vehSolid(v); if (v.g) vehPose(v);
   }
   // the driver tells everyone where the car is

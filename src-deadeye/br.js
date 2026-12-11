@@ -649,6 +649,7 @@ function brBotUpgrade(e, bias) { const r = brRoll(bias); if (r >= (e.rar || 0)) 
 function brBotLand(e) { e.rar = brRoll(0); e.w = pick(BR_GUNS); e.shield = Math.random() < .5 ? 50 : 0; e.hp = 100; e.bot.path = null; e.bot.target = null; e.upT = rnd(30, 50); }
 
 // a nav point at most 110 m from the bot toward (x, z)
+function brLiveTick(dt) {}
 function brStep(e, x, z) { const dx = x - e.pos.x, dz = z - e.pos.z, D = Math.hypot(dx, dz), k = D > 110 ? 110 / D : 1, H = WORLD.hx - 6; return nearestNode(clamp(e.pos.x + dx * k, -H, H), 0, clamp(e.pos.z + dz * k, -H, H)); }
 /* ---------- your inventory: a harvesting tool plus 5 slots ---------- */
 function brSyncSlots() {
@@ -741,16 +742,16 @@ function brHealTick(dt) {
 
 /* ---------- building: wood walls, floors and ramps on a 4 m grid ---------- */
 const PIECES = ['wall', 'floor', 'ramp', 'roof'], PIECE_ICON = { wall:'▮', floor:'▬', ramp:'◢', roof:'▲' }, G4 = 4;
-function brPiecePlan() {
-  const f = new V3(-Math.sin(ME.yaw), 0, -Math.cos(ME.yaw)), type = PIECES[BR.piece];
+function brPiecePlan(who, ptype) {
+  const W = who || ME, f = new V3(-Math.sin(W.yaw), 0, -Math.cos(W.yaw)), type = ptype || PIECES[BR.piece];
   const ax = Math.abs(f.x) > Math.abs(f.z) ? 'x' : 'z', sg = ax === 'x' ? Math.sign(f.x) : Math.sign(f.z);
-  const baseY = Math.max(0, Math.round(floorAt(ME.pos.x, ME.pos.z, ME.pos.y + .5, .3) / 3.2) * 3.2) + (ME.pitch > .55 && type !== 'floor' && type !== 'roof' ? 3.2 : 0);   // look up to build a level higher
+  const baseY = Math.max(0, Math.round(floorAt(W.pos.x, W.pos.z, W.pos.y + .5, .3) / 3.2) * 3.2) + ((W.pitch || 0) > .55 && type !== 'floor' && type !== 'roof' ? 3.2 : 0);   // look up to build a level higher
   // the grid cell in front of you
-  const cx = (Math.floor((ME.pos.x + f.x * 2.2) / G4) + .5) * G4, cz = (Math.floor((ME.pos.z + f.z * 2.2) / G4) + .5) * G4;
+  const cx = (Math.floor((W.pos.x + f.x * 2.2) / G4) + .5) * G4, cz = (Math.floor((W.pos.z + f.z * 2.2) / G4) + .5) * G4;
   if (type === 'wall') {
     // the next grid line in front of you, at least a step away (never right on top of you)
     const edge = (p, d) => d > 0 ? Math.ceil((p + .9) / G4) * G4 : Math.floor((p - .9) / G4) * G4;
-    const ex = ax === 'x' ? edge(ME.pos.x, sg) : cx, ez = ax === 'z' ? edge(ME.pos.z, sg) : cz;
+    const ex = ax === 'x' ? edge(W.pos.x, sg) : cx, ez = ax === 'z' ? edge(W.pos.z, sg) : cz;
     return ax === 'x' ? { type, x0:ex - .15, x1:ex + .15, z0:cz - G4 / 2, z1:cz + G4 / 2, y0:baseY, y1:baseY + 3.2 } : { type, x0:cx - G4 / 2, x1:cx + G4 / 2, z0:ez - .15, z1:ez + .15, y0:baseY, y1:baseY + 3.2 };
   }
   if (type === 'floor' || type === 'roof') return { type, x0:cx - G4 / 2, x1:cx + G4 / 2, z0:cz - G4 / 2, z1:cz + G4 / 2, y0:baseY + 3.0, y1:baseY + 3.2 };
@@ -819,17 +820,21 @@ function brPlace() {
   const P = brPiecePlan();
   if (BR.built.some(b => Math.abs(b.P.x0 - P.x0) < .2 && Math.abs(b.P.z0 - P.z0) < .2 && Math.abs(b.P.y0 - P.y0) < .2 && b.P.type === P.type && b.P.x1 - b.P.x0 === P.x1 - P.x0)) return;
   BR.res[bm] -= cost;
+  brSpawnPiece(P, bm, BR.sprite === 'earth' ? 1.5 : 1);
+  pushOut(ME.pos, 1.8, .36, .1); brInvHUD();
+}
+function brSpawnPiece(P, bm, hpK) {
   const s = P.type === 'ramp' ? { t:'ramp', x0:P.x0, x1:P.x1, z0:P.z0, z1:P.z1, axis:P.axis, h0:P.h0, h1:P.h1, y0:P.y0, thick:.25, built:true }
                               : { t:'box', x0:P.x0, x1:P.x1, y0:P.y0, y1:P.y1, z0:P.z0, z1:P.z1, pen:0, built:true };
   SOLIDS.push(s);
-  P.mat = BR.bmat; const mat = brPieceMat(P);   // own material so damage can darken just this piece
+  P.mat = bm; const mat = brPieceMat(P);   // own material so damage can darken just this piece
   const m = new THREE.Mesh(brPieceGeo(P), mat); m.castShadow = m.receiveShadow = SET.shadows; scene.add(m);
   // builds rise into place quickly, Fortnite style
   m.userData.base = P.y0; m.userData.grow = 0; m.userData.gt = BMAT[bm].t; m.scale.y = .05; m.position.y = P.y0 * .95; BR.grow = BR.grow || []; BR.grow.push(m);   // grows up from its own bottom edge
-  const hpMax = BMAT[bm].hp * (BR.sprite === 'earth' ? 1.5 : 1), piece = { P, s, m, hp:hpMax, max:hpMax, extra:[] }; s.piece = piece; BR.built.push(piece);
-  if (BR.built.length > 120) brRemovePiece(BR.built[0]);
+  const hpMax = BMAT[bm].hp * (hpK || 1), piece = { P, s, m, hp:hpMax, max:hpMax, extra:[] }; s.piece = piece; BR.built.push(piece);
+  if (BR.built.length > 240) brRemovePiece(BR.built[0]);
   sfxAt('thump', m.position, .7); burst(new V3((P.x0 + P.x1) / 2, P.y0 + 1, (P.z0 + P.z1) / 2), 0xc8955a, 6, 3, .4);
-  pushOut(ME.pos, 1.8, .36, .1); brInvHUD();
+  return piece;
 }
 function brPieceMat(P) {
   const m = P.mat || 'wood';
@@ -1011,6 +1016,7 @@ function brMapDraw() {
       if (BR.bus.t >= BR.bus.T) { for (const e of M.ents.values()) if (e.inBus) brJump(e); BR.phase = 'drop'; }
     } else if (BR.blimp && BR.blimp.visible) { BR.bus.t += dt; brBusPos(BR.blimp.position); BR.blimp.position.y += 5; if (BR.bus.t > BR.bus.T + 12) BR.blimp.visible = false; }
     if (BR.phase !== 'bus') brStormTick(dt);
+    brLiveTick(dt);   // things that run all match long, even while the blimp is still flying (vehicles, ammo boxes, hiding)
     // overshield in Zero Build: refills after 6 s without taking damage
     if (G.rules.zb && ME.alive) { BR.zbT = (BR.zbT || 0) + dt; if (BR.zbT > 6 && (ME.shield || 0) < 50) { ME.shield = Math.min(50, (ME.shield || 0) + dt * 12); HUD.hp(); } }
     if (BR.ending > 0) { BR.ending -= dt; if (BR.ending <= 0) { const al = brAlive(); return endMatch(al.length === 1 ? al[0].id : 'nobody'); } }

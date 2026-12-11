@@ -37,3 +37,7 @@ cars.glb  "Car Kit" 3.1 by Kenney (www.kenney.nl), CC0 1.0 (public domain)
           https://opengameart.org/content/car-kit  (SUVs, cars, vans, trucks, a race car, tire/door/bumper debris and a cone; merged and quantized)
           plus clip-small, clip-large, crate-small, crate-medium and crate-wide from "Blaster Kit" 2.1 by Kenney, CC0 1.0
           https://opengameart.org/content/blaster-kit  (used for ammo pickups and ammo boxes)
+          plus boat-speed-a and boat-speed-c from "Watercraft Kit" 2.0 by Kenney, CC0 1.0 (https://opengameart.org/content/watercraft-kit)
+          plus "Fancy motorcycle" (bike.obj), CC0 1.0, https://opengameart.org/content/fancy-motorcycle  (converted, wheels split so they spin, recoloured)
+
+Bot decision-making uses Yuka 0.7.8 (MIT licence, https://github.com/Mugen87/yuka), see YUKA-LICENSE.txt

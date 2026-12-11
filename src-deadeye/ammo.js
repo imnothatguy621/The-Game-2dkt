@@ -99,7 +99,7 @@ function aboxTick(dt) {
     }
     return r;
   };
-  const _st = brStormTick; brStormTick = function (dt) { _st(dt); aboxTick(dt); };
+  const _lt = brLiveTick; brLiveTick = function (dt) { _lt(dt); aboxTick(dt); };
   // knocked-out players drop some ammo
   const _ko = onKO;
   onKO = function (m) {

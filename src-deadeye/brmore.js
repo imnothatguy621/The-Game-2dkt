@@ -324,6 +324,6 @@ function brHideTick(dt) {
     return r;
   };
 }
-{ const _st = brStormTick; brStormTick = function (dt) { _st(dt); brHideTick(dt); }; }
+{ const _lt = brLiveTick; brLiveTick = function (dt) { _lt(dt); brHideTick(dt); }; }
 // leaving a match: no leftover bush overlay
 { const _em = endMatch; endMatch = function () { document.body.classList.remove('inbush'); const el = $('hideTag'); if (el) el.hidden = true; return _em.apply(this, arguments); }; }
