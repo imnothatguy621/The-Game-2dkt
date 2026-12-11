@@ -228,12 +228,15 @@ function storyTick(dt) {
   enemyTick(dt);
   // the contacts stand still and the next mission's marker glows
   const next = MISSIONS[STORY.q], h = HERO;
+  let near = false;   // one prompt for all contacts (before, the next contact in the list hid it again, so on iPad it could never be tapped)
   for (const id in CONTACTS) { const p = CONTACTS[id], on = !MIS && next && next.giver === id && !STORY.done2; p.mark.visible = p.ex.visible = on; p.ex.position.y = 3.1 + Math.sin(G.t * 3) * .1;
     animChar(p.c, dt, 0);
-    if (on && !h.car && Math.hypot(h.pos.x - p.mx, h.pos.z - p.mz) < 3) {
+    if (on && !h.car && Math.hypot(h.pos.x - p.mx, h.pos.z - p.mz) < 3.5) {
+      near = true;
       if (h.stars > 0) showPrompt('🚨 Lose the police first', 'story');
-      else { showPrompt(`📖 Mission: ${next.n}${TOUCH ? '' : ' (E)'}`, 'story'); if (pressed('KeyE')) { hidePrompt('story'); misStart(next); } }
-    } else hidePrompt('story'); }
+      else { showPrompt(`📖 Start mission: ${next.n}${TOUCH ? ' (tap)' : ' (E)'}`, 'story'); if (pressed('KeyE')) { hidePrompt('story'); misStart(next); } }
+    } }
+  if (!near) hidePrompt('story');
   if (MIS) MIS.d.tick(MIS, dt);
   else if (!STORY.done2 && next) { const c = CONTACTS[next.giver]; if (c && G.t > 3) { const o = $('obj'); o.hidden = false; const t = `Next mission: see ${next.giver} (yellow ! on the map)`; if (o.dataset.t !== t) { o.dataset.t = t; o.innerHTML = '<small>STORY ' + (STORY.q + 1) + '/' + MISSIONS.length + '</small>' + esc(t); } } }
   else $('obj').hidden = true;

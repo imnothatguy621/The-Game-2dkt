@@ -55,7 +55,7 @@ function step(dt) {
   } else {
     if (CAM.swap <= 0) heroMove(dt); else animChar(h.c, dt, 0);
     const fireNow = GUNS[INV.cur].auto || TOUCH ? IN.fire || pressed('fire') : pressed('fire'); if (fireNow && CAM.swap <= 0) heroShoot(); else if (IN.fire && TOUCH) PLAYER.aimT = Math.max(PLAYER.aimT, .4);
-    const nc = nearCar();
+    const nc = PROMPT.who === 'story' ? null : nearCar();   // standing at a mission contact: the tap starts the mission, not a car
     if (nc && !h.busted) { showPrompt(`${nc.ai ? '🚗 Take the ' : nc.T.heli ? '🚁 Fly the ' : nc.T.boat ? '🚤 Drive the ' : '🚗 Get in the '}${nc.T.n}${TOUCH ? '' : ' (E)'}`, 'car'); if (pressed('KeyE')) { heroEnter(nc); hidePrompt('car'); } }
     else hidePrompt('car');
   }

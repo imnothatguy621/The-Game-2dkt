@@ -65,8 +65,8 @@ MISSIONS.push(
           for (const s of [-1, 1]) { const g = spawnKind('heavy', v.pos.x + s * 3, v.pos.z + 2, { grp:'truck' }); g.alert = true; } }
         return; }
       carPose(v);
-      if (!M.got) { const back = v.pos.clone().addScaledVector(carFwd(v), -v.T.hl - 1), d = h.pos.distanceTo(back.setY(h.pos.y)); obj(d < 3 ? 'Hold E to open the back' : 'Empty the back of the truck'); M.tgt = back;
-        if (d < 3 && !h.car && (IN.keys.KeyE || IN.tbtn.tUse || pressed('KeyE'))) { M.hold = (M.hold || 0) + dt; bar(M.hold / 4); if (M.hold >= 4) { bar(-1); M.got = true; h.cash += 6000; setStars(Math.max(h.stars, 3), 'Armoured truck robbery'); copWave(true); big('$6,000', 'Lose the cops, then stash it (garage or your houses)'); SFX.cash(); } }
+      if (!M.got) { const back = v.pos.clone().addScaledVector(carFwd(v), -v.T.hl - 1), d = h.pos.distanceTo(back.setY(h.pos.y)); obj(d < 3 ? (TOUCH ? 'Hold ✋ USE to open the back' : 'Hold E to open the back') : 'Empty the back of the truck'); M.tgt = back;
+        if (d < 3 && !h.car && (IN.keys.KeyE || IN.tbtn.tUse || IN.holdPrompt || pressed('KeyE'))) { M.hold = (M.hold || 0) + dt; bar(M.hold / 4); if (M.hold >= 4) { bar(-1); M.got = true; h.cash += 6000; setStars(Math.max(h.stars, 3), 'Armoured truck robbery'); copWave(true); big('$6,000', 'Lose the cops, then stash it (garage or your houses)'); SFX.cash(); } }
         else if (M.hold) { M.hold = 0; bar(-1); } return; }
       if (h.cash > 0) { obj(h.stars ? 'Lose the police!' : 'Stash the cash at the garage or one of your houses'); M.tgt = WORLD.places.hideout; } else if (MONEY.bank > M.b0) misWin(M); },
     end(M) { if (M.van) carRemove(M.van); bar(-1); },

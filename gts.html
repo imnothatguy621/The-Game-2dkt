@@ -7560,12 +7560,15 @@ function storyTick(dt) {
   enemyTick(dt);
   // the contacts stand still and the next mission's marker glows
   const next = MISSIONS[STORY.q], h = HERO;
+  let near = false;   // one prompt for all contacts (before, the next contact in the list hid it again, so on iPad it could never be tapped)
   for (const id in CONTACTS) { const p = CONTACTS[id], on = !MIS && next && next.giver === id && !STORY.done2; p.mark.visible = p.ex.visible = on; p.ex.position.y = 3.1 + Math.sin(G.t * 3) * .1;
     animChar(p.c, dt, 0);
-    if (on && !h.car && Math.hypot(h.pos.x - p.mx, h.pos.z - p.mz) < 3) {
+    if (on && !h.car && Math.hypot(h.pos.x - p.mx, h.pos.z - p.mz) < 3.5) {
+      near = true;
       if (h.stars > 0) showPrompt('🚨 Lose the police first', 'story');
-      else { showPrompt(`📖 Mission: ${next.n}${TOUCH ? '' : ' (E)'}`, 'story'); if (pressed('KeyE')) { hidePrompt('story'); misStart(next); } }
-    } else hidePrompt('story'); }
+      else { showPrompt(`📖 Start mission: ${next.n}${TOUCH ? ' (tap)' : ' (E)'}`, 'story'); if (pressed('KeyE')) { hidePrompt('story'); misStart(next); } }
+    } }
+  if (!near) hidePrompt('story');
   if (MIS) MIS.d.tick(MIS, dt);
   else if (!STORY.done2 && next) { const c = CONTACTS[next.giver]; if (c && G.t > 3) { const o = $('obj'); o.hidden = false; const t = `Next mission: see ${next.giver} (yellow ! on the map)`; if (o.dataset.t !== t) { o.dataset.t = t; o.innerHTML = '<small>STORY ' + (STORY.q + 1) + '/' + MISSIONS.length + '</small>' + esc(t); } } }
   else $('obj').hidden = true;
@@ -7659,8 +7662,8 @@ MISSIONS.push(
           for (const s of [-1, 1]) { const g = spawnKind('heavy', v.pos.x + s * 3, v.pos.z + 2, { grp:'truck' }); g.alert = true; } }
         return; }
       carPose(v);
-      if (!M.got) { const back = v.pos.clone().addScaledVector(carFwd(v), -v.T.hl - 1), d = h.pos.distanceTo(back.setY(h.pos.y)); obj(d < 3 ? 'Hold E to open the back' : 'Empty the back of the truck'); M.tgt = back;
-        if (d < 3 && !h.car && (IN.keys.KeyE || IN.tbtn.tUse || pressed('KeyE'))) { M.hold = (M.hold || 0) + dt; bar(M.hold / 4); if (M.hold >= 4) { bar(-1); M.got = true; h.cash += 6000; setStars(Math.max(h.stars, 3), 'Armoured truck robbery'); copWave(true); big('$6,000', 'Lose the cops, then stash it (garage or your houses)'); SFX.cash(); } }
+      if (!M.got) { const back = v.pos.clone().addScaledVector(carFwd(v), -v.T.hl - 1), d = h.pos.distanceTo(back.setY(h.pos.y)); obj(d < 3 ? (TOUCH ? 'Hold ✋ USE to open the back' : 'Hold E to open the back') : 'Empty the back of the truck'); M.tgt = back;
+        if (d < 3 && !h.car && (IN.keys.KeyE || IN.tbtn.tUse || IN.holdPrompt || pressed('KeyE'))) { M.hold = (M.hold || 0) + dt; bar(M.hold / 4); if (M.hold >= 4) { bar(-1); M.got = true; h.cash += 6000; setStars(Math.max(h.stars, 3), 'Armoured truck robbery'); copWave(true); big('$6,000', 'Lose the cops, then stash it (garage or your houses)'); SFX.cash(); } }
         else if (M.hold) { M.hold = 0; bar(-1); } return; }
       if (h.cash > 0) { obj(h.stars ? 'Lose the police!' : 'Stash the cash at the garage or one of your houses'); M.tgt = WORLD.places.hideout; } else if (MONEY.bank > M.b0) misWin(M); },
     end(M) { if (M.van) carRemove(M.van); bar(-1); },
@@ -8172,7 +8175,7 @@ function step(dt) {
   } else {
     if (CAM.swap <= 0) heroMove(dt); else animChar(h.c, dt, 0);
     const fireNow = GUNS[INV.cur].auto || TOUCH ? IN.fire || pressed('fire') : pressed('fire'); if (fireNow && CAM.swap <= 0) heroShoot(); else if (IN.fire && TOUCH) PLAYER.aimT = Math.max(PLAYER.aimT, .4);
-    const nc = nearCar();
+    const nc = PROMPT.who === 'story' ? null : nearCar();   // standing at a mission contact: the tap starts the mission, not a car
     if (nc && !h.busted) { showPrompt(`${nc.ai ? '🚗 Take the ' : nc.T.heli ? '🚁 Fly the ' : nc.T.boat ? '🚤 Drive the ' : '🚗 Get in the '}${nc.T.n}${TOUCH ? '' : ' (E)'}`, 'car'); if (pressed('KeyE')) { heroEnter(nc); hidePrompt('car'); } }
     else hidePrompt('car');
   }
