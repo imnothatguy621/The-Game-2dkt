@@ -105,6 +105,10 @@ body.touch #touch{display:block}
 .tb small{font-size:10px;opacity:.8} .tb.on{background:rgba(47,230,255,.55)}
 .tb[hidden]{display:none}
 </style>
+<script>
+// offline play: the service worker saves this game (and everything it needs) the first time you open it online
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !/claude\.ai|claudeusercontent/.test(location.host)) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready).then(r => { if (navigator.onLine && r.active) r.active.postMessage({ t:'save-offline', game:'gts' }); }).catch(() => {}));
+</script>
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -7851,6 +7855,7 @@ async function cloudLoad() { try { const sb = await window.SOC_ADAPTER.getClient
 
   const signedIn = () => !!SOC.user && (A.ownsProfile || !!SOC.username());
   function update() {
+    if (!navigator.onLine && !offline) offline = true;   // no internet at all: go straight to offline play
     const need = !offline && !signedIn();
     g.hidden = !need;
     if (need && SOC.user && !SOC.username() && !A.ownsProfile && !SOC.open) SOC.openPanel('name');

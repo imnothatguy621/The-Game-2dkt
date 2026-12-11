@@ -8307,7 +8307,7 @@ $('settings').addEventListener('click', e => {
 
 showHome();
 
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !/claude\.ai|claudeusercontent/.test(location.host)) navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready).then(r => { if (navigator.onLine && r.active) r.active.postMessage({ t:'save-offline', game:'kickoff' }); }).catch(() => {});
 </script>
 <!--BODY2-START-->
 <script>
@@ -13621,6 +13621,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.se
 
   const signedIn = () => !!SOC.user && (A.ownsProfile || !!SOC.username());
   function update() {
+    if (!navigator.onLine && !offline) offline = true;   // no internet at all: go straight to offline play
     const need = !offline && !signedIn();
     g.hidden = !need;
     if (need && SOC.user && !SOC.username() && !A.ownsProfile && !SOC.open) SOC.openPanel('name');

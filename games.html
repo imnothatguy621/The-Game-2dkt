@@ -29,6 +29,10 @@
   .play{margin-top:auto;align-self:flex-start;padding:9px 18px;border-radius:999px;background:rgba(255,255,255,.95);color:#111;font-weight:800;font-size:15px}
   footer{margin-top:34px;opacity:.5;font-size:13px;text-align:center}
 </style>
+<script>
+// offline play: the service worker saves this game (and everything it needs) the first time you open it online
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !/claude\.ai|claudeusercontent/.test(location.host)) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready).then(r => { if (navigator.onLine && r.active) r.active.postMessage({ t:'save-offline', game:'games' }); }).catch(() => {}));
+</script>
 </head>
 <body>
   <h1><span>Kabir's</span> Games</h1>

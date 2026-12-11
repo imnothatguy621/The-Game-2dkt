@@ -45,6 +45,7 @@
 
   const signedIn = () => !!SOC.user && (A.ownsProfile || !!SOC.username());
   function update() {
+    if (!navigator.onLine && !offline) offline = true;   // no internet at all: go straight to offline play
     const need = !offline && !signedIn();
     g.hidden = !need;
     if (need && SOC.user && !SOC.username() && !A.ownsProfile && !SOC.open) SOC.openPanel('name');

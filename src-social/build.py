@@ -88,3 +88,4 @@ s = once(s, "function acctSignIn() {\n  if (!ACCT.sb) return;", "function acctSi
 s = inject(s, rd('skywarden.js') + '\n' + rd('social.js') + '\n' + rd('gate.js'))
 open(p, 'w').write(s)
 print('ok')
+exec(open(os.path.join(D, 'offline.py')).read())

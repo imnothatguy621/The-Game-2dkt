@@ -338,6 +338,10 @@ body.touch #brBuildB{right:calc(390 * var(--u,1px) + env(safe-area-inset-right))
 body.touch #brInv .bri{width:54px;height:48px}
 @media (max-height:430px){#brInv{bottom:calc(50px + env(safe-area-inset-bottom))} #brInv .bri{width:44px!important;height:40px!important;font-size:9px} #brInv .brStock{display:none} #brPickB{bottom:calc(100px + env(safe-area-inset-bottom))}}
 </style>
+<script>
+// offline play: the service worker saves this game (and everything it needs) the first time you open it online
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !/claude\.ai|claudeusercontent/.test(location.host)) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready).then(r => { if (navigator.onLine && r.active) r.active.postMessage({ t:'save-offline', game:'deadeye' }); }).catch(() => {}));
+</script>
 </head>
 <body>
 <div id="boot" style="position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:#101820;color:#f1f5f9;font:600 17px system-ui,-apple-system,sans-serif;text-align:center;padding:20px">
