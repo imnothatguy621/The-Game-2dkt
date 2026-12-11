@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script>
+(function(){ function mem(){ var d={}; return { getItem:function(k){ return k in d ? d[k] : null; }, setItem:function(k,v){ d[k]=String(v); }, removeItem:function(k){ delete d[k]; }, clear:function(){ d={}; } }; }
+  ['localStorage','sessionStorage'].forEach(function(n){ try { var s = window[n]; s.setItem('__t','1'); s.removeItem('__t'); } catch (e) { try { Object.defineProperty(window, n, { value:mem(), configurable:true }); } catch (_) {} } }); })();
+</script>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#1a0f2e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="description" content="GTS: an open-world cops and robbers game in a sunny neon city. Two heroes, heists, police chases, cars, boats and helicopters.">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<title>GTS</title>
+<style>
+:root{--pan:rgba(16,12,30,.92);--line:#3b2d5c;--txt:#f6f1ff;--dim:#b4a8cf;--pk:#ff3fa4;--cy:#2fe6ff;--yl:#ffd23f;--gr:#4ade80;--rd:#ff5a5a}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#140b24;color:var(--txt);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+button{font:inherit;cursor:pointer;border-radius:14px;border:1px solid var(--line);background:#24183f;color:var(--txt);padding:10px 16px}
+button:active{transform:scale(.97)}
+button.pri{background:linear-gradient(135deg,#ff3fa4,#ff8a3d);border-color:transparent;font-weight:900}
+button.cy{background:linear-gradient(135deg,#2fe6ff,#4e7bff);border-color:transparent;font-weight:900;color:#06122a}
+input{font:inherit;color:var(--txt);background:#0d0820;border:1px solid var(--line);border-radius:10px;padding:9px 10px;min-height:42px}
+/* ---------- menu ---------- */
+#ui{position:fixed;inset:0;z-index:20;overflow:auto;display:flex;align-items:center;justify-content:center;padding:calc(14px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));background:linear-gradient(180deg,rgba(20,8,40,.55),rgba(20,8,40,.85))}
+#ui[hidden]{display:none}
+.menu{width:min(560px,100%);display:flex;flex-direction:column;gap:12px}
+.logo{text-align:center;margin-bottom:4px}
+.logo h1{margin:0;font:900 italic clamp(64px,13vw,120px)/.85 system-ui,sans-serif;letter-spacing:-.03em;background:linear-gradient(180deg,#fff 10%,#ffd23f 45%,#ff3fa4 90%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 6px 0 #3a1460) drop-shadow(0 0 24px rgba(255,63,164,.55))}
+.logo small{display:block;letter-spacing:.4em;font-weight:900;color:var(--cy);font-size:12px;margin-top:8px}
+.big{min-height:62px;font-size:20px;font-weight:900;display:flex;flex-direction:column;align-items:flex-start;padding:10px 20px;width:100%}
+.big small{font-weight:600;font-size:13px;opacity:.85}
+.row{display:flex;gap:10px;flex-wrap:wrap} .row>*{flex:1}
+.panel{background:var(--pan);border:1px solid var(--line);border-radius:18px;padding:16px}
+.panel h3{margin:0 0 8px;color:var(--cy);font-size:14px;letter-spacing:.1em;text-transform:uppercase}
+.d{color:var(--dim);font-size:13px}
+.stat{display:flex;justify-content:space-between;color:var(--dim)} .stat b{color:var(--yl)}
+.notice{border-left:4px solid var(--yl)}
+/* ---------- HUD ---------- */
+#hud{position:fixed;inset:0;pointer-events:none;z-index:5}
+#hud[hidden]{display:none}
+#money{position:absolute;right:calc(16px + env(safe-area-inset-right));top:calc(52px + env(safe-area-inset-top));text-align:right;font:900 26px system-ui;color:#7dff9a;text-shadow:0 2px 0 #0a3a17,0 0 12px rgba(0,0,0,.6)}
+#money small{display:block;font-size:15px;color:#ffd23f;text-shadow:0 2px 0 #4a3400}
+#stars{position:absolute;right:calc(16px + env(safe-area-inset-right));top:calc(112px + env(safe-area-inset-top));font-size:26px;letter-spacing:2px;filter:drop-shadow(0 2px 0 #000)}
+#stars i{font-style:normal;opacity:.25;color:#fff} #stars i.on{opacity:1;color:#ffd23f} #stars.flash i.on{animation:fl .5s steps(2) infinite} @keyframes fl{50%{opacity:.25}}
+#who{position:absolute;left:calc(16px + env(safe-area-inset-left));top:calc(14px + env(safe-area-inset-top));display:flex;gap:8px;pointer-events:auto}
+#who button{padding:8px 14px;border-radius:999px;background:rgba(16,12,30,.75);font-weight:900}
+#who button.on{border-color:var(--pk);box-shadow:0 0 0 2px var(--pk) inset}
+#radar{position:absolute;left:calc(16px + env(safe-area-inset-left));bottom:calc(16px + env(safe-area-inset-bottom));width:170px;height:170px;border-radius:50%;border:3px solid rgba(255,255,255,.6);background:rgba(10,8,20,.6);overflow:hidden}
+body.touch #radar{left:auto;right:calc(16px + env(safe-area-inset-right));top:calc(150px + env(safe-area-inset-top));bottom:auto;width:130px;height:130px}
+#hint{position:absolute;left:50%;top:calc(66px + env(safe-area-inset-top));transform:translateX(-50%);background:rgba(16,12,30,.82);border:1px solid var(--line);border-radius:14px;padding:8px 16px;font-weight:700;max-width:90vw;text-align:center}
+#hint:empty{display:none}
+#prompt{position:absolute;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);pointer-events:auto;background:rgba(16,12,30,.85);border:2px solid var(--cy);border-radius:999px;padding:10px 22px;font:900 16px system-ui;color:#fff;z-index:12}
+#prompt[hidden]{display:none}
+#bar{position:absolute;left:50%;bottom:calc(205px + env(safe-area-inset-bottom));transform:translateX(-50%);width:260px;height:16px;border-radius:9px;background:rgba(0,0,0,.5);overflow:hidden;border:2px solid #fff}
+#bar[hidden]{display:none} #bar b{display:block;height:100%;width:0;background:linear-gradient(90deg,#ffd23f,#7dff9a)}
+#big{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);text-align:center;font:900 italic clamp(44px,8vw,90px) system-ui;color:#fff;text-shadow:0 5px 0 #3a1460,0 0 30px rgba(255,63,164,.6);opacity:0;transition:opacity .3s;white-space:nowrap}
+#big.on{opacity:1} #big small{display:block;font:800 18px system-ui;text-shadow:0 2px 0 #000;font-style:normal}
+#veh{position:absolute;right:calc(16px + env(safe-area-inset-right));bottom:calc(16px + env(safe-area-inset-bottom));background:rgba(16,12,30,.72);border-radius:14px;padding:8px 14px;font:800 13px system-ui;text-align:right}
+#veh[hidden]{display:none} #veh b{font:900 30px system-ui}
+body.touch #veh{right:auto;left:50%;transform:translateX(-50%);bottom:calc(8px + env(safe-area-inset-bottom))}
+#xh{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px rgba(0,0,0,.5)}
+#xh[hidden]{display:none}
+#fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .5s;z-index:15}
+#fade.on{opacity:1}
+#toast{position:absolute;left:50%;top:calc(110px + env(safe-area-inset-top));transform:translateX(-50%);display:flex;flex-direction:column;gap:6px;align-items:center}
+#toast div{background:rgba(16,12,30,.88);border-radius:12px;padding:7px 14px;font-weight:800;animation:tin .25s}
+@keyframes tin{from{transform:translateY(-8px);opacity:0}}
+#pauseB{position:absolute;right:calc(160px + env(safe-area-inset-right));top:calc(8px + env(safe-area-inset-top));pointer-events:auto;padding:7px 14px;border-radius:999px;background:rgba(16,12,30,.8);z-index:12}
+/* ---------- touch controls ---------- */
+#touch{display:none}
+body.touch #touch{display:block}
+#tLook{position:fixed;right:0;top:0;bottom:0;width:58vw;pointer-events:auto;z-index:4}
+#tStick{position:fixed;left:0;bottom:0;width:42vw;height:62vh;pointer-events:auto;z-index:4}
+#tKnob{position:fixed;width:120px;height:120px;border-radius:50%;border:3px solid rgba(255,255,255,.45);background:rgba(255,255,255,.08);display:none;z-index:6;pointer-events:none}
+#tKnob i{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px;border-radius:50%;background:rgba(255,255,255,.55)}
+.tb{position:fixed;z-index:8;pointer-events:auto;width:78px;height:78px;border-radius:50%;border:2px solid rgba(255,255,255,.45);background:rgba(16,12,30,.5);color:#fff;font:900 14px system-ui;display:flex;align-items:center;justify-content:center;flex-direction:column;touch-action:none}
+.tb small{font-size:10px;opacity:.8} .tb.on{background:rgba(47,230,255,.55)}
+.tb[hidden]{display:none}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud" hidden>
+  <div id="who"></div>
+  <div id="money"></div>
+  <div id="stars"></div>
+  <canvas id="radar" width="340" height="340"></canvas>
+  <div id="hint"></div>
+  <div id="toast"></div>
+  <div id="bar" hidden><b></b></div>
+  <div id="big"></div>
+  <div id="veh" hidden></div>
+  <div id="xh" hidden></div>
+  <button id="prompt" type="button" hidden></button>
+  <button id="pauseB" type="button">❚❚</button>
+  <div id="touch">
+    <div id="tStick"></div><div id="tLook"></div><div id="tKnob"><i></i></div>
+  </div>
+</div>
+<div id="fade"></div>
+<div id="ui"></div>
+<!--SCRIPTS-->
+</body>
+</html>

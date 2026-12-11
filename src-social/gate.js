@@ -10,7 +10,7 @@
   const allowed = /^https?:$/.test(location.protocol) && !/claude\.ai|claudeusercontent/.test(host);
   const dev = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(host);           // local testing stays open
   if (!allowed || dev) return;
-  const NAMES = { kickoff:'Kickoff Rivals', skywarden:'Skywarden', deadeye:'Deadeye Protocol' };
+  const NAMES = { kickoff:'Kickoff Rivals', skywarden:'Skywarden', deadeye:'Deadeye Protocol', gts:'GTS' };
   const GAME = NAMES[A.game] || 'Kickoff Rivals';
   const OTHERS = Object.keys(NAMES).filter(k => k !== A.game).map(k => NAMES[k]).join(' and ');
 

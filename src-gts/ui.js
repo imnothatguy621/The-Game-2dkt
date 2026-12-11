@@ -1,0 +1,148 @@
+/* ================= menus, HUD, minimap, touch buttons, camera ================= */
+function toast(t) { const d = document.createElement('div'); d.textContent = t; $('toast').appendChild(d); setTimeout(() => d.remove(), 3200); while ($('toast').children.length > 3) $('toast').firstChild.remove(); }
+let hintT = 0; function hint(t) { $('hint').textContent = t; hintT = 7; }
+let bigT = 0; function big(t, s) { $('big').innerHTML = esc(t) + (s ? '<small>' + esc(s) + '</small>' : ''); $('big').classList.add('on'); bigT = 2.6; }
+function bar(f) { const b = $('bar'); b.hidden = f < 0; if (f >= 0) b.firstChild.style.width = Math.min(100, f * 100) + '%'; }
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c]);
+const PROMPT = { who:null };
+function showPrompt(t, who) { const p = $('prompt'); if (p.textContent !== t) p.textContent = t; p.hidden = false; PROMPT.who = who; }
+function hidePrompt(who) { if (PROMPT.who === who) { $('prompt').hidden = true; PROMPT.who = null; } }
+$('prompt').addEventListener('click', e => { e.stopPropagation(); IN.press.KeyE = true; });
+$('prompt').addEventListener('touchstart', e => { IN.holdPrompt = true; }, { passive:true }); $('prompt').addEventListener('touchend', () => { IN.holdPrompt = false; });
+$('prompt').addEventListener('mousedown', () => { IN.holdPrompt = true; }); addEventListener('mouseup', () => { IN.holdPrompt = false; });
+$('pauseB').addEventListener('click', e => { e.stopPropagation(); openPause(); });
+
+/* ---------- screens ---------- */
+const UI = {
+  show(name) { const el = $('ui'); if (!name) { el.hidden = true; el.innerHTML = ''; return; } el.hidden = false; el.innerHTML = this['s_' + name](); this.cur = name;
+    el.querySelectorAll('[data-a]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); audioInit(); SFX.click(); this.act(b.dataset.a, b.dataset.v); })); },
+  s_notice() { return `<div class="menu"><div class="logo"><h1>GTS</h1><small>NEON BAY</small></div>
+    <div class="panel notice"><h3>Before you play</h3><p>GTS is a <b>cartoon cops-and-robbers</b> game for players about <b>9 and up</b>. You can rob banks and steal cars, and the police will chase you.</p>
+    <p class="d">No blood and no gore: people who get knocked down just see stars and get back up. The police arrest you instead of hurting you. Online, you only see your friends' characters (there is no chat).</p></div>
+    <button class="big pri" data-a="ok">I understand. Let's go!</button></div>`; },
+  s_menu() { return `<div class="menu"><div class="logo"><h1>GTS</h1><small>NEON BAY · COPS &amp; ROBBERS</small></div>
+    <button class="big pri" data-a="play">▶ PLAY<small>Max and Rosa in Neon Bay: heists, chases, cars, boats and helicopters</small></button>
+    <div class="row"><button class="big cy" data-a="host">👥 PLAY WITH FRIENDS<small>Make a room and share the code</small></button><button class="big" data-a="join">🔑 JOIN<small>Type a friend's code</small></button></div>
+    <div class="panel"><h3>Your crew</h3><div class="stat"><span>Money in the bank</span><b>$${MONEY.bank.toLocaleString()}</b></div><div class="stat"><span>Heists done</span><b>${MONEY.heists}</b></div><div class="stat"><span>Best haul</span><b>$${(MONEY.best || 0).toLocaleString()}</b></div></div>
+    <div class="row"><button data-a="help">❓ How to play</button><button data-a="gfx">⚙ Graphics: ${['Fast', 'Nice', 'Best'][SET.q]}</button><a class="btn" href="/games" style="text-align:center;padding:10px;border-radius:14px;border:1px solid var(--line);color:var(--txt);text-decoration:none">🎮 Other games</a></div></div>`; },
+  s_help() { return `<div class="menu"><div class="panel"><h3>How to play</h3>
+    <p>💰 <b>Rob</b> the bank (green ring) or the diamond store (blue ring): stand in the ring and hold ${TOUCH ? 'the button' : '<b>E</b>'}. The alarm calls the police.</p>
+    <p>🏠 <b>Stash</b> the cash at your garage (pink ring) once you've lost the police. Get busted and they take what you're carrying.</p>
+    <p>⭐ <b>Wanted stars</b>: more stars = more police, roadblocks of cruisers, and at 4 stars a helicopter. Break their line of sight and stay hidden until the stars stop flashing.</p>
+    <p>🚗 <b>Any car</b> can be yours (${TOUCH ? 'tap Get in' : '<b>E</b>'}), but taking one is a crime if someone sees. Boats are at the pier, helicopters on the helipad and a downtown roof.</p>
+    <p>🔄 <b>Swap</b> between Max and Rosa any time (${TOUCH ? 'tap their names' : '<b>Tab</b>'}). Each has their own wanted level, so swapping is a great escape.</p>
+    <p>⚡ The <b>zapper</b> (${TOUCH ? 'ZAP' : 'click'}) stuns people and police for a few seconds.</p>
+    ${TOUCH ? '' : '<p class="d">Keys: WASD move/drive · mouse look · Shift sprint/boost · Space jump/handbrake · E get in/out, rob · Tab swap hero · helicopter: W/S tilt, A/D turn, Space up, Ctrl/C down · Esc pause</p>'}</div>
+    <button class="big" data-a="back">Back</button></div>`; },
+  s_pause() { return `<div class="menu"><div class="logo"><h1 style="font-size:64px">PAUSED</h1></div>
+    <button class="big pri" data-a="resume">▶ Resume</button>
+    <button class="big" data-a="swap">🔄 Swap to ${esc(HEROES[HERO === HEROES[0] ? 1 : 0].n)}</button>
+    ${NETG.room ? `<div class="panel"><h3>Room ${esc(NETG.room)}</h3><p class="d">Friends join with this code. ${NETG.peers.size} other player${NETG.peers.size === 1 ? '' : 's'} here.</p></div>` : ''}
+    <div class="row"><button data-a="help">❓ How to play</button><button data-a="quit">🏠 Main menu</button></div></div>`; },
+  s_join() { return `<div class="menu"><div class="panel"><h3>Join a friend</h3><p class="d">Type the 5-letter room code your friend sees in their pause menu.</p><input id="code" maxlength="5" placeholder="ABCDE" style="width:100%;text-transform:uppercase;font-size:24px;text-align:center;letter-spacing:.3em"></div>
+    <div class="row"><button class="big" data-a="back">Back</button><button class="big cy" data-a="joinGo">Join</button></div></div>`; },
+  act(a, v) {
+    if (a === 'ok') { try { localStorage.setItem('gts_ok', '1'); } catch (e) {} this.show('menu'); }
+    else if (a === 'play') startGame(null);
+    else if (a === 'host') startGame('host');
+    else if (a === 'join') this.show('join');
+    else if (a === 'joinGo') { const c = ($('code').value || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); if (c.length === 5) startGame(c); }
+    else if (a === 'help') { this.ret = this.cur; this.show('help'); }
+    else if (a === 'back') this.show(this.ret === 'pause' ? 'pause' : 'menu'), this.ret = null;
+    else if (a === 'gfx') { SET.q = (SET.q + 1) % 3; saveSet(); location.reload(); }
+    else if (a === 'resume') resume();
+    else if (a === 'swap') { resume(); swapHero(); }
+    else if (a === 'quit') quitGame();
+  },
+};
+function openPause() { if (G.state !== 'play') return; G.state = 'paused'; UI.show('pause'); if (document.pointerLockElement) document.exitPointerLock(); }
+function resume() { UI.show(null); G.state = 'play'; if (!TOUCH && canvas.requestPointerLock) canvas.requestPointerLock(); }
+addEventListener('keydown', e => { if (e.code === 'Escape' && G.state === 'play' && TOUCH) openPause(); });
+
+/* ---------- HUD ---------- */
+function hudTick(dt) {
+  const h = HERO;
+  $('money').innerHTML = '$' + MONEY.bank.toLocaleString() + (h.cash ? '<small>carrying $' + h.cash.toLocaleString() + '</small>' : '');
+  const st = '★★★★★'.split('').map((s, i) => `<i class="${i < h.stars ? 'on' : ''}">★</i>`).join(''); if ($('stars').dataset.s !== st) { $('stars').innerHTML = st; $('stars').dataset.s = st; }
+  const who = HEROES.map((x, i) => `<button class="${x === HERO ? 'on' : ''}" data-h="${i}" style="color:${x.col}">${x.n}${x.stars ? ' ' + '★'.repeat(x.stars) : ''}</button>`).join('');
+  if ($('who').dataset.s !== who) { $('who').innerHTML = who; $('who').dataset.s = who; $('who').querySelectorAll('button').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); if (HEROES[+b.dataset.h] !== HERO) swapHero(); })); }
+  const v = h.car; $('veh').hidden = !v; if (v) $('veh').innerHTML = `<b>${Math.round(Math.abs(v.speed) * 3.6)}</b> km/h<br>${v.T.n} · ${'❤'.repeat(Math.max(1, Math.ceil(v.hp / 250)))}${v.T.heli ? ' · ' + Math.round(v.alt) + ' m up' : ''}`;
+  $('xh').hidden = !!v || TOUCH && PLAYER.aimT <= 0;
+  if ((hintT -= dt) <= 0) $('hint').textContent = '';
+  if ((bigT -= dt) <= 0) $('big').classList.remove('on');
+  radarDraw();
+}
+// minimap: turns with the camera; roads, the sea, the heist spots, your garage, police
+function radarDraw() {
+  const cv = $('radar'), g = cv.getContext('2d'), W = cv.width, R = W / 2, h = HERO, p = h.car ? h.car.pos : h.pos, range = h.car ? 260 : 160, k = (R - 6) / range;
+  const cy = Math.cos(CAM.yaw), sy = Math.sin(CAM.yaw), map = (x, z) => { const dx = x - p.x, dz = z - p.z; return [R + (dx * cy - dz * sy) * k, R + (dx * sy + dz * cy) * k]; };
+  g.clearRect(0, 0, W, W); g.save(); g.beginPath(); g.arc(R, R, R, 0, 7); g.clip(); g.fillStyle = '#2c4a2a'; g.fillRect(0, 0, W, W);
+  // the sea
+  { const a = map(WORLD.seaX, -2000), b = map(WORLD.seaX, 2000), c = map(3000, 2000), d = map(3000, -2000); g.fillStyle = '#1f5f8f'; g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.lineTo(...c); g.lineTo(...d); g.fill(); }
+  g.strokeStyle = '#d9d2c8'; g.lineWidth = 10 * k; g.beginPath();
+  for (const a of WORLD.lines) { let s = map(a, WORLD.lo), e = map(a, WORLD.hi); g.moveTo(...s); g.lineTo(...e); s = map(WORLD.lo, a); e = map(WORLD.hi, a); g.moveTo(...s); g.lineTo(...e); }
+  g.stroke();
+  const dot = (x, z, col, r, txt) => { let [X, Y] = map(x, z); const L = Math.hypot(X - R, Y - R); if (L > R - 10) { X = R + (X - R) * (R - 10) / L; Y = R + (Y - R) * (R - 10) / L; } g.fillStyle = col; g.beginPath(); g.arc(X, Y, r, 0, 7); g.fill(); if (txt) { g.fillStyle = '#fff'; g.font = 'bold 20px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, X, Y + 1); } };
+  const P = WORLD.places;
+  if (P.bank && !(HEIST.cool.bank > G.t)) dot(P.bank.x, P.bank.z, '#20c060', 14, '$');
+  if (P.jewel && !(HEIST.cool.jewel > G.t)) dot(P.jewel.x, P.jewel.z, '#1aa8d8', 14, '♦');
+  if (P.hideout) dot(P.hideout.x, P.hideout.z, '#ff3fa4', h.cash ? 16 : 11, 'G');
+  if (P.police) dot(P.police.x, P.police.z, '#3050ff', 10, 'P');
+  for (const v of COPCARS) if (!v.dead) dot(v.pos.x, v.pos.z, ((G.t * 4) | 0) % 2 ? '#ff3030' : '#3060ff', 7);
+  for (const q of NETG.peers.values()) dot(q.pos.x, q.pos.z, '#ffd23f', 8);
+  const o = HEROES.find(x => x !== HERO); if (o) { const op = o.car ? o.car.pos : o.pos; dot(op.x, op.z, o.col, 8); }
+  g.restore(); g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 5; g.beginPath(); g.arc(R, R, R - 3, 0, 7); g.stroke();
+  // you
+  const a = (h.car ? h.car.yaw : h.yaw + Math.PI) - CAM.yaw; g.save(); g.translate(R, R); g.rotate(-a); g.fillStyle = HERO.col; g.strokeStyle = '#000'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, -13); g.lineTo(-9, 10); g.lineTo(0, 5); g.lineTo(9, 10); g.closePath(); g.stroke(); g.fill(); g.restore();
+}
+
+/* ---------- touch buttons ---------- */
+function touchButtons() {
+  if (!TOUCH || $('tUse')) return;
+  const R = 'right:calc(%Rpx + env(safe-area-inset-right));bottom:calc(%Bpx + env(safe-area-inset-bottom))', at = (r, b) => R.replace('%R', r).replace('%B', b);
+  tbtn('tFire', '⚡<small>ZAP</small>', at(24, 40), () => { IN.fire = true; IN.press.fire = true; }, () => { IN.fire = false; });
+  tbtn('tJump', 'JUMP', at(124, 24), () => { IN.press.tJump = true; });
+  tbtn('tSprint', '🏃<small>RUN</small>', at(34, 140));
+  tbtn('tUse', '✋<small>USE</small>', at(130, 128), () => { IN.press.KeyE = true; });
+  // driving
+  tbtn('tGas', 'GAS', at(24, 40) + ';width:96px;height:96px;background:rgba(61,220,132,.55)');
+  tbtn('tBrake', 'BRAKE', at(134, 24) + ';background:rgba(255,90,77,.5)');
+  tbtn('tBoost', '🔥<small>BOOST</small>', at(30, 156));
+  tbtn('tHb', 'DRIFT', at(126, 120));
+  tbtn('tExit', '🚪<small>OUT</small>', 'right:calc(20px + env(safe-area-inset-right));top:calc(300px + env(safe-area-inset-top));width:62px;height:62px', () => { IN.press.KeyE = true; });
+  // helicopter
+  tbtn('tUp', '⬆<small>UP</small>', at(24, 140)); tbtn('tDown', '⬇<small>DOWN</small>', at(24, 40));
+}
+function touchMode() {
+  if (!TOUCH) return; const h = HERO, m = h.car ? (h.car.T.heli ? 'heli' : 'car') : 'foot';
+  const show = { foot:['tFire', 'tJump', 'tSprint', 'tUse'], car:['tGas', 'tBrake', 'tBoost', 'tHb', 'tExit'], heli:['tUp', 'tDown', 'tExit'] }[m];
+  for (const id of ['tFire', 'tJump', 'tSprint', 'tUse', 'tGas', 'tBrake', 'tBoost', 'tHb', 'tExit', 'tUp', 'tDown']) { const b = $(id); if (b) b.hidden = !show.includes(id); }
+}
+
+/* ---------- camera ---------- */
+CAM.shake = 0;
+function camTick(dt) {
+  const h = HERO, inv = 1;
+  CAM.yaw -= (IN.mdx * .0024 * SET.sens + IN.lookDX * .006); CAM.pitch -= (IN.mdy * .0022 * SET.sens + IN.lookDY * .005) * inv; IN.mdx = IN.mdy = IN.lookDX = IN.lookDY = 0;
+  CAM.pitch = clamp(CAM.pitch, -1.2, .5);
+  const v = h.car;
+  // the swap: up into the sky, across, and down (like a satellite view)
+  if (CAM.swap > 0) { CAM.swap -= dt; const t = 1 - CAM.swap / 2.2, from = CAM.from, to = h.car ? h.car.pos : h.pos, k = t < .5 ? t * 2 : 1, j = t < .5 ? 0 : (t - .5) * 2;
+    const up = Math.sin(Math.min(1, t * 1.25) * Math.PI) * 260 + 8; camera.position.set(lerp(from.x, to.x, j), up, lerp(from.z, to.z, j) + 20); camera.lookAt(lerp(from.x, to.x, j), 0, lerp(from.z, to.z, j)); return; }
+  let target, dist, hgt;
+  if (v) { target = v.pos.clone().setY(v.pos.y + (v.T.heli ? 3 : 1.4)); dist = v.T.heli ? 15 : v.T.boat ? 10 : 8.5; hgt = v.T.heli ? 4 : 2.4;
+    // the view drifts back behind the vehicle while driving
+    const behind = v.yaw + Math.PI; if (Math.abs(v.speed) > 4 && !(IN.lookT > performance.now()) && !(IN.locked && Math.abs(IN.lastMouse || 0) > 0)) CAM.yaw += angDiff(behind, CAM.yaw) * Math.min(1, dt * 1.6);
+  } else { target = h.pos.clone().setY(h.pos.y + 1.5); dist = PLAYER.aimT > 0 ? 4.2 : 6.8; hgt = 1.1; }
+  const cp = Math.cos(CAM.pitch), off = new V3(Math.sin(CAM.yaw) * cp, -Math.sin(CAM.pitch), Math.cos(CAM.yaw) * cp).multiplyScalar(dist);
+  const side = !v && PLAYER.aimT > 0 ? new V3(Math.cos(CAM.yaw), 0, -Math.sin(CAM.yaw)).multiplyScalar(-.9) : new V3();
+  const want = target.clone().add(off).add(side); want.y += hgt;
+  // don't go through buildings: pull in if a wall is between
+  if (!v || !v.T.heli) for (let k = 1; k <= 4; k++) { const q = target.clone().lerp(want, k / 4); for (const b of colNear(q.x, q.z)) if (b.tag !== 'lamp' && b.tag !== 'tree' && q.x > b.x0 && q.x < b.x1 && q.z > b.z0 && q.z < b.z1 && q.y < b.y1) { want.copy(target.clone().lerp(want, (k - 1) / 4 + .02)); k = 9; break; } }
+  want.y = Math.max(want.y, floorY(want.x, want.z) + .4);
+  camera.position.lerp(want, Math.min(1, dt * (v ? 8 : 14)));
+  if (CAM.shake > 0) { CAM.shake -= dt; camera.position.x += rnd(-1, 1) * CAM.shake * .4; camera.position.y += rnd(-1, 1) * CAM.shake * .4; }
+  camera.lookAt(target.clone().add(side));
+  // the sun's shadow box follows you
+  sunL.position.copy(target).addScaledVector(SUN, 300); sunL.target.position.copy(target);
+}

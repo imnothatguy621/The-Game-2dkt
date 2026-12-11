@@ -1,0 +1,95 @@
+/* ================= boot: loading, starting a game, the main loop ================= */
+let built = false;
+async function prepare() {
+  if (built) return; $('ui').innerHTML = '<div class="menu"><div class="logo"><h1>GTS</h1><small id="ld">LOADING NEON BAY… 0%</small></div></div>'; $('ui').hidden = false;
+  await loadAssets(f => { const l = $('ld'); if (l) l.textContent = 'LOADING NEON BAY… ' + Math.round(f * 100) + '%'; });
+  buildWorld(); parkedInit(); built = true;
+}
+async function startGame(online) {
+  await prepare();
+  heroesInit(); touchButtons(); UI.show(null); $('hud').hidden = false; G.state = 'play';
+  for (const h of HEROES) { h.cash = 0; h.stars = 0; h.busted = false; }
+  { const Hd = WORLD.places.hideout; CAM.yaw = Math.atan2(HERO.pos.x - Hd.b.x, HERO.pos.z - Hd.b.z); CAM.pitch = -.15; }   // camera on the street side, not inside the garage
+  camera.position.set(HERO.pos.x, 20, HERO.pos.z + 20);
+  big('NEON BAY', 'Rob the bank ($), stash the cash at your garage (G)'); hint(TOUCH ? 'Left side moves, right side looks. Tap USE near a car to take it.' : 'WASD move · mouse look · E use/drive · Tab swap hero · click to zap');
+  if (!TOUCH && canvas.requestPointerLock) canvas.requestPointerLock();
+  if (online === 'host') await netStart(newRoomCode()); else if (online) await netStart(online);
+}
+function quitGame() { netStop(); G.state = 'menu'; $('hud').hidden = true; UI.show('menu'); for (const c of COPS) charRemove(c.c); COPS.length = 0; for (const v of COPCARS) carRemove(v); COPCARS.length = 0; engine(false, 0); }
+function swapHero() {
+  if (CAM.swap > 0 || HERO.busted) return; const from = (HERO.car ? HERO.car.pos : HERO.pos).clone();
+  if (HERO.car) engine(false, 0);
+  HERO = HERO === HEROES[0] ? HEROES[1] : HEROES[0]; CAM.from = from; CAM.swap = 2.2; heroGun(); SFX.click();
+  toast('🔄 Now playing as ' + HERO.n + (HERO.stars ? ' (' + '★'.repeat(HERO.stars) + ')' : ''));
+}
+
+/* ---------- each frame ---------- */
+let last = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  try { step(dt); } catch (e) { console.error(e); }
+  if (SEA.mat) SEA.mat.uniforms.uT.value = now / 1000;
+  sky.position.copy(camera.position);
+  if (window.__noRender) return;
+  if (COMP) COMP.render(); else renderer.render(scene, camera);
+}
+function step(dt) {
+  if (G.state === 'menu' || !built) { // the menu: a slow helicopter view over the city
+    const t = performance.now() / 1000 * .05; camera.position.set(Math.cos(t) * 260, 120, Math.sin(t) * 260); camera.lookAt(0, 20, 0); return; }
+  if (G.state !== 'play') return;
+  G.t += dt; const h = HERO;
+  if (pressed('Tab')) swapHero();
+  PLAYER.fireCd -= dt; PLAYER.aimT -= dt;
+  // driving or walking
+  if (h.car) {
+    const K = IN.keys, v = h.car;
+    let thr = (K.KeyW || K.ArrowUp || IN.tbtn.tGas ? 1 : 0) - (K.KeyS || K.ArrowDown || IN.tbtn.tBrake ? 1 : 0), steer = (K.KeyA || K.ArrowLeft ? 1 : 0) - (K.KeyD || K.ArrowRight ? 1 : 0);
+    if (IN.stick) { if (v.T.heli) { thr = -IN.tz; steer = -IN.tx; } else { steer = -IN.tx; if (Math.abs(IN.tz) > .4 && !IN.tbtn.tGas && !IN.tbtn.tBrake) thr = -Math.sign(IN.tz); } }
+    const I = { thr, steer:clamp(steer, -1, 1), hb:!!(K.Space || IN.tbtn.tHb), boost:!!(K.ShiftLeft || K.ShiftRight || IN.tbtn.tBoost), up:K.Space || IN.tbtn.tUp ? 1 : 0, down:K.ControlLeft || K.KeyC || IN.tbtn.tDown ? 1 : 0 };
+    if (v.T.heli) I.hb = false;
+    if (!h.busted && CAM.swap <= 0) carDrive(v, dt, I); carPose(v); h.pos.copy(v.pos); engine(true, v.speed);
+    if (pressed('KeyE') && (!v.T.heli || v.alt < 2) && Math.abs(v.speed) < 12) heroExit();
+  } else {
+    if (CAM.swap <= 0) heroMove(dt); else animChar(h.c, dt, 0);
+    if ((IN.fire || pressed('fire')) && CAM.swap <= 0) heroShoot();
+    const nc = nearCar();
+    if (nc && !h.busted) { showPrompt(`${nc.ai ? '🚗 Take the ' : nc.T.heli ? '🚁 Fly the ' : nc.T.boat ? '🚤 Drive the ' : '🚗 Get in the '}${nc.T.n}${TOUCH ? '' : ' (E)'}`, 'car'); if (pressed('KeyE')) { heroEnter(nc); hidePrompt('car'); } }
+    else hidePrompt('car');
+  }
+  IN.press.KeyE = false; IN.press.Space = false; IN.press.tJump = false; IN.press.fire = false;
+  // the other hero waits where you left them
+  for (const o of HEROES) if (o !== h && !o.car) { o.c.pos.copy(o.pos); animChar(o.c, dt, 0); } else if (o !== h && o.car) { o.c.root.visible = false; carPose(o.car); }
+  laterTick(); trafficTick(dt); pedTick(dt); copTick(dt); heistTick(dt); fxTick(dt); boltTick(dt); netTick(dt);
+  for (const v of CARS) if (!v.ai && !COPCARS.includes(v) && v !== h.car && (v.dead || (v.T.heli && v.alt > .1))) { if (v.T.heli && !v.dead) heliFly(v, dt, null); carPose(v); }
+  touchMode(); camTick(dt); hudTick(dt);
+}
+
+/* ---------- start up ---------- */
+setupPost(); resize(); requestAnimationFrame(frame);
+(async () => {
+  await prepare(); UI.show(localStorage.getItem('gts_ok') ? 'menu' : 'notice');
+  // ?room=CODE from an invite link joins straight away
+  const r = new URLSearchParams(location.search).get('room'); if (r && /^[A-Z0-9]{5}$/.test(r) && localStorage.getItem('gts_ok')) startGame(r);
+})();
+window.__GTS = { G, HERO:() => HERO, HEROES, CARS, COPCARS, COPS, PEOPLE, WORLD, MONEY, startGame, step };
+
+/* ---------- shared account (friends list, invites, cloud save) ---------- */
+(() => {
+  const SB_URL = 'https://drfazxushjlsmumphpkb.supabase.co', SB_KEY = 'sb_publishable_pX_ztQJ49PakWIihig4m1g_exzN71Ie';
+  let acct = null;
+  const loadSupabase = () => window.supabase ? Promise.resolve() : new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js'; s.async = true; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+  window.SOC_ADAPTER = {
+    game:'gts',
+    async getClient() { if (acct) return acct; await loadSupabase(); acct = window.supabase.createClient(SB_URL, SB_KEY, { auth:{ persistSession:true, autoRefreshToken:true, detectSessionInUrl:true } }); return acct; },
+    visible:() => G.state === 'menu' && UI.cur === 'menu',
+    myRoom:() => NETG.room || '',
+    roomPlayers:() => [...NETG.peers.values()].map(q => q.n),
+    async host() { if (NETG.room) return NETG.room; const c = newRoomCode(); await startGame(c); return NETG.room || ''; },
+    async join(code) { if (G.state !== 'menu') quitGame(); await startGame(code); },
+    onSignedIn() { cloudLoad(); }, onSignedOut() {},
+  };
+})();
+// money follows your account when you're signed in
+async function cloudSave() { try { const sb = window.SOC && SOC.user && await window.SOC_ADAPTER.getClient(); if (sb) await sb.rpc('soc_save_gts', { data:MONEY }); } catch (e) {} }
+async function cloudLoad() { try { const sb = await window.SOC_ADAPTER.getClient(); const u = window.SOC && SOC.user; if (!u) return; const { data } = await sb.from('profiles').select('gts').eq('id', u.id).maybeSingle(); if (data && data.gts && (data.gts.bank || 0) > MONEY.bank) { Object.assign(MONEY, data.gts); saveMoney(); if (UI.cur === 'menu') UI.show('menu'); } } catch (e) {} }

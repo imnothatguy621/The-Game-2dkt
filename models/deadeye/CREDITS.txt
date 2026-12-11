@@ -41,3 +41,7 @@ cars.glb  "Car Kit" 3.1 by Kenney (www.kenney.nl), CC0 1.0 (public domain)
           plus "Fancy motorcycle" (bike.obj), CC0 1.0, https://opengameart.org/content/fancy-motorcycle  (converted, wheels split so they spin, recoloured)
 
 Bot decision-making uses Yuka 0.7.8 (MIT licence, https://github.com/Mugen87/yuka), see YUKA-LICENSE.txt
+
+gts.glb   for GTS: "City Kit (Commercial)" 2.1 and "City Kit (Roads)" 2.2 by Kenney, palm trees, bushes and rocks from "Nature Kit" 2.1 by Kenney,
+          all CC0 1.0 (https://opengameart.org/content/city-kit-commercial , /city-kit-roads , /nature-kit),
+          plus "Cartoon helicopter" (Heli_0), CC0 1.0, https://opengameart.org/content/cartoon-helicopter-0 (converted; rotor blades added in the game)

@@ -5,9 +5,9 @@
 (() => {
   const A = window.SOC_ADAPTER; if (!A) return;
   const allowed = /^https?:$/.test(location.protocol) && !/claude\.ai|claudeusercontent/.test(location.host);
-  const GAME_NAMES = { kickoff:'Kickoff Rivals', skywarden:'Skywarden', deadeye:'Deadeye Protocol' };
+  const GAME_NAMES = { kickoff:'Kickoff Rivals', skywarden:'Skywarden', deadeye:'Deadeye Protocol', gts:'GTS' };
   const OTHER = A.game === 'kickoff' ? 'skywarden' : 'kickoff';
-  const URLS = { kickoff:'/', skywarden:'/skywarden', deadeye:'/deadeye' };
+  const URLS = { kickoff:'/', skywarden:'/skywarden', deadeye:'/deadeye', gts:'/gts' };
   const SOC = window.SOC = { user:null, name:'', sb:null, list:[], invites:[], seen:new Set(), tab:'friends', open:false, lastFriendsT:0 };
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 
