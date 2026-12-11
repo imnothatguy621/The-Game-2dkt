@@ -171,7 +171,7 @@ function heroPunch() {
 }
 // a person got hit
 function hitPerson(p, dmg, from, head, quietHit) {
-  if (p.dead) return; p.hp = (p.hp == null ? 100 : p.hp) - dmg; SFX.hit(); p.hitT = .15;
+  if (p.dead) return; if (p.armor && !head) dmg *= .6; p.hp = (p.hp == null ? 100 : p.hp) - dmg; SFX.hit(); p.hitT = .15;
   if (p.onHit) p.onHit(from);
   const crimeStars = p.cop ? 3 : p.enemy ? 0 : 2;
   if (p.hp <= 0) { kill(p, from); if (crimeStars) crimeSeen(crimeStars, p.c.pos, p.cop ? 'Officer down' : 'Someone was taken out', false, quietHit || GUNS[INV.cur].sil ? 8 : 45); if (p.onDie) p.onDie(); }
@@ -217,7 +217,7 @@ function flash(p, quiet) {
   const s = new THREE.Sprite(FLM); s.position.copy(p); s.scale.setScalar(rnd(.45, .7)); s.material.rotation = Math.random() * 6; scene.add(s); TRC.push({ o:s, t:.05 });
 }
 function spark(p) { burst(p, 0xffd27a, 4, 3, .25); }
-function trcTick(dt) { for (let i = TRC.length - 1; i >= 0; i--) { const f = TRC[i]; f.t -= dt; if (f.t <= 0) { f.o.removeFromParent(); if (f.o.geometry && !f.o.isSprite) f.o.geometry.dispose(); TRC.splice(i, 1); } } }
+function trcTick(dt) { for (let i = TRC.length - 1; i >= 0; i--) { const f = TRC[i]; f.t -= dt; if (f.grow) { const k = 1 - f.t / .35; f.o.scale.setScalar(1 + k * f.grow); f.o.material.opacity = 1 - k; } if (f.t <= 0) { f.o.removeFromParent(); if (f.o.geometry && !f.o.isSprite) f.o.geometry.dispose(); TRC.splice(i, 1); } } }
 
 /* ---------- people who shoot back (police and the Vipers) ---------- */
 // p.gunId, p.fireCd; returns true if a shot was fired
@@ -228,6 +228,7 @@ function npcShoot(p, dt, acc, onHit) {
   const muz = c.gun ? muzzlePos(c.gun) : c.pos.clone().setY(c.pos.y + 1.4);
   if (!colRay(muz, tp, 1.2)) return false;
   if (c.gun) c.gun.userData.kick = 1;
+  if (typeof heroCover === 'function' && heroCover(muz)) acc *= .2;   // you're behind cover
   const hit = Math.random() < acc, miss = new V3(rnd(-1, 1), rnd(-.3, 1), rnd(-1, 1)).multiplyScalar(hit ? 0 : 1.6), end = tp.clone().add(miss);
   flash(muz, G.sil); tracer(muz, end, false); if (camera.position.distanceTo(muz) < 70) SFX.gun(G, camera.position.distanceTo(muz)); if (c.gun && camera.position.distanceTo(muz) < 30) shellEject(c.gun, Object.assign({ id:p.gunId }, G));
   if (hit) onHit(G); else if (Math.random() < .5) spark(end);

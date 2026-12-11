@@ -74,6 +74,8 @@ body.touch #veh{right:auto;left:50%;transform:translateX(-50%);bottom:calc(8px +
 #obj small{display:block;color:var(--yl);font-size:10px;letter-spacing:.15em} #obj[hidden]{display:none}
 
 .sws{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 10px} .sws .sw{width:38px;height:38px;min-width:0;padding:0;border-radius:50%;border:3px solid rgba(255,255,255,.3)} .sws .sw.on{border-color:#fff;box-shadow:0 0 0 3px var(--pk)}
+#cover{position:absolute;left:50%;bottom:calc(120px + env(safe-area-inset-bottom));transform:translateX(-50%);background:rgba(47,230,255,.2);border:2px solid var(--cy);color:var(--cy);border-radius:10px;padding:4px 12px;font-weight:900;letter-spacing:.1em} #cover[hidden]{display:none}
+.tb.on{background:rgba(47,230,255,.55)!important}
 #job{position:absolute;left:50%;top:calc(46px + env(safe-area-inset-top));transform:translateX(-50%);background:rgba(16,12,30,.82);border:2px solid rgba(255,255,255,.25);border-radius:12px;padding:6px 14px;font-weight:800;font-size:15px;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis} #job[hidden]{display:none}
 #boss{position:absolute;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);width:min(420px,50vw);height:22px;border-radius:11px;background:rgba(0,0,0,.6);border:2px solid #57e07a;overflow:hidden}
 #boss b{position:absolute;inset:0;text-align:center;font:900 12px/18px system-ui;letter-spacing:.2em;z-index:1} #boss i{display:block;height:100%;background:linear-gradient(90deg,#1e8a3c,#57e07a)} #boss[hidden]{display:none}
@@ -128,6 +130,7 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !/cla
   <div id="obj" hidden></div>
   <div id="boss" hidden></div>
   <div id="job" hidden></div>
+  <div id="cover" hidden>🛡 IN COVER</div>
   <div id="life"><div><i id="hpB" style="background:linear-gradient(90deg,#ff5a7a,#ffb0c0)"></i></div><div><i id="arB" style="background:linear-gradient(90deg,#4e7bff,#9fd0ff)"></i></div></div>
   <div id="wpn"></div>
   <div id="xh" hidden></div>
@@ -6444,7 +6447,8 @@ function heroMove(dt) {
   const m = Math.hypot(fx, fz); if (m > 1) { fx /= m; fz /= m; }
   const s = Math.sin(CAM.yaw), co = Math.cos(CAM.yaw), wx = fx * co + fz * s, wz = -fx * s + fz * co;
   const sprint = K.ShiftLeft || K.ShiftRight || IN.tbtn.tSprint || (IN.stick && Math.hypot(IN.tx, IN.tz) > .92);
-  const sneak = !!(K.ControlLeft || K.KeyC || IN.tbtn.tSneak); c.sneak = sneak;
+  if (pressed('KeyC') && !K.ControlLeft) PLAYER.crouch = !PLAYER.crouch;   // C toggles crouching; holding Ctrl works too
+  const sneak = !!(K.ControlLeft || PLAYER.crouch); c.sneak = sneak;
   const sp = (sneak ? 2 : sprint && !PLAYER.ads ? 8.5 : PLAYER.ads ? 3.2 : 4.6) * (h.dead ? 0 : 1) * (c.down > 0 ? 0 : 1) * (h.busted ? 0 : 1) * (isSea(h.pos.x, h.pos.z) ? .45 : 1);
   V.x = lerp(V.x, wx * sp, Math.min(1, dt * 10)); V.z = lerp(V.z, wz * sp, Math.min(1, dt * 10));
   if ((pressed('Space') || pressed('tJump')) && PLAYER.onGround && c.down <= 0) { V.y = 6.5; PLAYER.onGround = false; }
@@ -6659,7 +6663,7 @@ function heroPunch() {
 }
 // a person got hit
 function hitPerson(p, dmg, from, head, quietHit) {
-  if (p.dead) return; p.hp = (p.hp == null ? 100 : p.hp) - dmg; SFX.hit(); p.hitT = .15;
+  if (p.dead) return; if (p.armor && !head) dmg *= .6; p.hp = (p.hp == null ? 100 : p.hp) - dmg; SFX.hit(); p.hitT = .15;
   if (p.onHit) p.onHit(from);
   const crimeStars = p.cop ? 3 : p.enemy ? 0 : 2;
   if (p.hp <= 0) { kill(p, from); if (crimeStars) crimeSeen(crimeStars, p.c.pos, p.cop ? 'Officer down' : 'Someone was taken out', false, quietHit || GUNS[INV.cur].sil ? 8 : 45); if (p.onDie) p.onDie(); }
@@ -6705,7 +6709,7 @@ function flash(p, quiet) {
   const s = new THREE.Sprite(FLM); s.position.copy(p); s.scale.setScalar(rnd(.45, .7)); s.material.rotation = Math.random() * 6; scene.add(s); TRC.push({ o:s, t:.05 });
 }
 function spark(p) { burst(p, 0xffd27a, 4, 3, .25); }
-function trcTick(dt) { for (let i = TRC.length - 1; i >= 0; i--) { const f = TRC[i]; f.t -= dt; if (f.t <= 0) { f.o.removeFromParent(); if (f.o.geometry && !f.o.isSprite) f.o.geometry.dispose(); TRC.splice(i, 1); } } }
+function trcTick(dt) { for (let i = TRC.length - 1; i >= 0; i--) { const f = TRC[i]; f.t -= dt; if (f.grow) { const k = 1 - f.t / .35; f.o.scale.setScalar(1 + k * f.grow); f.o.material.opacity = 1 - k; } if (f.t <= 0) { f.o.removeFromParent(); if (f.o.geometry && !f.o.isSprite) f.o.geometry.dispose(); TRC.splice(i, 1); } } }
 
 /* ---------- people who shoot back (police and the Vipers) ---------- */
 // p.gunId, p.fireCd; returns true if a shot was fired
@@ -6716,6 +6720,7 @@ function npcShoot(p, dt, acc, onHit) {
   const muz = c.gun ? muzzlePos(c.gun) : c.pos.clone().setY(c.pos.y + 1.4);
   if (!colRay(muz, tp, 1.2)) return false;
   if (c.gun) c.gun.userData.kick = 1;
+  if (typeof heroCover === 'function' && heroCover(muz)) acc *= .2;   // you're behind cover
   const hit = Math.random() < acc, miss = new V3(rnd(-1, 1), rnd(-.3, 1), rnd(-1, 1)).multiplyScalar(hit ? 0 : 1.6), end = tp.clone().add(miss);
   flash(muz, G.sil); tracer(muz, end, false); if (camera.position.distanceTo(muz) < 70) SFX.gun(G, camera.position.distanceTo(muz)); if (c.gun && camera.position.distanceTo(muz) < 30) shellEject(c.gun, Object.assign({ id:p.gunId }, G));
   if (hit) onHit(G); else if (Math.random() < .5) spark(end);
@@ -6826,6 +6831,105 @@ function dent(v, wp, force) {
     const sc = new V3(); m.getWorldScale(sc); const k = 1 / Math.max(sc.x, .001); let moved = false; const p = new V3();
     for (let i = 0; i < P.count; i++) { p.fromBufferAttribute(P, i); const d = p.distanceTo(lp) / k; if (d > R) continue; const fall = 1 - d / R, dir = lc.clone().sub(p).normalize(); p.addScaledVector(dir, amt * k * fall * fall); P.setXYZ(i, p.x, p.y, p.z); moved = true; }
     if (moved) { P.needsUpdate = true; m.geometry.computeVertexNormals(); } });
+}
+
+/* ================= better fights: cover, grenades, tougher Vipers, smarter police (flanking, roadblocks, SWAT) ================= */
+
+/* ---------- cover: crouch behind something solid and most shots miss ---------- */
+function heroCover(from) {
+  const h = HERO; if (h.car || !h.c.sneak) return false;
+  const dx = from.x - h.pos.x, dz = from.z - h.pos.z, L = Math.hypot(dx, dz) || 1;
+  for (let t = .5; t <= 2.2; t += .35) { const x = h.pos.x + dx / L * t, z = h.pos.z + dz / L * t;
+    for (const b of colNear(x, z)) if (x > b.x0 - .2 && x < b.x1 + .2 && z > b.z0 - .2 && z < b.z1 + .2 && b.y1 >= h.pos.y + .8) return true; }
+  for (const v of CARS) if (v !== h.car && !v.T.heli && v.pos.distanceTo(h.pos) < 3.2 && (v.pos.x - h.pos.x) * dx + (v.pos.z - h.pos.z) * dz > 0) return true;   // a car between you and them
+  return false;
+}
+
+/* ---------- grenades ---------- */
+const NADES = [];
+let NADEG = null, NADEM = null;
+if (INV.nades == null) INV.nades = 2;
+function throwNade(from, dir, power, owner) {
+  if (!NADEG) { NADEG = new THREE.SphereGeometry(.11, 10, 8); NADEM = new THREE.MeshStandardMaterial({ color:0x3a4a2a, roughness:.5, metalness:.4 }); }
+  const m = new THREE.Mesh(NADEG, NADEM); m.position.copy(from); m.castShadow = true; scene.add(m);
+  NADES.push({ m, v:dir.clone().multiplyScalar(power).add(new V3(0, power * .35, 0)), t:2.4, owner, bounced:0 });
+  SFX.click();
+}
+function heroThrow() {
+  const h = HERO; if (h.car || h.dead || h.busted || (INV.nades || 0) <= 0 || (PLAYER.nadeCd || 0) > G.t) { if ((INV.nades || 0) <= 0) toast('No grenades: buy some at the gun shop'); return; }
+  INV.nades--; saveInv(); PLAYER.nadeCd = G.t + .9; charPlay(h.c, 'punch', .1); h.c.punchT = .5;
+  const dir = aimRay(0); throwNade(h.pos.clone().setY(h.pos.y + 1.6).addScaledVector(dir, .6), dir, 17, 'hero');
+}
+function nadeTick(dt) {
+  for (let i = NADES.length - 1; i >= 0; i--) { const n = NADES[i], p = n.m.position; n.t -= dt; n.v.y -= 18 * dt;
+    const np = p.clone().addScaledVector(n.v, dt), c = np.clone();
+    if (colPush(c, .12, np.y)) { const d = c.sub(np); if (Math.abs(d.x) > Math.abs(d.z)) n.v.x *= -.45; else n.v.z *= -.45; np.x = p.x; np.z = p.z; }
+    const f = floorY(np.x, np.z) + .11; if (np.y < f) { np.y = f; n.v.y *= -.38; n.v.x *= .65; n.v.z *= .65; if (n.bounced++ < 3 && camera.position.distanceTo(np) < 30) SFX.tink(); }
+    p.copy(np); n.m.rotation.x += dt * 8;
+    if (n.t <= 0) { n.m.removeFromParent(); NADES.splice(i, 1); explode(p.clone(), 7, 140, n.owner); } }
+}
+// a blast: hurts people and cars nearby (less further out), throws them about, no gore
+function explode(p, R, dmg, owner) {
+  burst(p.clone().setY(p.y + .5), 0xffa040, 26, 9, 1.1); burst(p.clone().setY(p.y + 1), 0x555555, 18, 4, 2.2); flash(p.clone().setY(p.y + .8), false); flash(p.clone().setY(p.y + 1.2), false);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(.5, 1, 32), new THREE.MeshBasicMaterial({ color:new THREE.Color(2, 1.4, .6), transparent:true, toneMapped:false, side:THREE.DoubleSide, depthWrite:false })); ring.rotation.x = -Math.PI / 2; ring.position.copy(p).setY(floorY(p.x, p.z) + .1); scene.add(ring);
+  TRC.push({ o:ring, t:.35, grow:R * 2.5 });
+  bulletHole(p.clone().setY(floorY(p.x, p.z) + .02), new V3(0, 1, 0)); const sc = HOLES.list[HOLES.list.length - 1]; if (sc) sc.scale.setScalar(14);   // a scorch mark
+  const d0 = camera.position.distanceTo(p); CAM.shake = Math.max(CAM.shake, clamp(1 - d0 / 60, 0, 1) * .6);
+  noiseShot(.7 * clamp(1 - d0 / 140, .1, 1), .9, 900, 'echo'); beep(55, .5, 'sine', .25 * clamp(1 - d0 / 120, .1, 1), 30);
+  for (const q of targets()) { const d = q.c.pos.distanceTo(p); if (d < R && !q.dead) { const k = 1 - d / R; hitPerson(q, dmg * k, p, false); if (!q.dead) q.c.down = Math.max(q.c.down, 2 * k); } }
+  for (const v of CARS) { const d = v.pos.distanceTo(p); if (d < R * 1.4) { const k = 1 - d / (R * 1.4); v.hitPt = p.clone(); carHurt(v, dmg * 3 * k); v.lat += (v.pos.x - p.x) * k * 2; } }
+  const h = HERO, hd = (h.car ? h.car.pos : h.pos).distanceTo(p); if (hd < R && owner !== 'hero-safe') heroHurt(dmg * .55 * (1 - hd / R));
+  if (owner === 'hero') { panic(p.x, p.z, 40); gunHeard(p, 120); if (typeof enemyHear === 'function') enemyHear(p, 120); }
+}
+
+/* ---------- tougher Vipers ---------- */
+const KINDS = {
+  heavy:{ hp:260, gun:'rifle', speed:.6, scale:1.12, acc:.9, label:'HEAVY', outfit:{ shirt:0x2a2a2e, pants:0x1a1a1a, sleeve:'long', hair:'bald', beard:'full' } },
+  rusher:{ hp:70, gun:'shotgun', speed:1.6, scale:.98, acc:1, label:'', outfit:{ shirt:0x57e07a, pants:0x24304a, sleeve:'short' } },
+  sniper:{ hp:60, gun:'sniper', speed:.4, scale:1, acc:1.35, label:'SNIPER', outfit:{ shirt:0x3a4a2a, pants:0x3a4a2a, sleeve:'long', hair:'buzz' } },
+};
+function spawnKind(kind, x, z, o) {
+  const K = KINDS[kind]; o = Object.assign({ gun:K.gun, hp:K.hp }, o || {});
+  const p = spawnViper(x, z, o); p.kind = kind; p.speedK = K.speed; p.accK = K.acc;
+  if (K.scale !== 1) p.c.body.scale.multiplyScalar(K.scale);
+  // dress them for their job (keeps the green bandana)
+  const M = p.c.mat; if (M && M.onBeforeCompile) { const oo = Object.assign({}, p.c.outfit, K.outfit), nm = humMat(oo); p.c.body.traverse(b => { if (b.isSkinnedMesh) b.material = nm; }); p.c.mat = nm; }
+  if (K.label) p.label = K.label;
+  if (kind === 'heavy') p.armor = true;
+  return p;
+}
+
+/* ---------- smarter police ---------- */
+// each officer on foot goes for a different side of you instead of all running in a line
+function copFlank(p, hp) { if (p.flank == null) p.flank = (COPS.indexOf(p) % 4) * Math.PI / 2 + rnd(-.4, .4); const r = 9; return { x:hp.x + Math.cos(p.flank) * r, z:hp.z + Math.sin(p.flank) * r }; }
+// roadblocks: two police cars across the road ahead of you, officers behind them
+const BLOCKS = [];
+function roadblockTick(dt) {
+  const h = HERO, v = h.car;
+  for (let i = BLOCKS.length - 1; i >= 0; i--) { const B = BLOCKS[i]; B.t -= dt; if (B.t < 0 || h.stars < 2 || Math.hypot(B.x - h.pos.x, B.z - h.pos.z) > 400) { for (const c of B.cars) carRemove(c); for (const c of B.cops) { const k = COPS.indexOf(c); if (k >= 0) COPS.splice(k, 1); if (!c.dead) charRemove(c.c); } BLOCKS.splice(i, 1); } }
+  if (h.stars < 3 || !v || Math.abs(v.speed) < 12 || BLOCKS.length >= 2 || (G.t - (roadblockTick.last || 0)) < 22) return;
+  // the next junction ahead on your street
+  const f = carFwd(v), L = WORLD.lines, near = a => L.reduce((b, l) => Math.abs(l - a) < Math.abs(b - a) ? l : b, L[0]);
+  const ax = Math.abs(f.x) > Math.abs(f.z) ? 'x' : 'z', ahead = v.pos.clone().addScaledVector(f, 140);
+  if (ahead.x < WORLD.lo || ahead.x > WORLD.hi || ahead.z < WORLD.lo || ahead.z > WORLD.hi) return;
+  const x = ax === 'x' ? near(ahead.x) + Math.sign(-f.x) * 14 : near(v.pos.x), z = ax === 'z' ? near(ahead.z) + Math.sign(-f.z) * 14 : near(v.pos.z);
+  roadblockTick.last = G.t;
+  const B = { x, z, t:50, cars:[], cops:[] }, across = ax === 'z' ? Math.PI / 2 : 0;
+  for (const s of [-1, 1]) { const cx = x + (ax === 'z' ? s * 2.6 : 0), cz = z + (ax === 'x' ? s * 2.6 : 0); const c = carMake('police', cx, cz, across + (s > 0 ? Math.PI : 0), { cop:true, block:true }); c.lightOn = true; B.cars.push(c);
+    const o = makeChar('police', { cop:true }); o.pos.set(cx - (ax === 'x' ? Math.sign(-f.x) * 4 : 0), 0, cz - (ax === 'z' ? Math.sign(-f.z) * 4 : 0)); const p = { c:o, cop:true, t:0, hp:110, block:true }; COPS.push(p); B.cops.push(p); }
+  BLOCKS.push(B); toast('🚧 Roadblock ahead!');
+}
+// SWAT: at 5 stars a black van arrives with four armoured officers carrying rifles
+function swatTick() {
+  const h = HERO; if (h.stars < 5 || h.dead || (G.t - (swatTick.last || -99)) < 45) return; swatTick.last = G.t;
+  const hp = h.car ? h.car.pos : h.pos, a = Math.random() * 6.28, x = hp.x + Math.cos(a) * 45, z = hp.z + Math.sin(a) * 45;
+  const van = carMake('van', x, z, Math.atan2(-(hp.x - x), -(hp.z - z)), { cop:true, swat:true }); van.g.traverse(o => { if (o.isMesh && o.material && !o.userData.swat) { o.material = o.material.clone(); o.material.color.multiplyScalar(.18); o.userData.swat = 1; } });
+  for (let k = 0; k < 4; k++) { const c = makeChar('police', { cop:true, outfit:{ shirt:0x16181c, pants:0x16181c, shoes:0x101010, cap:true } }); c.pos.set(x + rnd(-3, 3), floorY(x, z), z + rnd(-3, 3)); const p = { c, cop:true, t:0, hp:220, swat:true, gunId:'rifle' }; c.gun = gunModel('rifle'); COPS.push(p); }
+  toast('🚨 SWAT is here!'); SFX.busted && 0;
+}
+function fightTick(dt) {
+  nadeTick(dt); roadblockTick(dt); swatTick();
+  if (pressed('KeyG') || IN.press.tNade) { IN.press.tNade = false; heroThrow(); }
 }
 
 /* ================= vehicles: cars (Kenney Car Kit), the dirt bike, speedboats and helicopters.
@@ -7121,6 +7225,8 @@ function heistTick(dt) {
 /* ---------- police cars and officers ---------- */
 // the next junction to drive to: the neighbour of the nearest junction that gets closest to the target
 function copWaypoint(v, hp) {
+  // outside the city grid (suburbs, hills, airport) they just drive straight at you
+  const out = p => p.x < WORLD.lo - 2 || p.x > WORLD.hi + 2 || p.z < WORLD.lo - 2 || p.z > WORLD.hi + 2; if (out(v.pos) || out(hp) && Math.hypot(hp.x - v.pos.x, hp.z - v.pos.z) < 160) return hp;
   const L = WORLD.lines, near = a => L.reduce((b, l) => Math.abs(l - a) < Math.abs(b - a) ? l : b, L[0]);
   if (!v.wp || Math.hypot(v.wp.x - v.pos.x, v.wp.z - v.pos.z) < 7 || (v.wpT || 0) < G.t) {
     const jx = near(v.pos.x), jz = near(v.pos.z), S = WORLD.step; let best = null, bd = 1e9;
@@ -7142,6 +7248,9 @@ function copCarSpawn(near) {
   const h = HERO.pos, L = WORLD.lines; let best = null;
   for (let k = 0; k < 30; k++) { const ax = Math.random() < .5 ? 'x' : 'z', line = pick(L), along = rnd(WORLD.lo + 8, WORLD.hi - 8); const x = ax === 'z' ? line : along, z = ax === 'z' ? along : line, d = Math.hypot(x - h.x, z - h.z);
     if (d > (near ? 70 : 110) && d < (near ? 160 : 240)) { best = { x, z, yaw:ax === 'z' ? 0 : Math.PI / 2 }; break; } }
+  // out of the city: come along the highway / suburb streets / mountain road instead
+  if (!best && REG.roads.length) for (let k = 0; k < 40; k++) { const r = pick(REG.roads), t = Math.random(), x = r[0] + (r[2] - r[0]) * t, z = r[1] + (r[3] - r[1]) * t, d = Math.hypot(x - h.x, z - h.z);
+    if (d > 60 && d < 200) { best = { x, z, yaw:Math.atan2(-(h.x - x), -(h.z - z)) }; break; } }
   if (!best) return false;
   const v = carMake('police', best.x, best.z, best.yaw, { cop:true, copCrew:true, siren:true }); v.driverC = makeChar('police', { cop:true }); COPCARS.push(v); return true;
 }
@@ -7192,7 +7301,9 @@ function copTick(dt) {
         c.aimDir = new V3(hp.x - c.pos.x, (hp.y + 1.1) - (c.pos.y + 1.4), hp.z - c.pos.z).normalize();
         npcShoot(p, dt, clamp(.56 - L * .012 - hs * .025, .1, .5), G => heroHurt(G.dmg * .28)); }
       else sp = L > 1.4 ? 7.2 : 0;
-      c.pos.x += dx / L * sp * dt; c.pos.z += dz / L * sp * dt;
+      // spread out round you rather than queueing up (only once they're close and have their guns out)
+      let mx = dx / L, mz = dz / L; if (h.stars >= 2 && L > 6 && L < 40 && !sees) { const fp = copFlank(p, hp), fx = fp.x - c.pos.x, fz = fp.z - c.pos.z, fl = Math.hypot(fx, fz) || 1; mx = fx / fl; mz = fz / fl; }
+      c.pos.x += mx * sp * dt; c.pos.z += mz * sp * dt;
       if (L < 2 && (!h.car || Math.abs(h.car.speed) < 3)) { p.t += dt; if (p.t > (h.car ? 2.2 : 1.1)) bust(); } else p.t = Math.max(0, p.t - dt); }
     else if (c.gun) { c.gun.removeFromParent(); c.gun = null; }
     colPush(c.pos, .4, 1); c.pos.y = floorY(c.pos.x, c.pos.z); animChar(c, dt, sp);
@@ -7300,13 +7411,16 @@ function enemyTick(dt) {
       if (p.sus >= 1) alertGroup(p.grp, 'seen');
       setTag(p, p.sus > .05 ? '?' : '', '#ffd23f');
     } else if (!h.dead) {
-      setTag(p, p.boss ? p.name : '!', p.boss ? '#57e07a' : '#ff5a5a');
+      setTag(p, p.boss ? p.name : p.label || '!', p.boss ? '#57e07a' : '#ff5a5a');
       face = Math.atan2(dx, dz);
-      const los = colRay(c.pos, hp, 1.4);
-      if (d > 16 || !los) sp = 5.2; else if (d < 7) sp = -2.5;
+      const los = colRay(c.pos, hp, 1.4), K = p.kind;
+      if (K === 'sniper') sp = los ? 0 : 3; else if (K === 'rusher') sp = d > 2.5 ? 7 : 0; else if (d > 16 || !los) sp = 5.2; else if (d < 7) sp = -2.5;
+      sp *= p.speedK || 1;
+      // heavies lob a grenade now and then
+      if (K === 'heavy' && los && d > 9 && d < 32 && (p.nadeT || 0) < G.t) { p.nadeT = G.t + rnd(7, 11); const from = c.pos.clone().setY(c.pos.y + 1.7), dir = new V3(hp.x - from.x, 0, hp.z - from.z).normalize(); throwNade(from, dir, Math.min(17, d * .62), 'npc'); }
       if (sp) { const s = Math.sign(sp); c.pos.x += dx / d * sp * dt; c.pos.z += dz / d * sp * dt; sp = Math.abs(sp); void s; }
-      if (los && d < 40) { c.aimDir = new V3(dx, (hp.y + 1.1) - (c.pos.y + 1.4), dz).normalize(); const hs = h.car ? Math.abs(h.car.speed) : Math.hypot(PLAYER.vel.x, PLAYER.vel.z);
-        npcShoot(p, dt, clamp((p.boss ? .5 : .4) - d * .009 - hs * .025, .07, .45), G => heroHurt(G.dmg * (p.boss ? .4 : .3))); }
+      if (los && d < (p.kind === 'sniper' ? 140 : 40)) { c.aimDir = new V3(dx, (hp.y + 1.1) - (c.pos.y + 1.4), dz).normalize(); const hs = h.car ? Math.abs(h.car.speed) : Math.hypot(PLAYER.vel.x, PLAYER.vel.z);
+        npcShoot(p, dt, clamp(((p.boss ? .5 : .4) - d * (p.kind === 'sniper' ? .002 : .009) - hs * .025) * (p.accK || 1), .07, .6), G => heroHurt(G.dmg * (p.boss ? .4 : p.kind === 'sniper' ? .22 : .3))); }
     } else setTag(p, '');
     if (face != null) c.yaw = lerp(c.yaw, c.yaw + angDiff(face, c.yaw), Math.min(1, dt * 6));
     colPush(c.pos, .4, 1); c.pos.y = floorY(c.pos.x, c.pos.z); animChar(c, dt, sp);
@@ -7461,6 +7575,7 @@ function storyReset() { STORY.q = 0; STORY.karma = 0; STORY.ending = null; saveS
 /* ---------- the gun shop ---------- */
 const SHOP = [
   { id:'armor', n:'Body armor', d:'Soaks up most of the damage you take', price:400, can:() => (HERO.armor || 0) < 100, buy:() => { HERO.armor = 100; } },
+  { id:'nades', n:'Grenades ×3', d:'Press G (or the 💣 button) to throw', price:150, can:() => (INV.nades || 0) < 12, buy:() => { INV.nades = (INV.nades || 0) + 3; } },
   { id:'heal', n:'First-aid kit', d:'Back to full health', price:100, can:() => HERO.hp < 100, buy:() => { HERO.hp = 100; } },
   { id:'revolver', n:'Revolver', d:'Six big shots', price:900, can:() => !INV.guns.revolver, buy:() => giveGun('revolver', 18) },
   { id:'silenced', n:'Silencer', d:'Quiet pistol: people far away don\'t hear it', price:1200, can:() => !INV.guns.silenced, buy:() => giveGun('silenced', 24) },
@@ -7715,7 +7830,7 @@ const UI = {
     <p>⤴ <b>Stunt jumps</b>: 5 yellow ramps around the map pay $500 the first time you fly off each.</p>
     <p>👕 <b>Fashion</b> (pink C) changes your hero's clothes and hair. ⌂ <b>Houses</b> for sale: stash cash there and wake up there.</p>
     <p>❤ From 2 stars the police shoot back. If you're taken out you wake up at the hospital and lose the cash you were carrying.</p>
-    ${TOUCH ? '' : '<p class="d">Keys: WASD move/drive · mouse look · Shift sprint/boost · Space jump/handbrake · E get in/out, rob · Tab swap hero · click shoot · right-click aim · R reload · Q or 1-8 change gun · C crouch (sneak) · helicopter: W/S tilt, A/D turn, Space up, Ctrl/C down · Esc pause</p>'}</div>
+    ${TOUCH ? '' : '<p class="d">Keys: WASD move/drive · mouse look · Shift sprint/boost · Space jump/handbrake · E get in/out, rob · Tab swap hero · click shoot · right-click aim · R reload · Q or 1-8 change gun · G grenade · C crouch (take cover behind things) · helicopter: W/S tilt, A/D turn, Space up, Ctrl/C down · Esc pause</p>'}</div>
     <button class="big" data-a="back">Back</button></div>`; },
   s_pause() { return `<div class="menu"><div class="logo"><h1 style="font-size:64px">PAUSED</h1></div>
     <button class="big pri" data-a="resume">▶ Resume</button>
@@ -7771,8 +7886,11 @@ function hudTick(dt) {
   if ($('who').dataset.s !== who) { $('who').innerHTML = who; $('who').dataset.s = who; $('who').querySelectorAll('button').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); if (HEROES[+b.dataset.h] !== HERO) swapHero(); })); }
   const v = h.car; $('veh').hidden = !v; if (v) { const g = carGear(v), road = !v.T.heli && !v.T.boat; $('veh').innerHTML = `<b>${Math.round(Math.abs(v.speed) * 3.6)}</b> km/h${road ? ` <span class="gear">${g.n}</span>` : ''}<br>${v.T.n} · ${'❤'.repeat(Math.max(1, Math.ceil(v.hp / 250)))}${v.T.heli ? ' · ' + Math.round(v.alt) + ' m up' : ''}${road ? `<div class="nos"><i style="width:${Math.round((v.nitro == null ? 1 : v.nitro) * 100)}%"></i></div><small>${TOUCH ? '🔥 BOOST' : 'Shift'} nitro · ${TOUCH ? 'DRIFT' : 'Space'} drift</small>` : ''}`; }
   $('xh').hidden = !!v || TOUCH && PLAYER.aimT <= 0 || !$('scope').hidden;
+  // crouching behind something while people shoot at you
+  if ((hudTick.ct = (hudTick.ct || 0) + dt) > .25) { hudTick.ct = 0; const foes = COPS.filter(q => !q.dead && q.c.gun).concat(ENEMIES.filter(q => !q.dead && q.alert)); const inC = !v && h.c.sneak && foes.some(q => q.c.pos.distanceTo(h.pos) < 60 && heroCover(q.c.pos)); $('cover').hidden = !inC; }
+  if (TOUCH) { const b = $('tSneak'); if (b) b.classList.toggle('on', !!PLAYER.crouch); const n = $('tNade'); if (n) n.querySelector('small').textContent = 'THROW ×' + (INV.nades || 0); }
   $('hpB').style.width = Math.max(0, h.hp) + '%'; $('arB').style.width = (h.armor || 0) + '%'; $('arB').parentNode.style.visibility = h.armor > 0 ? 'visible' : 'hidden';
-  const G = GUNS[INV.cur], w = v ? '' : `${G.icon} ${esc(G.n)}<br><b>${G.mag ? (PLAYER.reload > 0 ? '⟳' : INV.mag[INV.cur]) : ''}</b>${G.mag ? ' / ' + INV.ammo[G.ammo] : ''}<small>${TOUCH ? 'tap to change' : 'Q or 1-8 change · R reload'}</small>`;
+  const G = GUNS[INV.cur], w = v ? '' : `${G.icon} ${esc(G.n)}${INV.nades ? ` · 💣${INV.nades}` : ''}<br><b>${G.mag ? (PLAYER.reload > 0 ? '⟳' : INV.mag[INV.cur]) : ''}</b>${G.mag ? ' / ' + INV.ammo[G.ammo] : ''}<small>${TOUCH ? 'tap to change' : 'Q or 1-8 change · R reload'}</small>`;
   $('wpn').hidden = !!v; if ($('wpn').dataset.s !== w) { $('wpn').dataset.s = w; $('wpn').innerHTML = w; }
   if ((hintT -= dt) <= 0) $('hint').textContent = '';
   if ((bigT -= dt) <= 0) $('big').classList.remove('on');
@@ -7821,6 +7939,8 @@ function touchButtons() {
   tbtn('tFire', '🔫<small>FIRE</small>', at(24, 40) + ';width:92px;height:92px', () => { IN.fire = true; IN.press.fire = true; }, () => { IN.fire = false; });
   tbtn('tAim', '🎯<small>AIM</small>', at(24, 236) + ';width:64px;height:64px');
   tbtn('tReload', '⟳<small>RELOAD</small>', at(112, 220) + ';width:58px;height:58px', () => gunReload());
+  tbtn('tNade', '💣<small>THROW</small>', at(184, 160) + ';width:58px;height:58px', () => { IN.press.tNade = true; });
+  tbtn('tSneak', '🧎<small>CROUCH</small>', at(196, 236) + ';width:58px;height:58px', () => { PLAYER.crouch = !PLAYER.crouch; });
   $('wpn').addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); gunCycle(1); }, { passive:false });
   tbtn('tJump', 'JUMP', at(124, 24), () => { IN.press.tJump = true; });
   tbtn('tSprint', '🏃<small>RUN</small>', at(34, 140));
@@ -7836,8 +7956,8 @@ function touchButtons() {
 }
 function touchMode() {
   if (!TOUCH) return; const h = HERO, m = h.car ? (h.car.T.heli ? 'heli' : 'car') : 'foot';
-  const show = { foot:['tFire', 'tJump', 'tSprint', 'tUse', 'tAim', 'tReload'], car:['tGas', 'tBrake', 'tBoost', 'tHb', 'tExit'], heli:['tUp', 'tDown', 'tExit'] }[m];
-  for (const id of ['tFire', 'tAim', 'tReload', 'tJump', 'tSprint', 'tUse', 'tGas', 'tBrake', 'tBoost', 'tHb', 'tExit', 'tUp', 'tDown']) { const b = $(id); if (b) b.hidden = !show.includes(id); }
+  const show = { foot:['tFire', 'tJump', 'tSprint', 'tUse', 'tAim', 'tReload', 'tNade', 'tSneak'], car:['tGas', 'tBrake', 'tBoost', 'tHb', 'tExit'], heli:['tUp', 'tDown', 'tExit'] }[m];
+  for (const id of ['tFire', 'tAim', 'tReload', 'tNade', 'tSneak', 'tJump', 'tSprint', 'tUse', 'tGas', 'tBrake', 'tBoost', 'tHb', 'tExit', 'tUp', 'tDown']) { const b = $(id); if (b) b.hidden = !show.includes(id); }
 }
 
 /* ---------- camera ---------- */
@@ -7941,7 +8061,7 @@ function step(dt) {
   }
   // the other hero waits where you left them
   for (const o of HEROES) if (o !== h && !o.car) { o.c.pos.copy(o.pos); animChar(o.c, dt, 0); } else if (o !== h && o.car) { o.c.root.visible = false; carPose(o.car); }
-  laterTick(); trafficTick(dt); pedTick(dt); copTick(dt); heistTick(dt); fxTick(dt); trcTick(dt); regionTick(dt); shellTick(dt); smokeTick(dt); fadeTick(dt); pickupTick(dt); heroHeal(dt); if (typeof storyTick === 'function') storyTick(dt); jobsTick(dt); netTick(dt);
+  laterTick(); trafficTick(dt); pedTick(dt); copTick(dt); heistTick(dt); fxTick(dt); trcTick(dt); regionTick(dt); shellTick(dt); smokeTick(dt); fadeTick(dt); pickupTick(dt); heroHeal(dt); if (typeof storyTick === 'function') storyTick(dt); jobsTick(dt); fightTick(dt); netTick(dt);
   for (const v of CARS) if (!v.ai && !COPCARS.includes(v) && v !== h.car && (v.dead || (v.T.heli && v.alt > .1))) { if (v.T.heli && !v.dead) heliFly(v, dt, null); carPose(v); }
   touchMode(); camTick(dt); hudTick(dt);
   IN.press.KeyE = false; IN.press.Space = false; IN.press.tJump = false; IN.press.fire = false;

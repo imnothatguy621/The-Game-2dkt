@@ -103,7 +103,8 @@ function heroMove(dt) {
   const m = Math.hypot(fx, fz); if (m > 1) { fx /= m; fz /= m; }
   const s = Math.sin(CAM.yaw), co = Math.cos(CAM.yaw), wx = fx * co + fz * s, wz = -fx * s + fz * co;
   const sprint = K.ShiftLeft || K.ShiftRight || IN.tbtn.tSprint || (IN.stick && Math.hypot(IN.tx, IN.tz) > .92);
-  const sneak = !!(K.ControlLeft || K.KeyC || IN.tbtn.tSneak); c.sneak = sneak;
+  if (pressed('KeyC') && !K.ControlLeft) PLAYER.crouch = !PLAYER.crouch;   // C toggles crouching; holding Ctrl works too
+  const sneak = !!(K.ControlLeft || PLAYER.crouch); c.sneak = sneak;
   const sp = (sneak ? 2 : sprint && !PLAYER.ads ? 8.5 : PLAYER.ads ? 3.2 : 4.6) * (h.dead ? 0 : 1) * (c.down > 0 ? 0 : 1) * (h.busted ? 0 : 1) * (isSea(h.pos.x, h.pos.z) ? .45 : 1);
   V.x = lerp(V.x, wx * sp, Math.min(1, dt * 10)); V.z = lerp(V.z, wz * sp, Math.min(1, dt * 10));
   if ((pressed('Space') || pressed('tJump')) && PLAYER.onGround && c.down <= 0) { V.y = 6.5; PLAYER.onGround = false; }

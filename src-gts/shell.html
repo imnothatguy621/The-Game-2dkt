@@ -74,6 +74,8 @@ body.touch #veh{right:auto;left:50%;transform:translateX(-50%);bottom:calc(8px +
 #obj small{display:block;color:var(--yl);font-size:10px;letter-spacing:.15em} #obj[hidden]{display:none}
 
 .sws{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 10px} .sws .sw{width:38px;height:38px;min-width:0;padding:0;border-radius:50%;border:3px solid rgba(255,255,255,.3)} .sws .sw.on{border-color:#fff;box-shadow:0 0 0 3px var(--pk)}
+#cover{position:absolute;left:50%;bottom:calc(120px + env(safe-area-inset-bottom));transform:translateX(-50%);background:rgba(47,230,255,.2);border:2px solid var(--cy);color:var(--cy);border-radius:10px;padding:4px 12px;font-weight:900;letter-spacing:.1em} #cover[hidden]{display:none}
+.tb.on{background:rgba(47,230,255,.55)!important}
 #job{position:absolute;left:50%;top:calc(46px + env(safe-area-inset-top));transform:translateX(-50%);background:rgba(16,12,30,.82);border:2px solid rgba(255,255,255,.25);border-radius:12px;padding:6px 14px;font-weight:800;font-size:15px;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis} #job[hidden]{display:none}
 #boss{position:absolute;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);width:min(420px,50vw);height:22px;border-radius:11px;background:rgba(0,0,0,.6);border:2px solid #57e07a;overflow:hidden}
 #boss b{position:absolute;inset:0;text-align:center;font:900 12px/18px system-ui;letter-spacing:.2em;z-index:1} #boss i{display:block;height:100%;background:linear-gradient(90deg,#1e8a3c,#57e07a)} #boss[hidden]{display:none}
@@ -128,6 +130,7 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !/cla
   <div id="obj" hidden></div>
   <div id="boss" hidden></div>
   <div id="job" hidden></div>
+  <div id="cover" hidden>🛡 IN COVER</div>
   <div id="life"><div><i id="hpB" style="background:linear-gradient(90deg,#ff5a7a,#ffb0c0)"></i></div><div><i id="arB" style="background:linear-gradient(90deg,#4e7bff,#9fd0ff)"></i></div></div>
   <div id="wpn"></div>
   <div id="xh" hidden></div>

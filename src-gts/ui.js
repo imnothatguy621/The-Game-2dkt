@@ -39,7 +39,7 @@ const UI = {
     <p>⤴ <b>Stunt jumps</b>: 5 yellow ramps around the map pay $500 the first time you fly off each.</p>
     <p>👕 <b>Fashion</b> (pink C) changes your hero's clothes and hair. ⌂ <b>Houses</b> for sale: stash cash there and wake up there.</p>
     <p>❤ From 2 stars the police shoot back. If you're taken out you wake up at the hospital and lose the cash you were carrying.</p>
-    ${TOUCH ? '' : '<p class="d">Keys: WASD move/drive · mouse look · Shift sprint/boost · Space jump/handbrake · E get in/out, rob · Tab swap hero · click shoot · right-click aim · R reload · Q or 1-8 change gun · C crouch (sneak) · helicopter: W/S tilt, A/D turn, Space up, Ctrl/C down · Esc pause</p>'}</div>
+    ${TOUCH ? '' : '<p class="d">Keys: WASD move/drive · mouse look · Shift sprint/boost · Space jump/handbrake · E get in/out, rob · Tab swap hero · click shoot · right-click aim · R reload · Q or 1-8 change gun · G grenade · C crouch (take cover behind things) · helicopter: W/S tilt, A/D turn, Space up, Ctrl/C down · Esc pause</p>'}</div>
     <button class="big" data-a="back">Back</button></div>`; },
   s_pause() { return `<div class="menu"><div class="logo"><h1 style="font-size:64px">PAUSED</h1></div>
     <button class="big pri" data-a="resume">▶ Resume</button>
@@ -95,8 +95,11 @@ function hudTick(dt) {
   if ($('who').dataset.s !== who) { $('who').innerHTML = who; $('who').dataset.s = who; $('who').querySelectorAll('button').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); if (HEROES[+b.dataset.h] !== HERO) swapHero(); })); }
   const v = h.car; $('veh').hidden = !v; if (v) { const g = carGear(v), road = !v.T.heli && !v.T.boat; $('veh').innerHTML = `<b>${Math.round(Math.abs(v.speed) * 3.6)}</b> km/h${road ? ` <span class="gear">${g.n}</span>` : ''}<br>${v.T.n} · ${'❤'.repeat(Math.max(1, Math.ceil(v.hp / 250)))}${v.T.heli ? ' · ' + Math.round(v.alt) + ' m up' : ''}${road ? `<div class="nos"><i style="width:${Math.round((v.nitro == null ? 1 : v.nitro) * 100)}%"></i></div><small>${TOUCH ? '🔥 BOOST' : 'Shift'} nitro · ${TOUCH ? 'DRIFT' : 'Space'} drift</small>` : ''}`; }
   $('xh').hidden = !!v || TOUCH && PLAYER.aimT <= 0 || !$('scope').hidden;
+  // crouching behind something while people shoot at you
+  if ((hudTick.ct = (hudTick.ct || 0) + dt) > .25) { hudTick.ct = 0; const foes = COPS.filter(q => !q.dead && q.c.gun).concat(ENEMIES.filter(q => !q.dead && q.alert)); const inC = !v && h.c.sneak && foes.some(q => q.c.pos.distanceTo(h.pos) < 60 && heroCover(q.c.pos)); $('cover').hidden = !inC; }
+  if (TOUCH) { const b = $('tSneak'); if (b) b.classList.toggle('on', !!PLAYER.crouch); const n = $('tNade'); if (n) n.querySelector('small').textContent = 'THROW ×' + (INV.nades || 0); }
   $('hpB').style.width = Math.max(0, h.hp) + '%'; $('arB').style.width = (h.armor || 0) + '%'; $('arB').parentNode.style.visibility = h.armor > 0 ? 'visible' : 'hidden';
-  const G = GUNS[INV.cur], w = v ? '' : `${G.icon} ${esc(G.n)}<br><b>${G.mag ? (PLAYER.reload > 0 ? '⟳' : INV.mag[INV.cur]) : ''}</b>${G.mag ? ' / ' + INV.ammo[G.ammo] : ''}<small>${TOUCH ? 'tap to change' : 'Q or 1-8 change · R reload'}</small>`;
+  const G = GUNS[INV.cur], w = v ? '' : `${G.icon} ${esc(G.n)}${INV.nades ? ` · 💣${INV.nades}` : ''}<br><b>${G.mag ? (PLAYER.reload > 0 ? '⟳' : INV.mag[INV.cur]) : ''}</b>${G.mag ? ' / ' + INV.ammo[G.ammo] : ''}<small>${TOUCH ? 'tap to change' : 'Q or 1-8 change · R reload'}</small>`;
   $('wpn').hidden = !!v; if ($('wpn').dataset.s !== w) { $('wpn').dataset.s = w; $('wpn').innerHTML = w; }
   if ((hintT -= dt) <= 0) $('hint').textContent = '';
   if ((bigT -= dt) <= 0) $('big').classList.remove('on');
@@ -145,6 +148,8 @@ function touchButtons() {
   tbtn('tFire', '🔫<small>FIRE</small>', at(24, 40) + ';width:92px;height:92px', () => { IN.fire = true; IN.press.fire = true; }, () => { IN.fire = false; });
   tbtn('tAim', '🎯<small>AIM</small>', at(24, 236) + ';width:64px;height:64px');
   tbtn('tReload', '⟳<small>RELOAD</small>', at(112, 220) + ';width:58px;height:58px', () => gunReload());
+  tbtn('tNade', '💣<small>THROW</small>', at(184, 160) + ';width:58px;height:58px', () => { IN.press.tNade = true; });
+  tbtn('tSneak', '🧎<small>CROUCH</small>', at(196, 236) + ';width:58px;height:58px', () => { PLAYER.crouch = !PLAYER.crouch; });
   $('wpn').addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); gunCycle(1); }, { passive:false });
   tbtn('tJump', 'JUMP', at(124, 24), () => { IN.press.tJump = true; });
   tbtn('tSprint', '🏃<small>RUN</small>', at(34, 140));
@@ -160,8 +165,8 @@ function touchButtons() {
 }
 function touchMode() {
   if (!TOUCH) return; const h = HERO, m = h.car ? (h.car.T.heli ? 'heli' : 'car') : 'foot';
-  const show = { foot:['tFire', 'tJump', 'tSprint', 'tUse', 'tAim', 'tReload'], car:['tGas', 'tBrake', 'tBoost', 'tHb', 'tExit'], heli:['tUp', 'tDown', 'tExit'] }[m];
-  for (const id of ['tFire', 'tAim', 'tReload', 'tJump', 'tSprint', 'tUse', 'tGas', 'tBrake', 'tBoost', 'tHb', 'tExit', 'tUp', 'tDown']) { const b = $(id); if (b) b.hidden = !show.includes(id); }
+  const show = { foot:['tFire', 'tJump', 'tSprint', 'tUse', 'tAim', 'tReload', 'tNade', 'tSneak'], car:['tGas', 'tBrake', 'tBoost', 'tHb', 'tExit'], heli:['tUp', 'tDown', 'tExit'] }[m];
+  for (const id of ['tFire', 'tAim', 'tReload', 'tNade', 'tSneak', 'tJump', 'tSprint', 'tUse', 'tGas', 'tBrake', 'tBoost', 'tHb', 'tExit', 'tUp', 'tDown']) { const b = $(id); if (b) b.hidden = !show.includes(id); }
 }
 
 /* ---------- camera ---------- */

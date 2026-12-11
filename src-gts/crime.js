@@ -52,6 +52,8 @@ function heistTick(dt) {
 /* ---------- police cars and officers ---------- */
 // the next junction to drive to: the neighbour of the nearest junction that gets closest to the target
 function copWaypoint(v, hp) {
+  // outside the city grid (suburbs, hills, airport) they just drive straight at you
+  const out = p => p.x < WORLD.lo - 2 || p.x > WORLD.hi + 2 || p.z < WORLD.lo - 2 || p.z > WORLD.hi + 2; if (out(v.pos) || out(hp) && Math.hypot(hp.x - v.pos.x, hp.z - v.pos.z) < 160) return hp;
   const L = WORLD.lines, near = a => L.reduce((b, l) => Math.abs(l - a) < Math.abs(b - a) ? l : b, L[0]);
   if (!v.wp || Math.hypot(v.wp.x - v.pos.x, v.wp.z - v.pos.z) < 7 || (v.wpT || 0) < G.t) {
     const jx = near(v.pos.x), jz = near(v.pos.z), S = WORLD.step; let best = null, bd = 1e9;
@@ -73,6 +75,9 @@ function copCarSpawn(near) {
   const h = HERO.pos, L = WORLD.lines; let best = null;
   for (let k = 0; k < 30; k++) { const ax = Math.random() < .5 ? 'x' : 'z', line = pick(L), along = rnd(WORLD.lo + 8, WORLD.hi - 8); const x = ax === 'z' ? line : along, z = ax === 'z' ? along : line, d = Math.hypot(x - h.x, z - h.z);
     if (d > (near ? 70 : 110) && d < (near ? 160 : 240)) { best = { x, z, yaw:ax === 'z' ? 0 : Math.PI / 2 }; break; } }
+  // out of the city: come along the highway / suburb streets / mountain road instead
+  if (!best && REG.roads.length) for (let k = 0; k < 40; k++) { const r = pick(REG.roads), t = Math.random(), x = r[0] + (r[2] - r[0]) * t, z = r[1] + (r[3] - r[1]) * t, d = Math.hypot(x - h.x, z - h.z);
+    if (d > 60 && d < 200) { best = { x, z, yaw:Math.atan2(-(h.x - x), -(h.z - z)) }; break; } }
   if (!best) return false;
   const v = carMake('police', best.x, best.z, best.yaw, { cop:true, copCrew:true, siren:true }); v.driverC = makeChar('police', { cop:true }); COPCARS.push(v); return true;
 }
@@ -123,7 +128,9 @@ function copTick(dt) {
         c.aimDir = new V3(hp.x - c.pos.x, (hp.y + 1.1) - (c.pos.y + 1.4), hp.z - c.pos.z).normalize();
         npcShoot(p, dt, clamp(.56 - L * .012 - hs * .025, .1, .5), G => heroHurt(G.dmg * .28)); }
       else sp = L > 1.4 ? 7.2 : 0;
-      c.pos.x += dx / L * sp * dt; c.pos.z += dz / L * sp * dt;
+      // spread out round you rather than queueing up (only once they're close and have their guns out)
+      let mx = dx / L, mz = dz / L; if (h.stars >= 2 && L > 6 && L < 40 && !sees) { const fp = copFlank(p, hp), fx = fp.x - c.pos.x, fz = fp.z - c.pos.z, fl = Math.hypot(fx, fz) || 1; mx = fx / fl; mz = fz / fl; }
+      c.pos.x += mx * sp * dt; c.pos.z += mz * sp * dt;
       if (L < 2 && (!h.car || Math.abs(h.car.speed) < 3)) { p.t += dt; if (p.t > (h.car ? 2.2 : 1.1)) bust(); } else p.t = Math.max(0, p.t - dt); }
     else if (c.gun) { c.gun.removeFromParent(); c.gun = null; }
     colPush(c.pos, .4, 1); c.pos.y = floorY(c.pos.x, c.pos.z); animChar(c, dt, sp);

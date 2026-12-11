@@ -81,13 +81,16 @@ function enemyTick(dt) {
       if (p.sus >= 1) alertGroup(p.grp, 'seen');
       setTag(p, p.sus > .05 ? '?' : '', '#ffd23f');
     } else if (!h.dead) {
-      setTag(p, p.boss ? p.name : '!', p.boss ? '#57e07a' : '#ff5a5a');
+      setTag(p, p.boss ? p.name : p.label || '!', p.boss ? '#57e07a' : '#ff5a5a');
       face = Math.atan2(dx, dz);
-      const los = colRay(c.pos, hp, 1.4);
-      if (d > 16 || !los) sp = 5.2; else if (d < 7) sp = -2.5;
+      const los = colRay(c.pos, hp, 1.4), K = p.kind;
+      if (K === 'sniper') sp = los ? 0 : 3; else if (K === 'rusher') sp = d > 2.5 ? 7 : 0; else if (d > 16 || !los) sp = 5.2; else if (d < 7) sp = -2.5;
+      sp *= p.speedK || 1;
+      // heavies lob a grenade now and then
+      if (K === 'heavy' && los && d > 9 && d < 32 && (p.nadeT || 0) < G.t) { p.nadeT = G.t + rnd(7, 11); const from = c.pos.clone().setY(c.pos.y + 1.7), dir = new V3(hp.x - from.x, 0, hp.z - from.z).normalize(); throwNade(from, dir, Math.min(17, d * .62), 'npc'); }
       if (sp) { const s = Math.sign(sp); c.pos.x += dx / d * sp * dt; c.pos.z += dz / d * sp * dt; sp = Math.abs(sp); void s; }
-      if (los && d < 40) { c.aimDir = new V3(dx, (hp.y + 1.1) - (c.pos.y + 1.4), dz).normalize(); const hs = h.car ? Math.abs(h.car.speed) : Math.hypot(PLAYER.vel.x, PLAYER.vel.z);
-        npcShoot(p, dt, clamp((p.boss ? .5 : .4) - d * .009 - hs * .025, .07, .45), G => heroHurt(G.dmg * (p.boss ? .4 : .3))); }
+      if (los && d < (p.kind === 'sniper' ? 140 : 40)) { c.aimDir = new V3(dx, (hp.y + 1.1) - (c.pos.y + 1.4), dz).normalize(); const hs = h.car ? Math.abs(h.car.speed) : Math.hypot(PLAYER.vel.x, PLAYER.vel.z);
+        npcShoot(p, dt, clamp(((p.boss ? .5 : .4) - d * (p.kind === 'sniper' ? .002 : .009) - hs * .025) * (p.accK || 1), .07, .6), G => heroHurt(G.dmg * (p.boss ? .4 : p.kind === 'sniper' ? .22 : .3))); }
     } else setTag(p, '');
     if (face != null) c.yaw = lerp(c.yaw, c.yaw + angDiff(face, c.yaw), Math.min(1, dt * 6));
     colPush(c.pos, .4, 1); c.pos.y = floorY(c.pos.x, c.pos.z); animChar(c, dt, sp);
@@ -242,6 +245,7 @@ function storyReset() { STORY.q = 0; STORY.karma = 0; STORY.ending = null; saveS
 /* ---------- the gun shop ---------- */
 const SHOP = [
   { id:'armor', n:'Body armor', d:'Soaks up most of the damage you take', price:400, can:() => (HERO.armor || 0) < 100, buy:() => { HERO.armor = 100; } },
+  { id:'nades', n:'Grenades ×3', d:'Press G (or the 💣 button) to throw', price:150, can:() => (INV.nades || 0) < 12, buy:() => { INV.nades = (INV.nades || 0) + 3; } },
   { id:'heal', n:'First-aid kit', d:'Back to full health', price:100, can:() => HERO.hp < 100, buy:() => { HERO.hp = 100; } },
   { id:'revolver', n:'Revolver', d:'Six big shots', price:900, can:() => !INV.guns.revolver, buy:() => giveGun('revolver', 18) },
   { id:'silenced', n:'Silencer', d:'Quiet pistol: people far away don\'t hear it', price:1200, can:() => !INV.guns.silenced, buy:() => giveGun('silenced', 24) },
