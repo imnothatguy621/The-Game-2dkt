@@ -70,7 +70,7 @@ function humMat(o) {
 }
 
 /* ---------- outfits for each kind of person ---------- */
-const SKINS = [0xf1c8a8, 0xe0ac87, 0xc68a62, 0x9c6644, 0x6e4630, 0x4a2f22];
+const SKINTONES = [0xf1c8a8, 0xe0ac87, 0xc68a62, 0x9c6644, 0x6e4630, 0x4a2f22];
 const OUTFIT = {
   'criminal-masculine':{ b:'m', skin:0xe0ac87, shirt:0xece6d8, pants:0x2b2b33, shoes:0x5a3a22, hair:'short', hairC:0x231710, brows:0x231710, beard:'stubble' },   // Max: white suit
   'skater-feminine':{ b:'f', skin:0xc68a62, shirt:0x17171c, pants:0x24304a, shoes:0xd8282a, sleeve:0xc8202a, hair:'pony', hairC:0x1c120e, tie:0x2fe6ff },     // Rosa
@@ -79,7 +79,7 @@ const OUTFIT = {
 };
 function randOutfit(fem, rnd2) {
   const r = rnd2 || Math.random, P = a => a[Math.floor(r() * a.length)];
-  return { b:fem ? 'f' : 'm', skin:P(SKINS), shirt:P([0xd94a3a, 0x3a6fd9, 0xf2f0ea, 0x2a2a2e, 0x4c9a5c, 0xe8b23a, 0x8a5ac8, 0x6a7a8a, 0xe07aa0, 0x1f6f8b]), pants:P([0x24304a, 0x2b2b2e, 0x5a5048, 0x3a4a6a, 0x8a7a60, 0x1a1a22]),
+  return { b:fem ? 'f' : 'm', skin:P(SKINTONES), shirt:P([0xd94a3a, 0x3a6fd9, 0xf2f0ea, 0x2a2a2e, 0x4c9a5c, 0xe8b23a, 0x8a5ac8, 0x6a7a8a, 0xe07aa0, 0x1f6f8b]), pants:P([0x24304a, 0x2b2b2e, 0x5a5048, 0x3a4a6a, 0x8a7a60, 0x1a1a22]),
     shoes:P([0xf2f2f2, 0x1a1a1a, 0x6a4a2a, 0xc83030]), sleeve:r() < .5 ? 'short' : 'long', hair:fem ? P(['pony', 'bob', 'long', 'bun']) : P(['short', 'buzz', 'short', 'bald']), hairC:P([0x1a120c, 0x3a2418, 0x6a4a2a, 0xb08a50, 0x101010, 0x8a8a8a]), beard:!fem && r() < .25 ? P(['stubble', 'full']) : null };
 }
 

@@ -213,7 +213,7 @@ function panelTex(base, line, n) {
 // real surface textures (CC0, Poly Haven) stored as grey detail + normal maps, tinted per map like Roblox materials
 const TEXLIB = { base:'/models/deadeye/tex/', size:{ concrete:4, plaster:3, tiles:3, planks:2.6, grass:3, sand:3, snow:4, metal:2, brick:2.6, cobble:2.6, stone:3, marble:3, carpet:2.2, asphalt:4, rock:4, dirt:3, granite:3, rubber:3 }, cache:{} };
 const TEXL = new THREE.TextureLoader();
-const NOTEX = true;
+const NOTEX = SET.q < 1;   // real surfaces on Balanced and Best (gentle, so they don't look noisy); flat colours on Fast
 // real surfaces are never pure white: cap how bright a flat colour can be so strong sunlight reads as light, not glare
 function capAlbedo(c) { const l = .2126 * c.r + .7152 * c.g + .0722 * c.b; if (l > .5) c.multiplyScalar(.5 / l + (1 - .5 / l) * .25); return c; }
 // procedural surface detail (no downloads): tiled floors with grooves and per-tile tint, panel seams on walls,
@@ -253,7 +253,7 @@ function worldMat(tex, size, color, rough, metal, nScale) {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying vec3 vN;').replace('#include <project_vertex>', '#include <project_vertex>\nvW = (modelMatrix * vec4(transformed, 1.)).xyz; vN = normalize(mat3(modelMatrix) * objectNormal);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying vec3 vN; uniform float triS; uniform float detK; uniform float nrmK;' + (useN ? ' uniform sampler2D nrmMap;' : '')).replace('#include <map_fragment>', `
       vec3 an = abs(vN); vec2 tuv = (an.y > .5 ? vW.xz : an.x > .5 ? vW.zy : vW.xy) / triS;
-      ${tex ? `vec4 texelColor = texture2D(map, tuv); texelColor.rgb *= detK;
+      ${tex ? `vec4 texelColor = texture2D(map, tuv); texelColor.rgb = mix(vec3(.78), texelColor.rgb, ${lib ? '.6' : '1.'}) * detK;
       ${lib ? 'texelColor.rgb *= mix(.86, 1.12, texture2D(map, tuv * .173 + .31).r);' : ''}
       texelColor = mapTexelToLinear(texelColor); diffuseColor *= texelColor;` : ''}
       if (an.y < .5) diffuseColor.rgb *= mix(.6, 1., smoothstep(0., 1.2, vW.y));

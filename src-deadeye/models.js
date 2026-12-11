@@ -214,6 +214,7 @@ async function loadAssets() {
   for (const f of ['blasters.glb', 'citykit.glb', 'props.glb', 'surv.glb', 'bkit.glb', 'cars.glb']) get(f).catch(() => {});
   if (gpuTier() === 'high') get('qnat.glb').catch(() => {});
   const charsP = loadChars().catch(e => console.warn('chars', e));
+  const humP = (typeof loadHumans === 'function' ? loadHumans() : Promise.resolve()).catch(e => console.warn('people', e));
   try {
     const b = await get('blasters.glb'); ASSETS.blasters = {}; let tex = null;
     for (const n of b.scene.children) ASSETS.blasters[n.name.replace(/_\d+$/, '')] = n;   // the loader may add _1 to repeated names
