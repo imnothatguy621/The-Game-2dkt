@@ -1,5 +1,5 @@
 /* ================= crime and the police: heists, wanted stars, chases, getting busted.
-   No blood and no killing: the police arrest you, you can only stun them with the zapper. ================= */
+   No blood: anyone taken out falls over and fades away. From 2 stars the police shoot back. ================= */
 const COPS = [];   // officers on foot
 const MONEY = { bank:0, heists:0, best:0 };
 try { Object.assign(MONEY, JSON.parse(localStorage.getItem('gts_money') || '{}')); } catch (e) {}
@@ -15,12 +15,12 @@ function setStars(n, why) {
   if (n >= 1 && was === 0) hint('The police are after you. Lose them: get out of sight and stay hidden.');
 }
 // a crime happened at p: police who can see it raise your stars; with witnesses it takes a moment for a call to come in
-function crimeSeen(stars, p, why, onlyCops) {
-  panic(p.x, p.z, 30);
-  const copSees = COPCARS.some(c => c.pos.distanceTo(p) < 90 && colRay(c.pos, p, 2)) || COPS.some(c => c.c.down <= 0 && c.c.pos.distanceTo(p) < 70 && colRay(c.c.pos, p, 2));
+function crimeSeen(stars, p, why, onlyCops, wr) {
+  wr = wr || 45; panic(p.x, p.z, Math.min(30, wr));
+  const copSees = COPCARS.some(c => !c.dead && c.pos.distanceTo(p) < Math.min(90, wr * 2) && colRay(c.pos, p, 2)) || COPS.some(c => !c.dead && c.c.down <= 0 && c.c.pos.distanceTo(p) < Math.min(70, wr * 1.6) && colRay(c.c.pos, p, 2));
   if (copSees || HERO.stars > 0) { setStars(Math.max(HERO.stars, stars) + (HERO.stars > 0 && stars > 1 ? 1 : 0), why); return; }
   if (onlyCops) return;
-  const witness = PEOPLE.some(q => q.c.down <= 0 && q.c.pos.distanceTo(p) < 45);
+  const witness = PEOPLE.some(q => !q.dead && q.c.down <= 0 && q.c.pos.distanceTo(p) < wr);
   if (witness) LATER.push({ t:G.t + 3.5, f:(h => () => { if (HERO === h) setStars(Math.max(h.stars, stars), 'Someone called the police: ' + why); })(HERO) });
 }
 
@@ -91,7 +91,10 @@ function copTick(dt) {
     if (v.T.heli) { // hover over you with the spotlight
       const tx = hp.x - v.pos.x, tz = hp.z - v.pos.z; const want = Math.atan2(-tx, -tz);
       heliFly(v, dt, { thr:clamp(d / 40, 0, 1) * (Math.abs(angDiff(want, v.yaw)) < 1 ? 1 : 0), steer:clamp(angDiff(want, v.yaw) * 1.5, -1, 1), up:v.pos.y < 55 ? 1 : 0, down:v.pos.y > 75 ? 1 : 0 });
-      if (v.spot) { v.spot.target.position.set(0, -60, 0); v.spot.target.updateMatrixWorld(); } carPose(v); continue; }
+      if (v.spot) { v.spot.target.position.set(0, -60, 0); v.spot.target.updateMatrixWorld(); }
+      if (d < 70 && !h.dead) { v.shootT = (v.shootT || 2) - dt; if (v.shootT <= 0) { v.shootT = rnd(1.8, 3); const from = v.pos.clone().setY(v.pos.y - 1.5), to = hp.clone().setY(hp.y + 1), hit = Math.random() < .3 && colRay(from, to, to.y);
+        tracer(from, hit ? to : to.clone().add(new V3(rnd(-3, 3), 0, rnd(-3, 3))), false); SFX.gun(GUNS.rifle, camera.position.distanceTo(from)); if (hit) heroHurt(8); } }
+      carPose(v); continue; }
     if (h.stars === 0) { carDrive(v, dt, { thr:.5, steer:0 }); v.siren = false; carPose(v); continue; }
     // aim a little ahead of where you're going; far away or behind buildings: drive the streets junction by junction
     const lead = h.car ? h.car.speed * .6 : 0, f = h.car ? carFwd(h.car) : new V3(); let tx = hp.x + f.x * lead - v.pos.x, tz = hp.z + f.z * lead - v.pos.z;
@@ -103,16 +106,26 @@ function copTick(dt) {
     carDrive(v, dt, { thr, steer:clamp(diff * 2 * (v.revT > 0 ? -1 : 1), -1, 1), hb:Math.abs(diff) > 1.2 && v.speed > 14, boost:d > 60 });
     carPose(v);
     // close and slow: the officer gets out to arrest you
-    if (d < 14 && Math.abs(v.speed) < 4 && v.driverC && (!h.car || Math.abs(h.car.speed) < 5)) { const c = v.driverC; v.driverC = null; c.pos.copy(v.pos).addScaledVector(carRight(v), -2); c.pos.y = floorY(c.pos.x, c.pos.z); COPS.push({ c, cop:true, car:v, t:0 }); }
+    if ((d < 14 || h.stars >= 2 && d < 32) && Math.abs(v.speed) < 4 && v.driverC && (!h.car || Math.abs(h.car.speed) < 5 || h.stars >= 2)) { const c = v.driverC; v.driverC = null; c.pos.copy(v.pos).addScaledVector(carRight(v), -2); c.pos.y = floorY(c.pos.x, c.pos.z); COPS.push({ c, cop:true, car:v, t:0, hp:110 }); }
   }
   // officers on foot: run to you; stay next to you for a moment and you're busted
   for (let i = COPS.length - 1; i >= 0; i--) {
     const p = COPS[i], c = p.c, d = Math.hypot(c.pos.x - hp.x, c.pos.z - hp.z);
     if (d > 260 || (h.stars === 0 && d > 60)) { charRemove(c); COPS.splice(i, 1); continue; }
+    if (p.dead) { animChar(c, dt, 0); continue; }
     if (c.down > 0) { c.down -= dt; animChar(c, dt, 0); continue; }
-    let sp = 0;
-    if (h.stars > 0) { const dx = hp.x - c.pos.x, dz = hp.z - c.pos.z, L = Math.hypot(dx, dz) || 1; sp = L > 1.4 ? 7.2 : 0; c.pos.x += dx / L * sp * dt; c.pos.z += dz / L * sp * dt; c.yaw = Math.atan2(dx, dz);
+    let sp = 0; c.aimDir = null;
+    if (h.stars > 0 && !h.dead) { const dx = hp.x - c.pos.x, dz = hp.z - c.pos.z, L = Math.hypot(dx, dz) || 1; c.yaw = Math.atan2(dx, dz);
+      // from 2 stars they draw their guns and shoot (rifles at 4 stars)
+      if (h.stars >= 2 && !c.gun) { p.gunId = h.stars >= 4 ? 'rifle' : 'pistol'; c.gun = gunModel(p.gunId); }
+      const sees = c.gun && L < 26 && colRay(c.pos, hp, 1.4);
+      if (sees && L > 2.5) { sp = L > 13 ? 4 : 0; const hs = h.car ? Math.abs(h.car.speed) : Math.hypot(PLAYER.vel.x, PLAYER.vel.z);
+        c.aimDir = new V3(hp.x - c.pos.x, (hp.y + 1.1) - (c.pos.y + 1.4), hp.z - c.pos.z).normalize();
+        npcShoot(p, dt, clamp(.56 - L * .012 - hs * .025, .1, .5), G => heroHurt(G.dmg * .28)); }
+      else sp = L > 1.4 ? 7.2 : 0;
+      c.pos.x += dx / L * sp * dt; c.pos.z += dz / L * sp * dt;
       if (L < 2 && (!h.car || Math.abs(h.car.speed) < 3)) { p.t += dt; if (p.t > (h.car ? 2.2 : 1.1)) bust(); } else p.t = Math.max(0, p.t - dt); }
+    else if (c.gun) { c.gun.removeFromParent(); c.gun = null; }
     colPush(c.pos, .4, 1); c.pos.y = floorY(c.pos.x, c.pos.z); animChar(c, dt, sp);
   }
   // losing the police: out of their sight long enough
@@ -127,9 +140,10 @@ function copTick(dt) {
   } else $('stars').classList.remove('flash');
 }
 // busted: hands up, lose the cash you're carrying, wake up outside the police station
+function copsClear() { for (const c of COPS) charRemove(c.c); COPS.length = 0; for (const v of COPCARS) carRemove(v); COPCARS.length = 0; }
 function bust() {
-  const h = HERO; if (h.busted) return; h.busted = true; if (h.car) heroExit(true); SFX.busted(); big('BUSTED!', h.cash ? 'The police took $' + h.cash.toLocaleString() : 'Off to the station');
+  const h = HERO; if (h.busted || h.dead) return; if (typeof storyFail === 'function') storyFail('You got busted'); h.busted = true; if (h.car) heroExit(true); SFX.busted(); big('BUSTED!', h.cash ? 'The police took $' + h.cash.toLocaleString() : 'Off to the station');
   h.cash = 0; h.stars = 0;
   LATER.push({ t:G.t + 1.6, f:() => $('fade').classList.add('on') });
-  LATER.push({ t:G.t + 2.6, f:() => { const P = WORLD.places.police; h.pos.set(P.x, .2, P.z + 2); PLAYER.vel.set(0, 0, 0); h.busted = false; for (const c of COPS) charRemove(c.c); COPS.length = 0; for (const v of COPCARS) carRemove(v); COPCARS.length = 0; $('fade').classList.remove('on'); hint('Free to go. The bank and the diamond store are marked on the map.'); } });
+  LATER.push({ t:G.t + 2.6, f:() => { const P = WORLD.places.police; h.pos.set(P.x, .2, P.z + 2); PLAYER.vel.set(0, 0, 0); h.busted = false; h.hp = 100; copsClear(); $('fade').classList.remove('on'); hint('Free to go. The bank and the diamond store are marked on the map.'); } });
 }

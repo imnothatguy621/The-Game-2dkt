@@ -8,18 +8,18 @@ async function prepare() {
 async function startGame(online) {
   await prepare();
   heroesInit(); touchButtons(); UI.show(null); $('hud').hidden = false; G.state = 'play';
-  for (const h of HEROES) { h.cash = 0; h.stars = 0; h.busted = false; }
+  for (const h of HEROES) { h.cash = 0; h.stars = 0; h.busted = false; h.dead = false; h.hp = 100; } if (typeof storyStart === 'function') storyStart();
   { const Hd = WORLD.places.hideout; CAM.yaw = Math.atan2(HERO.pos.x - Hd.b.x, HERO.pos.z - Hd.b.z); CAM.pitch = -.15; }   // camera on the street side, not inside the garage
   camera.position.set(HERO.pos.x, 20, HERO.pos.z + 20);
-  big('NEON BAY', 'Rob the bank ($), stash the cash at your garage (G)'); hint(TOUCH ? 'Left side moves, right side looks. Tap USE near a car to take it.' : 'WASD move · mouse look · E use/drive · Tab swap hero · click to zap');
+  big('NEON BAY', STORY.q === 0 && !STORY.ending ? 'Go see Dex at the garage (yellow !) to start the story' : 'The Vipers still run this town'); hint(TOUCH ? 'Left side moves, right side looks. FIRE shoots, AIM zooms, tap the gun box to change guns.' : 'WASD move · mouse look · click shoot · right-click aim · E use/drive · Tab swap hero');
   if (!TOUCH && canvas.requestPointerLock) canvas.requestPointerLock();
   if (online === 'host') await netStart(newRoomCode()); else if (online) await netStart(online);
 }
-function quitGame() { netStop(); G.state = 'menu'; $('hud').hidden = true; UI.show('menu'); for (const c of COPS) charRemove(c.c); COPS.length = 0; for (const v of COPCARS) carRemove(v); COPCARS.length = 0; engine(false, 0); }
+function quitGame() { netStop(); G.state = 'menu'; $('hud').hidden = true; UI.show('menu'); copsClear(); if (typeof storyStop === 'function') storyStop(); engine(false, 0); }
 function swapHero() {
-  if (CAM.swap > 0 || HERO.busted) return; const from = (HERO.car ? HERO.car.pos : HERO.pos).clone();
+  if (CAM.swap > 0 || HERO.busted || HERO.dead || (typeof STORY !== 'undefined' && STORY.lockHero)) return; const from = (HERO.car ? HERO.car.pos : HERO.pos).clone();
   if (HERO.car) engine(false, 0);
-  HERO = HERO === HEROES[0] ? HEROES[1] : HEROES[0]; CAM.from = from; CAM.swap = 2.2; heroGun(); SFX.click();
+  HERO.c.gun = null; HERO.c.aimDir = null; HERO = HERO === HEROES[0] ? HEROES[1] : HEROES[0]; CAM.from = from; CAM.swap = 2.2; heroGun(); SFX.click();
   toast('🔄 Now playing as ' + HERO.n + (HERO.stars ? ' (' + '★'.repeat(HERO.stars) + ')' : ''));
 }
 
@@ -40,7 +40,7 @@ function step(dt) {
   if (G.state !== 'play') return;
   G.t += dt; const h = HERO;
   if (pressed('Tab')) swapHero();
-  PLAYER.fireCd -= dt; PLAYER.aimT -= dt;
+  PLAYER.fireCd -= dt; PLAYER.aimT -= dt; gunTick(dt);
   // driving or walking
   if (h.car) {
     const K = IN.keys, v = h.car;
@@ -53,25 +53,25 @@ function step(dt) {
     if (pressed('KeyE') && (!v.T.heli || v.alt < 2) && Math.abs(v.speed) < 12) heroExit();
   } else {
     if (CAM.swap <= 0) heroMove(dt); else animChar(h.c, dt, 0);
-    if ((IN.fire || pressed('fire')) && CAM.swap <= 0) heroShoot();
+    const fireNow = GUNS[INV.cur].auto || TOUCH ? IN.fire || pressed('fire') : pressed('fire'); if (fireNow && CAM.swap <= 0) heroShoot(); else if (IN.fire && TOUCH) PLAYER.aimT = Math.max(PLAYER.aimT, .4);
     const nc = nearCar();
     if (nc && !h.busted) { showPrompt(`${nc.ai ? '🚗 Take the ' : nc.T.heli ? '🚁 Fly the ' : nc.T.boat ? '🚤 Drive the ' : '🚗 Get in the '}${nc.T.n}${TOUCH ? '' : ' (E)'}`, 'car'); if (pressed('KeyE')) { heroEnter(nc); hidePrompt('car'); } }
     else hidePrompt('car');
   }
-  IN.press.KeyE = false; IN.press.Space = false; IN.press.tJump = false; IN.press.fire = false;
   // the other hero waits where you left them
   for (const o of HEROES) if (o !== h && !o.car) { o.c.pos.copy(o.pos); animChar(o.c, dt, 0); } else if (o !== h && o.car) { o.c.root.visible = false; carPose(o.car); }
-  laterTick(); trafficTick(dt); pedTick(dt); copTick(dt); heistTick(dt); fxTick(dt); boltTick(dt); netTick(dt);
+  laterTick(); trafficTick(dt); pedTick(dt); copTick(dt); heistTick(dt); fxTick(dt); trcTick(dt); fadeTick(dt); pickupTick(dt); heroHeal(dt); if (typeof storyTick === 'function') storyTick(dt); netTick(dt);
   for (const v of CARS) if (!v.ai && !COPCARS.includes(v) && v !== h.car && (v.dead || (v.T.heli && v.alt > .1))) { if (v.T.heli && !v.dead) heliFly(v, dt, null); carPose(v); }
   touchMode(); camTick(dt); hudTick(dt);
+  IN.press.KeyE = false; IN.press.Space = false; IN.press.tJump = false; IN.press.fire = false;
 }
 
 /* ---------- start up ---------- */
 setupPost(); resize(); requestAnimationFrame(frame);
 (async () => {
-  await prepare(); UI.show(localStorage.getItem('gts_ok') ? 'menu' : 'notice');
+  await prepare(); UI.show(localStorage.getItem('gts_ok2') ? 'menu' : 'notice');
   // ?room=CODE from an invite link joins straight away
-  const r = new URLSearchParams(location.search).get('room'); if (r && /^[A-Z0-9]{5}$/.test(r) && localStorage.getItem('gts_ok')) startGame(r);
+  const r = new URLSearchParams(location.search).get('room'); if (r && /^[A-Z0-9]{5}$/.test(r) && localStorage.getItem('gts_ok2')) startGame(r);
 })();
 window.__GTS = { G, HERO:() => HERO, HEROES, CARS, COPCARS, COPS, PEOPLE, WORLD, MONEY, startGame, step };
 

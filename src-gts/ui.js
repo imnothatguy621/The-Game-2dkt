@@ -17,13 +17,14 @@ const UI = {
   show(name) { const el = $('ui'); if (!name) { el.hidden = true; el.innerHTML = ''; return; } el.hidden = false; el.innerHTML = this['s_' + name](); this.cur = name;
     el.querySelectorAll('[data-a]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); audioInit(); SFX.click(); this.act(b.dataset.a, b.dataset.v); })); },
   s_notice() { return `<div class="menu"><div class="logo"><h1>GTS</h1><small>NEON BAY</small></div>
-    <div class="panel notice"><h3>Before you play</h3><p>GTS is a <b>cartoon cops-and-robbers</b> game for players about <b>9 and up</b>. You can rob banks and steal cars, and the police will chase you.</p>
-    <p class="d">No blood and no gore: people who get knocked down just see stars and get back up. The police arrest you instead of hurting you. Online, you only see your friends' characters (there is no chat).</p></div>
+    <div class="panel notice"><h3>Before you play</h3><p>GTS is a <b>cartoon crime game</b> for players about <b>12 and up</b>. You can rob banks, steal cars and get into gunfights with the Vipers gang and the police.</p>
+    <p class="d">No blood and no gore: people who are taken out fall over and fade away. Online, you only see your friends' characters (there is no chat).</p></div>
     <button class="big pri" data-a="ok">I understand. Let's go!</button></div>`; },
   s_menu() { return `<div class="menu"><div class="logo"><h1>GTS</h1><small>NEON BAY · COPS &amp; ROBBERS</small></div>
     <button class="big pri" data-a="play">▶ PLAY<small>Max and Rosa in Neon Bay: heists, chases, cars, boats and helicopters</small></button>
     <div class="row"><button class="big cy" data-a="host">👥 PLAY WITH FRIENDS<small>Make a room and share the code</small></button><button class="big" data-a="join">🔑 JOIN<small>Type a friend's code</small></button></div>
-    <div class="panel"><h3>Your crew</h3><div class="stat"><span>Money in the bank</span><b>$${MONEY.bank.toLocaleString()}</b></div><div class="stat"><span>Heists done</span><b>${MONEY.heists}</b></div><div class="stat"><span>Best haul</span><b>$${(MONEY.best || 0).toLocaleString()}</b></div></div>
+    <div class="panel"><h3>Your crew</h3><div class="stat"><span>Money in the bank</span><b>$${MONEY.bank.toLocaleString()}</b></div><div class="stat"><span>Heists done</span><b>${MONEY.heists}</b></div><div class="stat"><span>Best haul</span><b>$${(MONEY.best || 0).toLocaleString()}</b></div><div class="stat"><span>Story</span><b>${STORY.ending ? 'Finished: ' + ENDINGS[STORY.ending].t : 'Mission ' + (STORY.q + 1) + ' of ' + MISSIONS.length}</b></div><div class="stat"><span>Endings found</span><b>${Object.keys(STORY.endings).length} of 4</b></div></div>
+    ${STORY.q > 0 || STORY.ending ? '<button data-a="restory">📖 Restart the story</button>' : ''}
     <div class="row"><button data-a="help">❓ How to play</button><button data-a="gfx">⚙ Graphics: ${['Fast', 'Nice', 'Best'][SET.q]}</button><a class="btn" href="/games" style="text-align:center;padding:10px;border-radius:14px;border:1px solid var(--line);color:var(--txt);text-decoration:none">🎮 Other games</a></div></div>`; },
   s_help() { return `<div class="menu"><div class="panel"><h3>How to play</h3>
     <p>💰 <b>Rob</b> the bank (green ring) or the diamond store (blue ring): stand in the ring and hold ${TOUCH ? 'the button' : '<b>E</b>'}. The alarm calls the police.</p>
@@ -31,18 +32,30 @@ const UI = {
     <p>⭐ <b>Wanted stars</b>: more stars = more police, roadblocks of cruisers, and at 4 stars a helicopter. Break their line of sight and stay hidden until the stars stop flashing.</p>
     <p>🚗 <b>Any car</b> can be yours (${TOUCH ? 'tap Get in' : '<b>E</b>'}), but taking one is a crime if someone sees. Boats are at the pier, helicopters on the helipad and a downtown roof.</p>
     <p>🔄 <b>Swap</b> between Max and Rosa any time (${TOUCH ? 'tap their names' : '<b>Tab</b>'}). Each has their own wanted level, so swapping is a great escape.</p>
-    <p>⚡ The <b>zapper</b> (${TOUCH ? 'ZAP' : 'click'}) stuns people and police for a few seconds.</p>
-    ${TOUCH ? '' : '<p class="d">Keys: WASD move/drive · mouse look · Shift sprint/boost · Space jump/handbrake · E get in/out, rob · Tab swap hero · helicopter: W/S tilt, A/D turn, Space up, Ctrl/C down · Esc pause</p>'}</div>
+    <p>📖 <b>Story</b>: Dex at the garage (yellow <b>!</b>) has missions to take Neon Bay back from the Vipers. Your choices make you a Hero or an Outlaw, and there are 4 endings.</p>
+    <p>🔫 <b>Guns</b>: missions give you new guns. Buy bullets, armor and a silencer at the <b>gun shop</b>. A silencer is quiet: people far away don't hear it, great for sneaking.</p>
+    <p>❤ From 2 stars the police shoot back. If you're taken out you wake up at the hospital and lose the cash you were carrying.</p>
+    ${TOUCH ? '' : '<p class="d">Keys: WASD move/drive · mouse look · Shift sprint/boost · Space jump/handbrake · E get in/out, rob · Tab swap hero · click shoot · right-click aim · R reload · Q or 1-8 change gun · C crouch (sneak) · helicopter: W/S tilt, A/D turn, Space up, Ctrl/C down · Esc pause</p>'}</div>
     <button class="big" data-a="back">Back</button></div>`; },
   s_pause() { return `<div class="menu"><div class="logo"><h1 style="font-size:64px">PAUSED</h1></div>
     <button class="big pri" data-a="resume">▶ Resume</button>
     <button class="big" data-a="swap">🔄 Swap to ${esc(HEROES[HERO === HEROES[0] ? 1 : 0].n)}</button>
     ${NETG.room ? `<div class="panel"><h3>Room ${esc(NETG.room)}</h3><p class="d">Friends join with this code. ${NETG.peers.size} other player${NETG.peers.size === 1 ? '' : 's'} here.</p></div>` : ''}
+    <div class="panel"><h3>Reputation</h3><p>${STORY.karma > 0 ? '😇 Hero' : STORY.karma < 0 ? '😈 Outlaw' : '😐 Neither'} (${STORY.karma > 0 ? '+' : ''}${STORY.karma})</p></div>
     <div class="row"><button data-a="help">❓ How to play</button><button data-a="quit">🏠 Main menu</button></div></div>`; },
   s_join() { return `<div class="menu"><div class="panel"><h3>Join a friend</h3><p class="d">Type the 5-letter room code your friend sees in their pause menu.</p><input id="code" maxlength="5" placeholder="ABCDE" style="width:100%;text-transform:uppercase;font-size:24px;text-align:center;letter-spacing:.3em"></div>
     <div class="row"><button class="big" data-a="back">Back</button><button class="big cy" data-a="joinGo">Join</button></div></div>`; },
+  s_shop() { const row = (id, n, d, price, ok, note) => `<div class="it"><div><b>${esc(n)}</b><div class="d">${esc(d)}${note ? ' · ' + esc(note) : ''}</div></div><button class="cy" data-a="buy" data-v="${id}" ${ok && MONEY.bank >= price ? '' : 'disabled'}>$${price}</button></div>`;
+    const ammo = Object.keys(AMMO).filter(k => GUN_ORDER.some(g => INV.guns[g] && GUNS[g].ammo === k));
+    return `<div class="menu"><div class="logo"><h1 style="font-size:56px">GUN SHOP</h1><small>MONEY IN THE BANK: $${MONEY.bank.toLocaleString()}</small></div>
+    <div class="panel shop">${SHOP.map(i => row(i.id, i.n, i.d, i.price, i.can(), !i.can() ? 'you have it' : '')).join('')}
+    ${ammo.map(k => row(k, AMMO[k].n + ' ×' + AMMO[k].amt, 'You have ' + INV.ammo[k], AMMO[k].price, true)).join('')}</div>
+    <button class="big pri" data-a="resume">Done</button></div>`; },
+  s_ending() { const E = ENDINGS[STORY.ending]; return `<div class="menu end"><div class="panel" style="text-align:center"><small class="d" style="letter-spacing:.3em">THE END</small><h1 style="color:${E.c}">${esc(E.t)}</h1><p style="font-size:17px">${esc(E.s)}</p>
+    <p class="d">Reward: $${E.cash.toLocaleString()} · Endings found: ${Object.keys(STORY.endings).length} of 4 · Restart the story from the main menu to try another ending.</p></div>
+    <button class="big pri" data-a="resume">▶ Keep playing Neon Bay</button></div>`; },
   act(a, v) {
-    if (a === 'ok') { try { localStorage.setItem('gts_ok', '1'); } catch (e) {} this.show('menu'); }
+    if (a === 'ok') { try { localStorage.setItem('gts_ok2', '1'); } catch (e) {} this.show('menu'); }
     else if (a === 'play') startGame(null);
     else if (a === 'host') startGame('host');
     else if (a === 'join') this.show('join');
@@ -53,6 +66,8 @@ const UI = {
     else if (a === 'resume') resume();
     else if (a === 'swap') { resume(); swapHero(); }
     else if (a === 'quit') quitGame();
+    else if (a === 'buy') shopBuy(v);
+    else if (a === 'restory') { storyReset(); this.show('menu'); }
   },
 };
 function openPause() { if (G.state !== 'play') return; G.state = 'paused'; UI.show('pause'); if (document.pointerLockElement) document.exitPointerLock(); }
@@ -67,7 +82,10 @@ function hudTick(dt) {
   const who = HEROES.map((x, i) => `<button class="${x === HERO ? 'on' : ''}" data-h="${i}" style="color:${x.col}">${x.n}${x.stars ? ' ' + '★'.repeat(x.stars) : ''}</button>`).join('');
   if ($('who').dataset.s !== who) { $('who').innerHTML = who; $('who').dataset.s = who; $('who').querySelectorAll('button').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); if (HEROES[+b.dataset.h] !== HERO) swapHero(); })); }
   const v = h.car; $('veh').hidden = !v; if (v) $('veh').innerHTML = `<b>${Math.round(Math.abs(v.speed) * 3.6)}</b> km/h<br>${v.T.n} · ${'❤'.repeat(Math.max(1, Math.ceil(v.hp / 250)))}${v.T.heli ? ' · ' + Math.round(v.alt) + ' m up' : ''}`;
-  $('xh').hidden = !!v || TOUCH && PLAYER.aimT <= 0;
+  $('xh').hidden = !!v || TOUCH && PLAYER.aimT <= 0 || !$('scope').hidden;
+  $('hpB').style.width = Math.max(0, h.hp) + '%'; $('arB').style.width = (h.armor || 0) + '%'; $('arB').parentNode.style.visibility = h.armor > 0 ? 'visible' : 'hidden';
+  const G = GUNS[INV.cur], w = v ? '' : `${G.icon} ${esc(G.n)}<br><b>${G.mag ? (PLAYER.reload > 0 ? '⟳' : INV.mag[INV.cur]) : ''}</b>${G.mag ? ' / ' + INV.ammo[G.ammo] : ''}<small>${TOUCH ? 'tap to change' : 'Q or 1-8 change · R reload'}</small>`;
+  $('wpn').hidden = !!v; if ($('wpn').dataset.s !== w) { $('wpn').dataset.s = w; $('wpn').innerHTML = w; }
   if ((hintT -= dt) <= 0) $('hint').textContent = '';
   if ((bigT -= dt) <= 0) $('big').classList.remove('on');
   radarDraw();
@@ -88,6 +106,11 @@ function radarDraw() {
   if (P.jewel && !(HEIST.cool.jewel > G.t)) dot(P.jewel.x, P.jewel.z, '#1aa8d8', 14, '♦');
   if (P.hideout) dot(P.hideout.x, P.hideout.z, '#ff3fa4', h.cash ? 16 : 11, 'G');
   if (P.police) dot(P.police.x, P.police.z, '#3050ff', 10, 'P');
+  if (P.guns) dot(P.guns.x, P.guns.z, '#ff5a3d', 10, '⌐');
+  if (P.hospital) dot(P.hospital.x, P.hospital.z, '#fff', 10, '+');
+  for (const e of ENEMIES) if (!e.dead && (e.alert || Math.hypot(e.c.pos.x - p.x, e.c.pos.z - p.z) < 50)) dot(e.c.pos.x, e.c.pos.z, e.boss ? '#57e07a' : '#ff3030', e.boss ? 9 : 6);
+  if (MIS && MIS.tgt) dot(MIS.tgt.x, MIS.tgt.z, '#ffd23f', 12, '★');
+  else if (!MIS) { const nx = MISSIONS[STORY.q], c = nx && !STORY.ending && CONTACTS[nx.giver]; if (c) dot(c.mx, c.mz, '#ffd23f', 12, '!'); }
   for (const v of COPCARS) if (!v.dead) dot(v.pos.x, v.pos.z, ((G.t * 4) | 0) % 2 ? '#ff3030' : '#3060ff', 7);
   for (const q of NETG.peers.values()) dot(q.pos.x, q.pos.z, '#ffd23f', 8);
   const o = HEROES.find(x => x !== HERO); if (o) { const op = o.car ? o.car.pos : o.pos; dot(op.x, op.z, o.col, 8); }
@@ -100,7 +123,10 @@ function radarDraw() {
 function touchButtons() {
   if (!TOUCH || $('tUse')) return;
   const R = 'right:calc(%Rpx + env(safe-area-inset-right));bottom:calc(%Bpx + env(safe-area-inset-bottom))', at = (r, b) => R.replace('%R', r).replace('%B', b);
-  tbtn('tFire', '⚡<small>ZAP</small>', at(24, 40), () => { IN.fire = true; IN.press.fire = true; }, () => { IN.fire = false; });
+  tbtn('tFire', '🔫<small>FIRE</small>', at(24, 40) + ';width:92px;height:92px', () => { IN.fire = true; IN.press.fire = true; }, () => { IN.fire = false; });
+  tbtn('tAim', '🎯<small>AIM</small>', at(24, 236) + ';width:64px;height:64px');
+  tbtn('tReload', '⟳<small>RELOAD</small>', at(112, 220) + ';width:58px;height:58px', () => gunReload());
+  $('wpn').addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); gunCycle(1); }, { passive:false });
   tbtn('tJump', 'JUMP', at(124, 24), () => { IN.press.tJump = true; });
   tbtn('tSprint', '🏃<small>RUN</small>', at(34, 140));
   tbtn('tUse', '✋<small>USE</small>', at(130, 128), () => { IN.press.KeyE = true; });
@@ -115,15 +141,15 @@ function touchButtons() {
 }
 function touchMode() {
   if (!TOUCH) return; const h = HERO, m = h.car ? (h.car.T.heli ? 'heli' : 'car') : 'foot';
-  const show = { foot:['tFire', 'tJump', 'tSprint', 'tUse'], car:['tGas', 'tBrake', 'tBoost', 'tHb', 'tExit'], heli:['tUp', 'tDown', 'tExit'] }[m];
-  for (const id of ['tFire', 'tJump', 'tSprint', 'tUse', 'tGas', 'tBrake', 'tBoost', 'tHb', 'tExit', 'tUp', 'tDown']) { const b = $(id); if (b) b.hidden = !show.includes(id); }
+  const show = { foot:['tFire', 'tJump', 'tSprint', 'tUse', 'tAim', 'tReload'], car:['tGas', 'tBrake', 'tBoost', 'tHb', 'tExit'], heli:['tUp', 'tDown', 'tExit'] }[m];
+  for (const id of ['tFire', 'tAim', 'tReload', 'tJump', 'tSprint', 'tUse', 'tGas', 'tBrake', 'tBoost', 'tHb', 'tExit', 'tUp', 'tDown']) { const b = $(id); if (b) b.hidden = !show.includes(id); }
 }
 
 /* ---------- camera ---------- */
 CAM.shake = 0;
 function camTick(dt) {
   const h = HERO, inv = 1;
-  CAM.yaw -= (IN.mdx * .0024 * SET.sens + IN.lookDX * .006); CAM.pitch -= (IN.mdy * .0022 * SET.sens + IN.lookDY * .005) * inv; IN.mdx = IN.mdy = IN.lookDX = IN.lookDY = 0;
+  const zs = camera.fov / 62; CAM.yaw -= (IN.mdx * .0024 * SET.sens + IN.lookDX * .006) * zs; CAM.pitch -= (IN.mdy * .0022 * SET.sens + IN.lookDY * .005) * inv * zs; IN.mdx = IN.mdy = IN.lookDX = IN.lookDY = 0;
   CAM.pitch = clamp(CAM.pitch, -1.2, .5);
   const v = h.car;
   // the swap: up into the sky, across, and down (like a satellite view)
@@ -133,9 +159,13 @@ function camTick(dt) {
   if (v) { target = v.pos.clone().setY(v.pos.y + (v.T.heli ? 3 : 1.4)); dist = v.T.heli ? 15 : v.T.boat ? 10 : 8.5; hgt = v.T.heli ? 4 : 2.4;
     // the view drifts back behind the vehicle while driving
     const behind = v.yaw + Math.PI; if (Math.abs(v.speed) > 4 && !(IN.lookT > performance.now()) && !(IN.locked && Math.abs(IN.lastMouse || 0) > 0)) CAM.yaw += angDiff(behind, CAM.yaw) * Math.min(1, dt * 1.6);
-  } else { target = h.pos.clone().setY(h.pos.y + 1.5); dist = PLAYER.aimT > 0 ? 4.2 : 6.8; hgt = 1.1; }
+  } else { target = h.pos.clone().setY(h.pos.y + 1.5); dist = PLAYER.ads ? 2.3 : PLAYER.aimT > 0 ? 3.8 : 6.8; hgt = PLAYER.ads ? .35 : 1.1; }
+  // aiming down the sights zooms in (the sniper rifle a lot); recoil kicks the view up
+  const zoom = !v && PLAYER.ads ? (GUNS[INV.cur].zoom ? 16 : 48) : 62; if (Math.abs(camera.fov - zoom) > .1) { camera.fov = lerp(camera.fov, zoom, Math.min(1, dt * 12)); camera.updateProjectionMatrix(); }
+  $('scope').hidden = !(PLAYER.ads && GUNS[INV.cur].zoom && camera.fov < 30);
+  if (CAM.kick) { CAM.pitch += CAM.kick * .6; CAM.kick *= .6; if (CAM.kick < .001) CAM.kick = 0; }
   const cp = Math.cos(CAM.pitch), off = new V3(Math.sin(CAM.yaw) * cp, -Math.sin(CAM.pitch), Math.cos(CAM.yaw) * cp).multiplyScalar(dist);
-  const side = !v && PLAYER.aimT > 0 ? new V3(Math.cos(CAM.yaw), 0, -Math.sin(CAM.yaw)).multiplyScalar(-.9) : new V3();
+  const side = !v && PLAYER.aimT > 0 ? new V3(Math.cos(CAM.yaw), 0, -Math.sin(CAM.yaw)).multiplyScalar(PLAYER.ads ? -.75 : -.9) : new V3();
   const want = target.clone().add(off).add(side); want.y += hgt;
   // don't go through buildings: pull in if a wall is between
   if (!v || !v.T.heli) for (let k = 1; k <= 4; k++) { const q = target.clone().lerp(want, k / 4); for (const b of colNear(q.x, q.z)) if (b.tag !== 'lamp' && b.tag !== 'tree' && q.x > b.x0 && q.x < b.x1 && q.z > b.z0 && q.z < b.z1 && q.y < b.y1) { want.copy(target.clone().lerp(want, (k - 1) / 4 + .02)); k = 9; break; } }

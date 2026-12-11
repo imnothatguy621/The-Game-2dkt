@@ -17,7 +17,7 @@ const CARS = [];
 function carMake(type, x, z, yaw, opts) {
   const T = VT[type], v = Object.assign({ type, T, pos:new V3(x, T.boat ? -.5 : floorY(x, z), z), vel:new V3(), yaw, speed:0, lat:0, steerV:0, spin:0, hp:T.heli ? 600 : 1000, driver:null, ai:null, wheels:[], rotor:null, alt:0 }, opts || {});
   const o = model(T.m, T.sc); const g = new THREE.Group();
-  if (o) { g.add(o); o.traverse(m => { if (/^wheel/.test(m.name) && m.name !== 'wheel-back' || (T.bike && /^wheel/.test(m.name))) v.wheels.push({ o:m, front:/front/.test(m.name) }); }); }
+  if (o) { g.add(o); o.traverse(m => { if (/^wheel/.test(m.name) && m.name !== 'wheel-back' || (T.bike && /^wheel/.test(m.name))) { m.rotation.order = 'YXZ'; v.wheels.push({ o:m, front:/front/.test(m.name) }); } }); wheelCenter(v); }
   else { const b = new THREE.Mesh(new THREE.BoxGeometry(T.hw * 2, 1.4, T.hl * 2), new THREE.MeshStandardMaterial({ color:0x3b82f6 })); b.position.y = .7; g.add(b); }
   if (T.heli) { // rotor blades (the downloaded model has none)
     const rm = new THREE.MeshStandardMaterial({ color:0x2a2d33, roughness:.6 }), r = new THREE.Group();
@@ -29,10 +29,20 @@ function carMake(type, x, z, yaw, opts) {
     lb.position.y = T.h + .05; g.add(lb); v.lights = lb; }
   scene.add(g); v.g = g; carLights(v); CARS.push(v); carPose(v); return v;
 }
+// some wheels aren't modelled round their own middle: move the mesh so it turns round its centre (otherwise it wobbles)
+function wheelCenter(v) {
+  for (const w of v.wheels) {
+    const o = w.o; o.updateWorldMatrix(true, true); const box = new THREE.Box3(), inv = new THREE.Matrix4().copy(o.matrixWorld).invert();
+    o.traverse(m => { if (!m.isMesh) return; if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); box.union(m.geometry.boundingBox.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld))); });
+    if (box.isEmpty()) continue; const c = box.getCenter(new V3()); c.x = 0; if (c.lengthSq() < 1e-5) continue;
+    // a pivot at the wheel's real centre, with the wheel hung inside it
+    const p = new THREE.Group(); p.name = o.name; p.rotation.order = 'YXZ'; p.position.copy(o.position).add(c.clone().multiply(o.scale)); o.parent.add(p); p.add(o); o.position.copy(c).multiply(o.scale).negate(); o.rotation.set(0, 0, 0); w.o = p;
+  }
+}
 function carRemove(v) { v.g.removeFromParent(); const k = CARS.indexOf(v); if (k >= 0) CARS.splice(k, 1); if (v.driverC) { charRemove(v.driverC); v.driverC = null; } }
 function carPose(v) {
   v.g.position.copy(v.pos); v.g.rotation.set(0, 0, 0); v.g.rotateY(v.yaw + Math.PI); v.g.rotateX(-(v.pitch || 0)); v.g.rotateZ(-(v.roll || 0) + (v.T.bike ? v.steerV * Math.min(1, Math.abs(v.speed) / 14) * .4 : 0));
-  for (const w of v.wheels) { w.o.rotation.x = v.spin; if (w.front) w.o.rotation.y = v.steerV * .45; }
+  for (const w of v.wheels) { w.o.rotation.x = v.spin; w.o.rotation.y = w.front ? v.steerV * .45 : 0; }   // YXZ order: steer first, then roll, so wheels don't wobble
   if (v.rotor) { v.rotor.rotation.y += (v.alt > .3 || v.driver ? .9 : .05); v.trotor.rotation.x += .8; }
   if (v.lights) { const on = v.siren && ((G.t * 6) | 0) % 2; v.lights.children[0].visible = !v.siren || on; v.lights.children[1].visible = !v.siren || !on; }
   // the AI driver sitting inside
@@ -63,7 +73,7 @@ function carDrive(v, dt, I) {
       if (sp > 6) { hit = true; o.speed *= .5; carHurt(o, sp * 3); if (v === HERO.car && o.cop) {} } } }
   if (hit) { const imp = Math.abs(v.speed); if (imp > 10) { carHurt(v, (imp - 9) * 9); if (v === HERO.car) { SFX.crash(); CAM.shake = .35; } } v.speed *= -.2; v.lat *= .3; }
   const f = floorY(v.pos.x, v.pos.z); v.pos.y = lerp(v.pos.y, Math.max(f, -1.2), Math.min(1, dt * 12));
-  v.spin += v.speed * dt / (.3 * T.sc);
+  v.spin += clamp(v.speed / (.3 * T.sc), -22, 22) * dt;   // capped so fast wheels don't strobe backwards
   // people in the way get knocked over (and the driver is in trouble)
   if (sp > 5) for (const p of PEOPLE.concat(typeof COPS !== 'undefined' ? COPS : [])) { const c = p.c; if (c.down > 0) continue; if (Math.hypot(c.pos.x - v.pos.x, c.pos.z - v.pos.z) < T.hl * .9) { c.down = 6; p.flee = 10; if (v === HERO.car && typeof crimeSeen === 'function') crimeSeen(p.cop ? 2 : 1, c.pos, p.cop ? 'hit a cop' : 'hit someone'); v.speed *= .8; SFX.hit(); } }
 }

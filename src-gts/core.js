@@ -49,7 +49,7 @@ addEventListener('resize', resize);
 const ASSETS = { base:'/models/deadeye/', parts:{}, ready:false, skins:{} };
 function gltf(f) { return new Promise((res, rej) => new THREE.GLTFLoader().load(ASSETS.base + f, res, null, rej)); }
 async function loadAssets(progress) {
-  const files = ['gts.glb', 'cars.glb', 'props.glb', 'blasters.glb'];
+  const files = ['gts.glb', 'cars.glb', 'props.glb', 'guns.glb'];
   let n = 0; const done = () => progress && progress(++n / (files.length + 1));
   const load = f => gltf(f).then(g => { for (const c of g.scene.children) ASSETS.parts[c.name.replace(/_\d+$/, '')] = c; g.scene.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = renderer.shadowMap.enabled; if (o.material.metalness > .5) o.material.metalness = .3; } }); done(); }).catch(e => { console.warn(f, e); done(); });
   const ch = gltf('people/people.glb').then(g => { const B = {}; for (const c of g.scene.children) { B[c.name] = c; c.traverse(o => { o.name = o.name.replace(/_\d+$/, ''); }); } const clips = {}; for (const a of g.animations) clips[a.name] = a;
@@ -128,7 +128,10 @@ addEventListener('keydown', e => { if (e.target && /INPUT/.test(e.target.tagName
 addEventListener('keyup', e => { IN.keys[e.code] = false; });
 addEventListener('blur', () => { IN.keys = {}; IN.fire = false; });
 canvas.addEventListener('mousedown', e => { if (TOUCH) return; if (!IN.locked) { if (G.state === 'play') canvas.requestPointerLock && canvas.requestPointerLock(); return; } if (e.button === 0) { IN.fire = true; IN.press.fire = true; } });
-addEventListener('mouseup', e => { if (e.button === 0) IN.fire = false; });
+addEventListener('mouseup', e => { if (e.button === 0) IN.fire = false; if (e.button === 2) IN.aim = false; });
+canvas.addEventListener('mousedown', e => { if (e.button === 2 && IN.locked) IN.aim = true; });
+addEventListener('contextmenu', e => { if (G.state === 'play') e.preventDefault(); });
+addEventListener('wheel', e => { if (G.state === 'play' && IN.locked && typeof gunCycle === 'function') gunCycle(e.deltaY > 0 ? 1 : -1); }, { passive:true });
 document.addEventListener('pointerlockchange', () => { IN.locked = document.pointerLockElement === canvas; if (!IN.locked && G.state === 'play' && !TOUCH && typeof openPause === 'function') openPause(); });
 addEventListener('mousemove', e => { if (IN.locked) { IN.mdx += e.movementX; IN.mdy += e.movementY; } });
 function pressed(k) { if (IN.press[k]) { IN.press[k] = false; return true; } return false; }
@@ -164,6 +167,16 @@ const SFX = {
   siren:() => { beep(700, .3, 'triangle', .035, 1000); setTimeout(() => beep(1000, .3, 'triangle', .035, 700), 300); }, crash:() => beep(120, .25, 'sawtooth', .1, 40),
   door:() => beep(220, .08, 'square', .05), alarm:() => { for (let i = 0; i < 4; i++) setTimeout(() => beep(1200, .12, 'square', .05, 900), i * 180); }, busted:() => beep(400, .6, 'sawtooth', .08, 80), click:() => beep(600, .05, 'square', .04),
 };
+// gunshots: a burst of filtered noise (bigger guns: lower and longer; silenced: a quiet puff)
+let NOISE = null;
+function noiseShot(vol, dur, freq, q) {
+  if (!AC) return; if (!NOISE) { NOISE = AC.createBuffer(1, AC.sampleRate * .6, AC.sampleRate); const d = NOISE.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  const t = AC.currentTime, src = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(); src.buffer = NOISE; f.type = 'lowpass'; f.frequency.setValueAtTime(freq, t); f.frequency.exponentialRampToValueAtTime(Math.max(80, freq * .25), t + dur); f.Q.value = q || .7;
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur); src.connect(f); f.connect(g); g.connect(AC.destination); src.start(t); src.stop(t + dur + .02);
+}
+SFX.gun = (G, dist) => { const fall = dist ? Math.max(.08, 1 - dist / 90) : 1; if (G.sil) { noiseShot(.12 * fall, .07, 2400, 2); return; }
+  const big = G.dmg > 60 || G.pellets; noiseShot((big ? .5 : .32) * fall, big ? .38 : G.auto ? .12 : .2, big ? 1700 : 2600); beep(big ? 90 : 140, big ? .2 : .1, 'triangle', .12 * fall, 40); };
+SFX.reload = () => { beep(500, .04, 'square', .04); setTimeout(() => beep(320, .05, 'square', .05), 350); setTimeout(() => beep(700, .04, 'square', .05), 800); };
 // an engine hum that follows your speed
 const ENG = { o:null, g:null };
 function engine(on, speed) {

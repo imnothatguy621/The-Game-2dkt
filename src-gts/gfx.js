@@ -191,6 +191,7 @@ function carLights(v) {
   if (T.heli) { const b = new THREE.Mesh(new THREE.SphereGeometry(.12, 8, 6), CARLIGHT.tail); b.position.set(0, .4, -T.hl * 1.4); v.g.add(b); v.beacon = b; return; }
   const y = T.bike ? .75 : .62 * T.sc / 1.35, hw = T.bike ? 0 : T.hw * .62, f = T.hl * .99;
   v.tails = [];
+  if (T.bike) return;   // the motorbike model has its own lamps
   for (const sx of T.bike ? [0] : [-1, 1]) {
     const h = new THREE.Mesh(CARLIGHT.geo, CARLIGHT.head); h.position.set(sx * hw, y, f); v.g.add(h);   // the model's front is +z
     const t = new THREE.Mesh(CARLIGHT.geo, CARLIGHT.tail); t.position.set(sx * hw, y + .05, -f); t.rotation.y = Math.PI; v.g.add(t); v.tails.push(t);

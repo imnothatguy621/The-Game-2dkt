@@ -84,7 +84,7 @@ function buildBlocks() {
   const conc = new THREE.MeshStandardMaterial({ color:0x9e97a3, roughness:.95 }), curbM = new THREE.MeshStandardMaterial({ color:0x8d8690, roughness:.9 });
   const pav = [], curbs = [];
   // special blocks (block index = column, row)
-  const SPEC = { '5,3':'bank', '2,5':'jewel', '3,2':'police', '6,6':'hideout', '1,1':'park', '6,2':'park', '3,6':'park', '7,4':'beachfront' };
+  const SPEC = { '5,3':'bank', '2,5':'jewel', '3,2':'police', '6,6':'hideout', '1,1':'park', '6,2':'park', '3,6':'park', '7,4':'beachfront', '5,6':'guns', '6,5':'hospital', '0,6':'turf', '1,0':'office' };
   for (let i = 0; i < L.length - 1; i++) for (let j = 0; j < L.length - 1; j++) {
     const cx = (L[i] + L[i + 1]) / 2, cz = (L[j] + L[j + 1]) / 2, type = SPEC[i + ',' + j] || (Math.abs(cx) < 80 && Math.abs(cz) < 80 ? 'down' : wr() < .12 ? 'park' : 'city');
     const B = { i, j, cx, cz, type, blds:[] }; WORLD.blocks.push(B);
@@ -95,7 +95,7 @@ function buildBlocks() {
       for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const x = cx + a * q, z = cz + b * q; const n = wpick(TALL), bl = placeBuilding(n, x, z, faceTo(x, z, cx, cz), 14); if (bl) B.blds.push(bl); }
       continue;
     }
-    if (['bank', 'jewel', 'police', 'hideout'].includes(type)) { buildSpecial(B); continue; }
+    if (['bank', 'jewel', 'police', 'hideout', 'guns', 'hospital', 'turf', 'office'].includes(type)) { buildSpecial(B); continue; }
     for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
       const x = cx + a * q, z = cz + b * q, n = wr() < .3 ? wpick(WIDE) : wpick(SMALL), [w, , d] = bldSize(n), big = Math.max(w, d) * BLD_K > 27;
       const bl = placeBuilding(n, x, z, faceTo(x, z, cx, cz), big ? 27 / Math.max(w, d) : BLD_K); if (bl) { B.blds.push(bl); if (wr() < .35) { const s = wpick(SIGNS); signOn(bl, s[0], s[1]); } }
@@ -137,7 +137,42 @@ function buildSpecial(B) {
     const b = placeBuilding('cm-building-e', x, z - 10, Math.PI, 16, 'hide'); signOn(b, 'GARAGE', '#ff3fa4', 16);
     const f = frontOf(b, 4); WORLD.places.hideout = { x:f.x, z:f.z, b };
     for (const [a, c] of [[-1, 1], [1, 1]]) placeBuilding(wpick(SMALL), x + a * 15, z + c * 15, faceTo(x + a * 15, z + c * 15, cx, cz));
+  } else if (type === 'guns') {
+    const b = placeBuilding('cm-building-c', x, z + 8, 0, 14, 'guns'); signOn(b, 'GUN SHOP', '#ff5a3d', 14);
+    const f = frontOf(b, 3); WORLD.places.guns = { x:f.x, z:f.z, b }; const m = ringMark(0xff5a3d); m.position.set(f.x, 0, f.z); scene.add(m);
+    for (const [a, c] of [[-1, -1], [1, -1]]) placeBuilding(wpick(SMALL), x + a * 15, z + c * 15, faceTo(x + a * 15, z + c * 15, cx, cz));
+  } else if (type === 'hospital') {
+    const b = placeBuilding('cm-building-g', x, z - 8, Math.PI, 16, 'hosp'); signOn(b, 'HOSPITAL', '#ff6f8a', 16);
+    const f = frontOf(b, 4); WORLD.places.hospital = { x:f.x, z:f.z, b };
+    for (const [a, c] of [[-1, 1], [1, 1]]) placeBuilding(wpick(SMALL), x + a * 15, z + c * 15, faceTo(x + a * 15, z + c * 15, cx, cz));
+  } else if (type === 'turf') {   // the Vipers' hangout: two buildings at the back, an open lot with crates in front
+    for (const a of [-1, 1]) { const b = placeBuilding(wpick(SMALL), x + a * 15, z - 15, 0); if (b && a < 0) signOn(b, 'VIPERS', '#57e07a', 12); }
+    WORLD.places.turf = { x, z:z + 6 }; crates(x, z + 10, 7);
+  } else if (type === 'office') {
+    const b = placeBuilding('cm-building-m', x, z - 14, 0, 14, 'office'); if (b) signOn(b, 'VIPER CO.', '#57e07a', 14);
+    WORLD.places.office = { x, z:z - 6 }; crates(x, z + 8, 9);
   }
+}
+// wooden crates and pallets to hide behind
+function crates(x, z, n) {
+  const M = new THREE.MeshStandardMaterial({ map:ptex('planks', .5), color:0xb08250, roughness:.75 }), geo = new THREE.BoxGeometry(1.6, 1.4, 1.6);
+  const im = new THREE.InstancedMesh(geo, M, n), Mx = new THREE.Matrix4();
+  for (let k = 0; k < n; k++) { const a = k / n * 6.28 + wr(), r = 6 + wr() * 10, cx = x + Math.cos(a) * r, cz = z + Math.sin(a) * r * .7, ry = wr() * 1.5; Mx.makeRotationY(ry); Mx.setPosition(cx, .9, cz); im.setMatrixAt(k, Mx); colAdd(cx - 1, cx + 1, cz - 1, cz + 1, 1.6, 'crate'); }
+  im.castShadow = im.receiveShadow = true; scene.add(im);
+}
+// the docks: rows of shipping containers on the sand south of the pier
+function buildDocks() {
+  const x0 = 318, z0 = 30, cols = [0x2f6db5, 0xc0442e, 0xd8a23a, 0x3c8c4e, 0x7a4a9a, 0xd06a24];
+  const stripe = canvasTex(64, 64, (g, w, h) => { for (let i = 0; i < w; i += 8) { g.fillStyle = '#ddd'; g.fillRect(i, 0, 4, h); g.fillStyle = '#999'; g.fillRect(i + 4, 0, 4, h); } });
+  stripe.wrapS = stripe.wrapT = THREE.RepeatWrapping; stripe.repeat.set(4, 1);
+  const geo = new THREE.BoxGeometry(2.5, 2.6, 6.1); const list = [];
+  for (const [dx, dz, r, up] of [[0, 0, 0, 0], [0, 7, 0, 0], [0, 7, 0, 1], [10, 2, 0, 0], [10, 14, 0, 0], [22, 4, 0, 0], [22, 4, 0, 1], [22, 11, 0, 0], [4, 26, 1, 0], [14, 30, 1, 0], [14, 30, 1, 1], [24, 26, 1, 0], [0, 44, 0, 0], [0, 51, 0, 0], [12, 46, 0, 0], [24, 48, 0, 0], [24, 55, 0, 0], [24, 55, 0, 1], [10, 58, 1, 0]]) list.push({ x:x0 + dx, z:z0 + dz, r:r * Math.PI / 2, up });
+  const byCol = {}; list.forEach((c, k) => (byCol[k % cols.length] = byCol[k % cols.length] || []).push(c));
+  for (const [k, L] of Object.entries(byCol)) { const im = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color:cols[k], map:stripe, roughness:.55, metalness:.4 }), L.length), Mx = new THREE.Matrix4();
+    L.forEach((c, i) => { Mx.makeRotationY(c.r); Mx.setPosition(c.x, 1.3 + c.up * 2.6, c.z); im.setMatrixAt(i, Mx); }); im.castShadow = im.receiveShadow = true; scene.add(im); }
+  for (const c of list) if (!c.up) { const hw = c.r ? 3.05 : 1.25, hd = c.r ? 1.25 : 3.05; colAdd(c.x - hw, c.x + hw, c.z - hd, c.z + hd, list.some(o => o.up && o.x === c.x && o.z === c.z) ? 5.2 : 2.6, 'crate'); }
+  WORLD.places.docks = { x:x0 + 12, z:z0 + 28 };
+  const s = neon('VIPER DOCKS', '#57e07a', 10); s.position.set(x0 - 4, 5, z0 + 28); s.rotation.y = -Math.PI / 2; scene.add(s);
 }
 
 /* ---------- the beach, the pier and the harbour ---------- */
@@ -170,7 +205,7 @@ function isSea(x, z) { const P = WORLD.places.pier; if (P && x > P.x0 && x < P.x
 
 /* ---------- build everything ---------- */
 function buildWorld() {
-  wseed = 1234567; for (const k in BLDI) delete BLDI[k]; upgradeMaterials(); makeEnv(); buildGround(); buildStreets2(); buildBlocks(); buildBeach(); buildFurniture();
+  wseed = 1234567; for (const k in BLDI) delete BLDI[k]; upgradeMaterials(); makeEnv(); buildGround(); buildStreets2(); buildBlocks(); buildBeach(); buildDocks(); buildFurniture();
   for (const [n, list] of Object.entries(BLDI)) instanced(n, list, 1, 300);
   for (const [t, list] of Object.entries((WORLD.palms || []).reduce((a, p) => ((a[p.t] = a[p.t] || []).push(p), a), {}))) instanced(t, list, 10);
   if (WORLD.bushes) instanced('nt-plant_bushLarge', WORLD.bushes, 10);

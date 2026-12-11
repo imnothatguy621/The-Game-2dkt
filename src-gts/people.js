@@ -26,7 +26,9 @@ function makeChar(skin, opts) {
       const cap = new THREE.Mesh(new THREE.CylinderGeometry(.36, .4, .26, 20), capM); cap.position.set(0, .62, .02);
       const peak = new THREE.Mesh(new THREE.CylinderGeometry(.42, .42, .04, 20, 1, false, -Math.PI / 2.2, Math.PI / 1.1), capM); peak.position.set(0, .5, .06);
       const badge = new THREE.Mesh(new THREE.CircleGeometry(.07, 12), new THREE.MeshBasicMaterial({ color:new THREE.Color(1.8, 1.5, .5), toneMapped:false })); badge.position.set(0, .64, .37);
-      const g = new THREE.Group(); g.add(cap, peak, badge); g.scale.setScalar(1 / CHAR_K * .58); head.add(g); } }
+      const g = new THREE.Group(); g.add(cap, peak, badge); head.add(headFit(g)); } }
+  // hair for the women (the blocky bodies all look the same otherwise)
+  if (src && (FEM[skin] || opts.hair)) { const head = body.getObjectByName('Head'); if (head) head.add(hairMesh(opts.hairCol || HAIRCOL[skin] || 0x3a2418, opts.hairStyle || (skin === 'skater-feminine' ? 'pony' : skin === 'ped-e' ? 'bob' : 'long'))); body.scale.x *= .93; body.scale.z *= .93; }
   // dizzy stars while knocked down
   const dz = new THREE.Group(); for (let k = 0; k < 3; k++) { const s = new THREE.Mesh(new THREE.OctahedronGeometry(.11), new THREE.MeshBasicMaterial({ color:new THREE.Color(2, 1.8, .3), toneMapped:false })); s.position.set(Math.cos(k * 2.1) * .4, 0, Math.sin(k * 2.1) * .4); dz.add(s); }
   dz.visible = false; root.add(dz);
@@ -35,17 +37,36 @@ function makeChar(skin, opts) {
   scene.add(root);
   return { root, body, mixer, acts, cur:'idle', hand, P:{}, dz, pos:new V3(), vel:new V3(), yaw:0, down:0, skin, lod:0 };
 }
+// hats and hair are modelled for a head about 0.8 wide; this fits them to the Kenney head bone
+const HEADFIT = { k:.55, y:0 };
+function headFit(g) { g.scale.setScalar(HEADFIT.k); g.position.y = HEADFIT.y; return g; }
+const HAIRCOL = { 'skater-feminine':0x2a1a14, 'cyborg-feminine':0xd8d0c8, 'ped-b':0x8a4a22, 'ped-e':0x111111 };
+const HAIRM = {};
+function hairMesh(col, style) {   // fitted to the Kenney head bone: head about 0.4 across, centred near y 0.2
+  const m = HAIRM[col] || (HAIRM[col] = new THREE.MeshStandardMaterial({ color:new THREE.Color(col).convertSRGBToLinear(), roughness:.55, metalness:0, side:THREE.DoubleSide })), g = new THREE.Group();
+  const add = (geo, x, y, z, rx, sx, sy, sz) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.x = rx || 0; o.scale.set(sx || 1, sy || 1, sz || 1); o.castShadow = true; g.add(o); return o; };
+  add(new THREE.SphereGeometry(.24, 18, 10, 0, Math.PI * 2, 0, Math.PI * .56), 0, .19, -.02, -.42, 1.02, 1, 1.06);   // the hair on top, swept back
+  for (const s of [-1, 1]) add(new THREE.BoxGeometry(.05, style === 'bob' ? .26 : .3, .14), s * .215, .1, .03);        // locks framing the face
+  if (style === 'pony') { add(new THREE.CylinderGeometry(.075, .028, .4, 10), 0, .14, -.3, -.4);
+    const tie = new THREE.Mesh(new THREE.TorusGeometry(.06, .02, 6, 14), new THREE.MeshStandardMaterial({ color:0x2fe6ff, roughness:.4 })); tie.position.set(0, .31, -.24); tie.rotation.x = 1.15; g.add(tie); }
+  else if (style === 'long') add(new THREE.BoxGeometry(.4, .4, .07), 0, .02, -.21, .12);
+  else add(new THREE.BoxGeometry(.42, .2, .08), 0, .1, -.19, .1);
+  return g;
+}
 function charPlay(c, k, fade) { if (!c.mixer || c.cur === k || !c.acts[k]) return; const a = c.acts[k], b = c.acts[c.cur]; a.reset(); a.play(); if (b) a.crossFadeFrom(b, fade || .2, false); c.cur = k; }
 function animChar(c, dt, speed, opts) {
   opts = opts || {};
   c.root.position.copy(c.pos); c.root.rotation.set(0, c.yaw, 0);
   let k;
   if (c.down > 0) { k = 'death'; c.dz.visible = true; c.dz.rotation.y += dt * 4; c.dz.position.y = .7; }
-  else { c.dz.visible = false; k = opts.air ? 'jump' : opts.hands ? 'crouch' : opts.aim && speed < 1 ? 'shoot' : speed < .3 ? 'idle' : speed < 4.8 ? 'walk' : 'run'; }
+  else { c.dz.visible = false; k = opts.air ? 'jump' : opts.hands ? 'crouch' : c.punchT > 0 ? 'punch' : speed < .3 ? 'idle' : speed < 4.8 ? 'walk' : 'run'; }
   charPlay(c, k, k === 'death' ? .15 : .22);
   if (c.mixer) { if (k === 'walk' || k === 'run') c.acts[k].timeScale = clamp(speed / (k === 'walk' ? 2.2 : 6.5), .6, 1.6);
     // people far away animate less often (keeps iPads smooth)
-    const far = camera.position.distanceToSquared(c.pos) > 60 * 60; c.lod = (c.lod || 0) + dt; if (!far || c.lod > .1) { c.mixer.update(c.lod); c.lod = 0; } }
+    const far = camera.position.distanceToSquared(c.pos) > 60 * 60; c.lod = (c.lod || 0) + dt; if (!far || c.lod > .1) { c.mixer.update(c.lod); c.lod = 0; }
+    if (c.punchT > 0) c.punchT -= dt;
+    // a gun in the hands: arms posed after the animation so both hands hold it
+    if (c.gun) { const show = c.down <= 0 && !opts.hands && c.root.visible && !far; c.gun.visible = show; if (show) holdGun(c, c.gun, c.aimDir || null); } }
 }
 function charRemove(c) { c.root.removeFromParent(); if (c.mixer) c.mixer.stopAllAction(); }
 // contact shadow: a soft round dark patch
@@ -58,8 +79,8 @@ function blobShadow(r) {
 
 /* ---------- the heroes ---------- */
 const HEROES = [
-  { n:'Max', skin:'criminal-masculine', col:'#ff3fa4', c:null, pos:new V3(), yaw:0, car:null, cash:0, stars:0, starT:0, seen:0, lostT:0 },
-  { n:'Rosa', skin:'skater-feminine', col:'#2fe6ff', c:null, pos:new V3(), yaw:0, car:null, cash:0, stars:0, starT:0, seen:0, lostT:0 },
+  { n:'Max', skin:'criminal-masculine', col:'#ff3fa4', c:null, pos:new V3(), yaw:0, car:null, cash:0, stars:0, starT:0, seen:0, lostT:0, hp:100, armor:0 },
+  { n:'Rosa', skin:'skater-feminine', col:'#2fe6ff', c:null, pos:new V3(), yaw:0, car:null, cash:0, stars:0, starT:0, seen:0, lostT:0, hp:100, armor:0 },
 ];
 let HERO = HEROES[0];
 const CAM = { yaw:0, pitch:-.12, dist:5.5, swap:0 };
@@ -68,11 +89,8 @@ function heroesInit() {
   const H = WORLD.places.hideout;
   HEROES.forEach((h, i) => { if (h.c) charRemove(h.c); h.c = makeChar(h.skin); h.pos.set(H.x + (i ? 4 : -4), floorY(H.x, H.z + 9), H.z + 9); h.c.pos.copy(h.pos); h.car = null; h.yaw = Math.PI; });
   HERO = HEROES[0];
-  // the stun blaster in the active hero's hand
-  const g = model('blaster-g', 1.1); if (g) { PLAYER.gun = g; g.traverse(o => { if (o.isMesh) o.castShadow = false; }); }
   heroGun();
 }
-function heroGun() { const g = PLAYER.gun; if (!g) return; g.removeFromParent(); const hand = HERO.c && HERO.c.hand; if (hand) { hand.add(g); g.position.set(0, .25, .1); g.rotation.set(0, -Math.PI / 2, -Math.PI / 2); g.scale.setScalar(.38 / CHAR_K); } }
 // walking around as the hero
 function heroMove(dt) {
   const h = HERO, c = h.c, V = PLAYER.vel;
@@ -82,7 +100,7 @@ function heroMove(dt) {
   const m = Math.hypot(fx, fz); if (m > 1) { fx /= m; fz /= m; }
   const s = Math.sin(CAM.yaw), co = Math.cos(CAM.yaw), wx = fx * co + fz * s, wz = -fx * s + fz * co;
   const sprint = K.ShiftLeft || K.ShiftRight || IN.tbtn.tSprint || (IN.stick && Math.hypot(IN.tx, IN.tz) > .92);
-  const sp = (sprint ? 8.5 : 4.6) * (c.down > 0 ? 0 : 1) * (h.busted ? 0 : 1) * (isSea(h.pos.x, h.pos.z) ? .45 : 1);
+  const sp = (sprint && !PLAYER.ads ? 8.5 : PLAYER.ads ? 3.2 : 4.6) * (h.dead ? 0 : 1) * (c.down > 0 ? 0 : 1) * (h.busted ? 0 : 1) * (isSea(h.pos.x, h.pos.z) ? .45 : 1);
   V.x = lerp(V.x, wx * sp, Math.min(1, dt * 10)); V.z = lerp(V.z, wz * sp, Math.min(1, dt * 10));
   if ((pressed('Space') || pressed('tJump')) && PLAYER.onGround && c.down <= 0) { V.y = 6.5; PLAYER.onGround = false; }
   V.y -= 22 * dt;
@@ -90,26 +108,10 @@ function heroMove(dt) {
   colPush(h.pos, .45, h.pos.y + .5);
   const f = Math.max(floorY(h.pos.x, h.pos.z), -1.2); if (h.pos.y <= f) { h.pos.y = f; V.y = 0; PLAYER.onGround = true; }
   const hs = Math.hypot(V.x, V.z); if (hs > .3) h.yaw = lerp(h.yaw, h.yaw + angDiff(Math.atan2(V.x, V.z), h.yaw), Math.min(1, dt * 12));
-  if (PLAYER.aimT > 0) h.yaw = CAM.yaw + Math.PI;   // face where you're aiming
+  if (PLAYER.aimT > 0 && !GUNS[INV.cur].melee) h.yaw = CAM.yaw + Math.PI;   // face where you're aiming
+  c.gun = PLAYER.gun && !h.car ? PLAYER.gun : null; c.aimDir = PLAYER.aimT > 0 && c.gun ? aimRay(0) : null;
   c.pos.copy(h.pos); c.yaw = h.yaw; animChar(c, dt, hs, { aim:PLAYER.aimT > 0, hands:h.busted, air:!PLAYER.onGround && V.y > -3 });
 }
-// the stun blaster: knocks people down for a few seconds (police too). Shooting people is a crime.
-const BOLTS = [];
-function heroShoot() {
-  if (PLAYER.fireCd > 0 || HERO.car || HERO.c.down > 0) return; PLAYER.fireCd = .32; PLAYER.aimT = 1.2; SFX.zap();
-  const dir = new V3(); camera.getWorldDirection(dir);
-  const from = HERO.pos.clone().setY(HERO.pos.y + 1.35);
-  // what is under the crosshair: the nearest person along the camera ray
-  let best = null, bd = 70;
-  for (const p of PEOPLE.concat(typeof COPS !== 'undefined' ? COPS : [])) { if (p.c.down > 0) continue;
-    const c = p.c.pos.clone().setY(p.c.pos.y + 1.1), toC = c.clone().sub(camera.position), t = toC.dot(dir); if (t < 0 || t > bd) continue;
-    const miss = toC.clone().addScaledVector(dir, -t).length(); if (miss < .9 && colRay(from, c, 1)) { best = p; bd = t; } }
-  const end = best ? best.c.pos.clone().setY(best.c.pos.y + 1.1) : camera.position.clone().addScaledVector(dir, 60);
-  const g = new THREE.BufferGeometry().setFromPoints([from, end]), l = new THREE.Line(g, new THREE.LineBasicMaterial({ color:new THREE.Color(.6, 2, 2.4), toneMapped:false })); scene.add(l); BOLTS.push({ l, t:.12 });
-  if (best) { best.c.down = best.cop ? 7 : 5; SFX.hit(); if (typeof crimeSeen === 'function') crimeSeen(best.cop ? 2 : 1, best.c.pos, best.cop ? 'stunned a cop' : 'zapped someone'); if (!best.cop) best.flee = 12; }
-}
-function boltTick(dt) { for (let i = BOLTS.length - 1; i >= 0; i--) { const b = BOLTS[i]; b.t -= dt; if (b.t <= 0) { b.l.removeFromParent(); b.l.geometry.dispose(); BOLTS.splice(i, 1); } } }
-
 /* ---------- pedestrians: walk round the blocks, run away from trouble ---------- */
 const PED_SKINS = ['adventurer', 'skater-masculine', 'cyborg-feminine', 'ped-a', 'ped-b', 'ped-c', 'ped-d', 'ped-e'];
 function pedSpawn(nearX, nearZ) {
