@@ -90,7 +90,7 @@ const CAM = { yaw:0, pitch:-.12, dist:5.5, swap:0 };
 const PLAYER = { vel:new V3(), onGround:true, sprint:false, fireCd:0, aimT:0, gun:null };
 function heroesInit() {
   const H = WORLD.places.hideout;
-  HEROES.forEach((h, i) => { if (h.c) charRemove(h.c); h.c = makeChar(h.skin, { hero:true }); h.pos.set(H.x + (i ? 4 : -4), floorY(H.x, H.z + 9), H.z + 9); h.c.pos.copy(h.pos); h.car = null; h.yaw = Math.PI; });
+  HEROES.forEach((h, i) => { if (h.c) charRemove(h.c); h.c = makeChar(h.skin, { hero:true, outfit:(typeof JOBS !== 'undefined' && JOBS.outfit[h.n]) || {} }); h.pos.set(H.x + (i ? 4 : -4), floorY(H.x, H.z + 9), H.z + 9); h.c.pos.copy(h.pos); h.car = null; h.yaw = Math.PI; });
   HERO = HEROES[0];
   heroGun();
 }

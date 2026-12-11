@@ -247,7 +247,7 @@ function heroDie() {
   big('TAKEN OUT', h.cash ? 'You dropped $' + h.cash.toLocaleString() : 'Off to the hospital'); h.cash = 0; h.stars = 0;
   if (typeof storyFail === 'function') storyFail('You were taken out');
   LATER.push({ t:G.t + 2.2, f:() => $('fade').classList.add('on') });
-  LATER.push({ t:G.t + 3.2, f:() => { const P = WORLD.places.hospital; h.pos.set(P.x, .2, P.z); PLAYER.vel.set(0, 0, 0); h.dead = false; h.hp = 100; h.c.down = 0; copsClear(); $('fade').classList.remove('on');
+  LATER.push({ t:G.t + 3.2, f:() => { const P = [WORLD.places.hospital].concat(HOUSES.filter(H => JOBS.owned[H.id])).sort((a, b) => Math.hypot(a.x - h.pos.x, a.z - h.pos.z) - Math.hypot(b.x - h.pos.x, b.z - h.pos.z))[0]; h.pos.set(P.x, floorY(P.x, P.z), P.z); PLAYER.vel.set(0, 0, 0); h.dead = false; h.hp = 100; h.c.down = 0; copsClear(); $('fade').classList.remove('on');
     const fee = Math.min(MONEY.bank, 200); if (fee) { MONEY.bank -= fee; saveMoney(); } hint('You woke up at the hospital' + (fee ? ' (bill: $' + fee + ')' : '') + '.'); } });
 }
 function heroHeal(dt) { const h = HERO; if (h.dead) return; if (G.t - (h.hurtT || -99) > 6 && h.hp < 100) h.hp = Math.min(100, h.hp + dt * (h.stars ? 2 : 6)); }

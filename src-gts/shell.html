@@ -25,9 +25,9 @@ button.pri{background:linear-gradient(135deg,#ff3fa4,#ff8a3d);border-color:trans
 button.cy{background:linear-gradient(135deg,#2fe6ff,#4e7bff);border-color:transparent;font-weight:900;color:#06122a}
 input{font:inherit;color:var(--txt);background:#0d0820;border:1px solid var(--line);border-radius:10px;padding:9px 10px;min-height:42px}
 /* ---------- menu ---------- */
-#ui{position:fixed;inset:0;z-index:20;overflow:auto;display:flex;align-items:center;justify-content:center;padding:calc(14px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));background:linear-gradient(180deg,rgba(20,8,40,.55),rgba(20,8,40,.85))}
+#ui{position:fixed;inset:0;z-index:20;overflow:auto;display:flex;padding:calc(14px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));background:linear-gradient(180deg,rgba(20,8,40,.55),rgba(20,8,40,.85))}
 #ui[hidden]{display:none}
-.menu{width:min(560px,100%);display:flex;flex-direction:column;gap:12px}
+.menu{width:min(560px,100%);display:flex;flex-direction:column;gap:12px;margin:auto}
 .logo{text-align:center;margin-bottom:4px}
 .logo h1{margin:0;font:900 italic clamp(64px,13vw,120px)/.85 system-ui,sans-serif;letter-spacing:-.03em;background:linear-gradient(180deg,#fff 10%,#ffd23f 45%,#ff3fa4 90%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 6px 0 #3a1460) drop-shadow(0 0 24px rgba(255,63,164,.55))}
 .logo small{display:block;letter-spacing:.4em;font-weight:900;color:var(--cy);font-size:12px;margin-top:8px}
@@ -72,6 +72,9 @@ body.touch #veh{right:auto;left:50%;transform:translateX(-50%);bottom:calc(8px +
 #pauseB{position:absolute;right:calc(160px + env(safe-area-inset-right));top:calc(8px + env(safe-area-inset-top));pointer-events:auto;padding:7px 14px;border-radius:999px;background:rgba(16,12,30,.8);z-index:12}
 #obj{position:absolute;left:calc(16px + env(safe-area-inset-left));top:calc(62px + env(safe-area-inset-top));max-width:min(380px,44vw);background:rgba(16,12,30,.8);border-left:4px solid var(--yl);border-radius:10px;padding:7px 12px;font-weight:800;font-size:15px}
 #obj small{display:block;color:var(--yl);font-size:10px;letter-spacing:.15em} #obj[hidden]{display:none}
+
+.sws{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 10px} .sws .sw{width:38px;height:38px;min-width:0;padding:0;border-radius:50%;border:3px solid rgba(255,255,255,.3)} .sws .sw.on{border-color:#fff;box-shadow:0 0 0 3px var(--pk)}
+#job{position:absolute;left:50%;top:calc(46px + env(safe-area-inset-top));transform:translateX(-50%);background:rgba(16,12,30,.82);border:2px solid rgba(255,255,255,.25);border-radius:12px;padding:6px 14px;font-weight:800;font-size:15px;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis} #job[hidden]{display:none}
 #boss{position:absolute;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);width:min(420px,50vw);height:22px;border-radius:11px;background:rgba(0,0,0,.6);border:2px solid #57e07a;overflow:hidden}
 #boss b{position:absolute;inset:0;text-align:center;font:900 12px/18px system-ui;letter-spacing:.2em;z-index:1} #boss i{display:block;height:100%;background:linear-gradient(90deg,#1e8a3c,#57e07a)} #boss[hidden]{display:none}
 #life{position:absolute;left:calc(16px + env(safe-area-inset-left));bottom:calc(196px + env(safe-area-inset-bottom));width:170px}
@@ -124,6 +127,7 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !/cla
   <div id="veh" hidden></div>
   <div id="obj" hidden></div>
   <div id="boss" hidden></div>
+  <div id="job" hidden></div>
   <div id="life"><div><i id="hpB" style="background:linear-gradient(90deg,#ff5a7a,#ffb0c0)"></i></div><div><i id="arB" style="background:linear-gradient(90deg,#4e7bff,#9fd0ff)"></i></div></div>
   <div id="wpn"></div>
   <div id="xh" hidden></div>

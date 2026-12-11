@@ -25,9 +25,9 @@ button.pri{background:linear-gradient(135deg,#ff3fa4,#ff8a3d);border-color:trans
 button.cy{background:linear-gradient(135deg,#2fe6ff,#4e7bff);border-color:transparent;font-weight:900;color:#06122a}
 input{font:inherit;color:var(--txt);background:#0d0820;border:1px solid var(--line);border-radius:10px;padding:9px 10px;min-height:42px}
 /* ---------- menu ---------- */
-#ui{position:fixed;inset:0;z-index:20;overflow:auto;display:flex;align-items:center;justify-content:center;padding:calc(14px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));background:linear-gradient(180deg,rgba(20,8,40,.55),rgba(20,8,40,.85))}
+#ui{position:fixed;inset:0;z-index:20;overflow:auto;display:flex;padding:calc(14px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));background:linear-gradient(180deg,rgba(20,8,40,.55),rgba(20,8,40,.85))}
 #ui[hidden]{display:none}
-.menu{width:min(560px,100%);display:flex;flex-direction:column;gap:12px}
+.menu{width:min(560px,100%);display:flex;flex-direction:column;gap:12px;margin:auto}
 .logo{text-align:center;margin-bottom:4px}
 .logo h1{margin:0;font:900 italic clamp(64px,13vw,120px)/.85 system-ui,sans-serif;letter-spacing:-.03em;background:linear-gradient(180deg,#fff 10%,#ffd23f 45%,#ff3fa4 90%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 6px 0 #3a1460) drop-shadow(0 0 24px rgba(255,63,164,.55))}
 .logo small{display:block;letter-spacing:.4em;font-weight:900;color:var(--cy);font-size:12px;margin-top:8px}
@@ -72,6 +72,9 @@ body.touch #veh{right:auto;left:50%;transform:translateX(-50%);bottom:calc(8px +
 #pauseB{position:absolute;right:calc(160px + env(safe-area-inset-right));top:calc(8px + env(safe-area-inset-top));pointer-events:auto;padding:7px 14px;border-radius:999px;background:rgba(16,12,30,.8);z-index:12}
 #obj{position:absolute;left:calc(16px + env(safe-area-inset-left));top:calc(62px + env(safe-area-inset-top));max-width:min(380px,44vw);background:rgba(16,12,30,.8);border-left:4px solid var(--yl);border-radius:10px;padding:7px 12px;font-weight:800;font-size:15px}
 #obj small{display:block;color:var(--yl);font-size:10px;letter-spacing:.15em} #obj[hidden]{display:none}
+
+.sws{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 10px} .sws .sw{width:38px;height:38px;min-width:0;padding:0;border-radius:50%;border:3px solid rgba(255,255,255,.3)} .sws .sw.on{border-color:#fff;box-shadow:0 0 0 3px var(--pk)}
+#job{position:absolute;left:50%;top:calc(46px + env(safe-area-inset-top));transform:translateX(-50%);background:rgba(16,12,30,.82);border:2px solid rgba(255,255,255,.25);border-radius:12px;padding:6px 14px;font-weight:800;font-size:15px;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis} #job[hidden]{display:none}
 #boss{position:absolute;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);width:min(420px,50vw);height:22px;border-radius:11px;background:rgba(0,0,0,.6);border:2px solid #57e07a;overflow:hidden}
 #boss b{position:absolute;inset:0;text-align:center;font:900 12px/18px system-ui;letter-spacing:.2em;z-index:1} #boss i{display:block;height:100%;background:linear-gradient(90deg,#1e8a3c,#57e07a)} #boss[hidden]{display:none}
 #life{position:absolute;left:calc(16px + env(safe-area-inset-left));bottom:calc(196px + env(safe-area-inset-bottom));width:170px}
@@ -124,6 +127,7 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !/cla
   <div id="veh" hidden></div>
   <div id="obj" hidden></div>
   <div id="boss" hidden></div>
+  <div id="job" hidden></div>
   <div id="life"><div><i id="hpB" style="background:linear-gradient(90deg,#ff5a7a,#ffb0c0)"></i></div><div><i id="arB" style="background:linear-gradient(90deg,#4e7bff,#9fd0ff)"></i></div></div>
   <div id="wpn"></div>
   <div id="xh" hidden></div>
@@ -5760,7 +5764,7 @@ function buildBlocks() {
   const conc = new THREE.MeshStandardMaterial({ color:0x9e97a3, roughness:.95 }), curbM = new THREE.MeshStandardMaterial({ color:0x8d8690, roughness:.9 });
   const pav = [], curbs = [];
   // special blocks (block index = column, row)
-  const SPEC = { '5,3':'bank', '2,5':'jewel', '3,2':'police', '6,6':'hideout', '1,1':'park', '6,2':'park', '3,6':'park', '7,4':'beachfront', '5,6':'guns', '6,5':'hospital', '0,6':'turf', '1,0':'office' };
+  const SPEC = { '5,3':'bank', '2,5':'jewel', '3,2':'police', '6,6':'hideout', '1,1':'park', '6,2':'park', '3,6':'park', '7,4':'beachfront', '5,6':'guns', '6,5':'hospital', '0,6':'turf', '1,0':'office', '4,6':'clothes' };
   for (let i = 0; i < L.length - 1; i++) for (let j = 0; j < L.length - 1; j++) {
     const cx = (L[i] + L[i + 1]) / 2, cz = (L[j] + L[j + 1]) / 2, type = SPEC[i + ',' + j] || (Math.abs(cx) < 80 && Math.abs(cz) < 80 ? 'down' : wr() < .12 ? 'park' : 'city');
     const B = { i, j, cx, cz, type, blds:[] }; WORLD.blocks.push(B);
@@ -5771,7 +5775,7 @@ function buildBlocks() {
       for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const x = cx + a * q, z = cz + b * q; const n = wpick(TALL), bl = placeBuilding(n, x, z, faceTo(x, z, cx, cz), 14); if (bl) B.blds.push(bl); }
       continue;
     }
-    if (['bank', 'jewel', 'police', 'hideout', 'guns', 'hospital', 'turf', 'office'].includes(type)) { buildSpecial(B); continue; }
+    if (['bank', 'jewel', 'police', 'hideout', 'guns', 'hospital', 'turf', 'office', 'clothes'].includes(type)) { buildSpecial(B); continue; }
     for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
       const x = cx + a * q, z = cz + b * q, n = wr() < .3 ? wpick(WIDE) : wpick(SMALL), [w, , d] = bldSize(n), big = Math.max(w, d) * BLD_K > 27;
       const bl = placeBuilding(n, x, z, faceTo(x, z, cx, cz), big ? 27 / Math.max(w, d) : BLD_K); if (bl) { B.blds.push(bl); if (wr() < .35) { const s = wpick(SIGNS); signOn(bl, s[0], s[1]); } }
@@ -5816,6 +5820,10 @@ function buildSpecial(B) {
   } else if (type === 'guns') {
     const b = placeBuilding('cm-building-c', x, z + 8, 0, 14, 'guns'); signOn(b, 'GUN SHOP', '#ff5a3d', 14);
     const f = frontOf(b, 3); WORLD.places.guns = { x:f.x, z:f.z, b }; const m = ringMark(0xff5a3d); m.position.set(f.x, 0, f.z); scene.add(m);
+    for (const [a, c] of [[-1, -1], [1, -1]]) placeBuilding(wpick(SMALL), x + a * 15, z + c * 15, faceTo(x + a * 15, z + c * 15, cx, cz));
+  } else if (type === 'clothes') {
+    const b = placeBuilding('cm-building-e', x, z + 8, 0, 14, 'clothes'); signOn(b, 'FASHION', '#ff6fb3', 14);
+    const f = frontOf(b, 3); WORLD.places.clothes = { x:f.x, z:f.z, b }; const m = ringMark(0xff6fb3); m.position.set(f.x, 0, f.z); scene.add(m);
     for (const [a, c] of [[-1, -1], [1, -1]]) placeBuilding(wpick(SMALL), x + a * 15, z + c * 15, faceTo(x + a * 15, z + c * 15, cx, cz));
   } else if (type === 'hospital') {
     const b = placeBuilding('cm-building-g', x, z - 8, Math.PI, 16, 'hosp'); signOn(b, 'HOSPITAL', '#ff6f8a', 16);
@@ -5891,6 +5899,7 @@ function buildWorld() {
   if (WORLD.bushes) instanced('nt-plant_bushLarge', WORLD.bushes, 10);
   // markers at the heist spots and the hideout
   for (const k of ['bank', 'jewel']) { const P = WORLD.places[k]; if (!P) continue; P.mark = ringMark(P.col); P.mark.position.set(P.x, 0, P.z); scene.add(P.mark); }
+  jobsInit();
   const H = WORLD.places.hideout; if (H) { H.mark = ringMark(0xff3fa4); H.mark.position.set(H.x, 0, H.z); scene.add(H.mark); }
 }
 
@@ -6422,7 +6431,7 @@ const CAM = { yaw:0, pitch:-.12, dist:5.5, swap:0 };
 const PLAYER = { vel:new V3(), onGround:true, sprint:false, fireCd:0, aimT:0, gun:null };
 function heroesInit() {
   const H = WORLD.places.hideout;
-  HEROES.forEach((h, i) => { if (h.c) charRemove(h.c); h.c = makeChar(h.skin, { hero:true }); h.pos.set(H.x + (i ? 4 : -4), floorY(H.x, H.z + 9), H.z + 9); h.c.pos.copy(h.pos); h.car = null; h.yaw = Math.PI; });
+  HEROES.forEach((h, i) => { if (h.c) charRemove(h.c); h.c = makeChar(h.skin, { hero:true, outfit:(typeof JOBS !== 'undefined' && JOBS.outfit[h.n]) || {} }); h.pos.set(H.x + (i ? 4 : -4), floorY(H.x, H.z + 9), H.z + 9); h.c.pos.copy(h.pos); h.car = null; h.yaw = Math.PI; });
   HERO = HEROES[0];
   heroGun();
 }
@@ -6726,7 +6735,7 @@ function heroDie() {
   big('TAKEN OUT', h.cash ? 'You dropped $' + h.cash.toLocaleString() : 'Off to the hospital'); h.cash = 0; h.stars = 0;
   if (typeof storyFail === 'function') storyFail('You were taken out');
   LATER.push({ t:G.t + 2.2, f:() => $('fade').classList.add('on') });
-  LATER.push({ t:G.t + 3.2, f:() => { const P = WORLD.places.hospital; h.pos.set(P.x, .2, P.z); PLAYER.vel.set(0, 0, 0); h.dead = false; h.hp = 100; h.c.down = 0; copsClear(); $('fade').classList.remove('on');
+  LATER.push({ t:G.t + 3.2, f:() => { const P = [WORLD.places.hospital].concat(HOUSES.filter(H => JOBS.owned[H.id])).sort((a, b) => Math.hypot(a.x - h.pos.x, a.z - h.pos.z) - Math.hypot(b.x - h.pos.x, b.z - h.pos.z))[0]; h.pos.set(P.x, floorY(P.x, P.z), P.z); PLAYER.vel.set(0, 0, 0); h.dead = false; h.hp = 100; h.c.down = 0; copsClear(); $('fade').classList.remove('on');
     const fee = Math.min(MONEY.bank, 200); if (fee) { MONEY.bank -= fee; saveMoney(); } hint('You woke up at the hospital' + (fee ? ' (bill: $' + fee + ')' : '') + '.'); } });
 }
 function heroHeal(dt) { const h = HERO; if (h.dead) return; if (G.t - (h.hurtT || -99) > 6 && h.hp < 100) h.hp = Math.min(100, h.hp + dt * (h.stars ? 2 : 6)); }
@@ -7100,7 +7109,7 @@ function heistTick(dt) {
     else { HEIST.t = Math.max(0, HEIST.t - dt * 2); bar(HEIST.t > 0 ? HEIST.t / s.t : -1); HEIST.alarm = false; }
   } else { if (HEIST.t > 0) { HEIST.t = 0; bar(-1); } if (s && cool) showPrompt(`🔒 Closed for now: come back in ${Math.ceil(HEIST.cool[near] - G.t)} s`, 'heist'); else hidePrompt('heist'); }
   // bring the cash home: stash it at the garage (only when the police aren't chasing you)
-  const Hd = P.hideout; if (Hd && h.cash > 0 && Math.hypot(h.pos.x - Hd.x, h.pos.z - Hd.z) < (h.car ? 6 : 3.5)) {
+  const Hd = safePlaces().find(S => S && Math.hypot(h.pos.x - S.x, h.pos.z - S.z) < (h.car ? 6 : 3.5)); if (Hd && h.cash > 0) {
     if (h.stars > 0) { if (!HEIST.wT || HEIST.wT < G.t) { HEIST.wT = G.t + 3; toast('🚨 Lose the police first, then stash the cash'); } }
     else { MONEY.bank += h.cash; MONEY.heists++; MONEY.best = Math.max(MONEY.best, h.cash); big('STASHED!', '$' + h.cash.toLocaleString() + ' safe in the bank'); h.cash = 0; SFX.cash(); saveMoney(); }
   }
@@ -7466,6 +7475,151 @@ function shopBuy(id) {
   MONEY.bank -= price; fn(); saveMoney(); saveInv(); SFX.cash(); UI.show('shop');
 }
 
+/* ================= things to do: taxi jobs, street races, stunt jumps, the clothes shop and safehouses to buy ================= */
+const JOBS = { stunts:{}, races:{}, outfit:{}, owned:{}, taxiBest:0 };
+try { Object.assign(JOBS, JSON.parse(localStorage.getItem('gts_jobs') || '{}')); } catch (e) {}
+function saveJobs() { try { localStorage.setItem('gts_jobs', JSON.stringify(JOBS)); } catch (e) {} }
+function pay(n, why) { MONEY.bank += n; saveMoney(); SFX.cash(); toast(`+$${n.toLocaleString()} ${why || ''}`); }
+let JLSET = false;
+function jobLine(t) { JLSET = !!t; const e = $('job'); if (!t) { e.hidden = true; return; } if (e.dataset.t !== t) { e.dataset.t = t; e.innerHTML = t; } e.hidden = false; }
+function markAt(col, x, z, y) { const m = ringMark(col); m.position.set(x, y != null ? y : floorY(x, z), z); scene.add(m); return m; }
+
+/* ---------- taxi: get in any taxi and passengers start calling ---------- */
+const TAXI = { on:false, step:0, pick:null, drop:null, pass:null, mark:null, t:0, fares:0 };
+function taxiSpot(far) {
+  // a pavement in the city or in front of a suburb house, a good distance away
+  for (let k = 0; k < 40; k++) {
+    let x, z; if (Math.random() < .75) { const B = pick(WORLD.blocks.filter(b => !b.type || b.type !== 'park')); [x, z] = pedPoint(B, (Math.random() * 4) | 0, rnd(-20, 20)); }
+    else { x = pick([-370, -430, -490, -550, -610]) - 6; z = rnd(-280, 280); }
+    if (Math.hypot(x - HERO.pos.x, z - HERO.pos.z) > (far || 120)) return new V3(x, floorY(x, z), z); }
+  return new V3(0, 0, 0);
+}
+function taxiTick(dt) {
+  const h = HERO, v = h.car, inTaxi = v && v.type === 'taxi';
+  if (!TAXI.on) { if (inTaxi && !MIS && !RACE.on) { TAXI.on = true; TAXI.step = 0; TAXI.fares = 0; toast('🚕 You\'re a taxi driver! Pick up passengers (leave the taxi to stop)'); } else return; }
+  if (!inTaxi) { taxiStop(); return; }
+  if (TAXI.step === 0) { TAXI.pick = taxiSpot(140); TAXI.mark = markAt(0xffd23f, TAXI.pick.x, TAXI.pick.z); const c = makeChar('ped-a', { random:true }); c.pos.copy(TAXI.pick); c.idleK = 'phone'; TAXI.pass = c; TAXI.step = 1; }
+  if (TAXI.step === 1) { animChar(TAXI.pass, dt, 0); const d = Math.hypot(v.pos.x - TAXI.pick.x, v.pos.z - TAXI.pick.z); jobLine(`🚕 Pick up the passenger · ${Math.round(d)} m`);
+    if (d < 8 && Math.abs(v.speed) < 2) { charRemove(TAXI.pass); TAXI.pass = null; TAXI.mark.removeFromParent(); TAXI.drop = taxiSpot(260); TAXI.mark = markAt(0x3ddc84, TAXI.drop.x, TAXI.drop.z);
+      const dist = Math.hypot(TAXI.drop.x - v.pos.x, TAXI.drop.z - v.pos.z); TAXI.t = 12 + dist / 11; TAXI.fare = Math.round(60 + dist * .9); TAXI.step = 2; SFX.click(); toast(pick(['"Downtown, please!"', '"I\'m late! Hurry!"', '"Take me home, driver."', '"Follow that... no, just drive."'])); } }
+  if (TAXI.step === 2) { TAXI.t -= dt; const d = Math.hypot(v.pos.x - TAXI.drop.x, v.pos.z - TAXI.drop.z);
+    jobLine(`🚕 Drive to the green marker · ${Math.round(d)} m · tip time <b>${Math.max(0, Math.ceil(TAXI.t))} s</b>`);
+    if (d < 8 && Math.abs(v.speed) < 2) { const tip = TAXI.t > 0 ? Math.round(TAXI.fare * .5) : 0, dmg = v.hp < 600 ? -40 : 0; TAXI.mark.removeFromParent(); TAXI.fares++; pay(TAXI.fare + tip + dmg, tip ? '(fare + tip!)' : '(fare)');
+      JOBS.taxiBest = Math.max(JOBS.taxiBest || 0, TAXI.fares); saveJobs(); TAXI.step = 0; } }
+}
+function taxiStop() { if (TAXI.mark) TAXI.mark.removeFromParent(); if (TAXI.pass) charRemove(TAXI.pass); Object.assign(TAXI, { on:false, step:0, mark:null, pass:null }); jobLine(null); }
+
+/* ---------- street races: drive into a chequered ring, stop, and race three drivers ---------- */
+const RACES = [];
+const RACE = { on:false };
+function raceDefs() {
+  const L = WORLD.lines, P = REG.mtn || [];
+  RACES.length = 0;
+  RACES.push({ id:'city', n:'Downtown Sprint', x:L[4] + 2.2, z:L[0] + 12, laps:1, prize:800,
+    pts:[[L[4] + 2, L[1]], [L[6] + 2, L[1]], [L[6] + 2, L[4]], [L[2] - 2, L[4]], [L[2] - 2, L[7]], [L[5] - 2, L[7]], [L[5] - 2, L[3]], [L[4] + 2, L[3]], [L[4] + 2, L[0] + 10]] });
+  RACES.push({ id:'ring', n:'Highway Ring', x:-330, z:100, laps:1, prize:1500,
+    pts:[[-330, -100], [-330, -330], [0, -330], [250, -330], [280, -270], [280, 0], [280, 270], [250, 330], [0, 330], [-330, 330], [-330, 120]] });
+  if (P.length) RACES.push({ id:'mtn', n:'Mountain Run', x:P[3].x, z:P[3].z, laps:1, prize:2500, pts:P.filter((p, i) => i > 8 && i % 14 === 0).map(p => [p.x, p.z]).concat([[P[P.length - 1].x, P[P.length - 1].z]]) });
+  for (const r of RACES) { r.mark = markAt(0xffffff, r.x, r.z); const f = neon('🏁 ' + r.n.toUpperCase(), '#ffffff', 9); f.position.set(r.x, floorY(r.x, r.z) + 6, r.z); scene.add(f); r.sign = f; }
+}
+function raceTick(dt) {
+  const h = HERO, v = h.car;
+  if (!RACE.on) {
+    for (const r of RACES) { const d = v ? Math.hypot(v.pos.x - r.x, v.pos.z - r.z) : 1e9; r.sign.lookAt(camera.position.x, r.sign.position.y, camera.position.z);
+      if (d < 7 && !MIS && !v.T.heli && !v.T.boat) { if (h.stars) { jobLine('🚨 Lose the police before racing'); continue; }
+        r.wait = (r.wait || 0) + dt; jobLine(`🏁 <b>${r.n}</b>: stop here to start · prize $${r.prize}${JOBS.races[r.id] ? ' · best ' + JOBS.races[r.id].toFixed(1) + ' s' : ''}`);
+        if (Math.abs(v.speed) < 1.5 && r.wait > 1.2) raceStart(r); return; } else r.wait = 0; }
+    return;
+  }
+  const R = RACE, cp = R.def.pts[R.i];
+  if (R.count > 0) { R.count -= dt; v.speed = 0; for (const a of R.ai) a.v.speed = 0; jobLine(`🏁 ${Math.ceil(R.count)}…`); if (R.count <= 0) { big('GO!', ''); SFX.cash(); } return; }
+  R.t += dt;
+  if (!v || h.dead || h.busted || h.stars >= 3) return raceEnd(false, !v ? 'You left your car' : 'Race over');
+  // your checkpoints
+  if (Math.hypot(v.pos.x - cp[0], v.pos.z - cp[1]) < 14) { R.i++; SFX.click(); if (R.i >= R.def.pts.length) return raceEnd(true); raceMark(); }
+  // the other drivers follow the same checkpoints (a little slower on corners, a little faster when behind)
+  for (const a of R.ai) { if (a.done) continue; const t = R.def.pts[a.i]; const dx = t[0] - a.v.pos.x, dz = t[1] - a.v.pos.z, want = Math.atan2(-dx, -dz), d = angDiff(want, a.v.yaw);
+    const behind = (a.i - R.i) < 0 ? 1.12 : (a.i - R.i) > 1 ? .9 : 1, corner = Math.abs(d) > .6 ? .55 : 1;
+    const I = { thr:a.v.speed < a.v.T.max * .82 * behind * corner ? 1 : -.3, steer:clamp(d * 2.2, -1, 1), hb:false, boost:behind > 1 && Math.abs(d) < .2 };
+    carDrive(a.v, dt, I); carPose(a.v);
+    if (Math.hypot(dx, dz) < 15) { a.i++; if (a.i >= R.def.pts.length) { a.done = true; R.finished.push('ai'); } } }
+  const pos = 1 + R.ai.filter(a => a.done || a.i > R.i || (a.i === R.i && Math.hypot(a.v.pos.x - cp[0], a.v.pos.z - cp[1]) < Math.hypot(v.pos.x - cp[0], v.pos.z - cp[1]))).length;
+  jobLine(`🏁 <b>${R.def.n}</b> · position <b>${pos}/4</b> · checkpoint ${R.i + 1}/${R.def.pts.length} · ${R.t.toFixed(1)} s`);
+}
+function raceMark() { if (RACE.mk) RACE.mk.removeFromParent(); const c = RACE.def.pts[RACE.i]; RACE.mk = markAt(0xffffff, c[0], c[1]); RACE.mk.scale.setScalar(2.4); }
+function raceStart(r) {
+  const v = HERO.car; taxiStop();
+  RACE.on = true; RACE.def = r; RACE.i = 0; RACE.t = 0; RACE.count = 3.5; RACE.finished = []; RACE.ai = [];
+  const t0 = r.pts[0], yaw = Math.atan2(-(t0[0] - r.x), -(t0[1] - r.z)), rt = new V3(Math.cos(yaw), 0, -Math.sin(yaw)), back = new V3(Math.sin(yaw), 0, Math.cos(yaw));
+  v.yaw = yaw; v.lat = 0;
+  [['sports', 3.2, 0], ['hatch', -3.2, 0], ['bike', 0, 7]].forEach(([type, s, b]) => { const x = r.x + rt.x * s + back.x * b, z = r.z + rt.z * s + back.z * b, a = carMake(type, x, z, yaw, { racer:true }); RACE.ai.push({ v:a, i:0 }); });
+  raceMark(); big(r.n.toUpperCase(), 'Hit every white ring. First to the end wins $' + r.prize);
+}
+function raceEnd(fin, why) {
+  const R = RACE; if (!R.on) return; const place = fin ? 1 + R.finished.length : 0;
+  for (const a of R.ai) carRemove(a.v);
+  if (R.mk) R.mk.removeFromParent(); RACE.on = false; jobLine(null);
+  if (!fin) { big('RACE OVER', why || ''); return; }
+  const best = JOBS.races[R.def.id]; if (!best || R.t < best) JOBS.races[R.def.id] = R.t; saveJobs();
+  const prize = place === 1 ? R.def.prize : place === 2 ? Math.round(R.def.prize * .4) : place === 3 ? Math.round(R.def.prize * .15) : 0;
+  big(place === 1 ? '🏆 YOU WIN!' : 'FINISHED ' + ['', '1st', '2nd', '3rd', '4th'][place], R.t.toFixed(1) + ' s' + (prize ? ' · $' + prize : '')); if (prize) pay(prize, 'race prize');
+}
+
+/* ---------- stunt jumps: fly off a ramp ---------- */
+function onLand(v, air) {
+  if (v !== HERO.car || !v.takeoff || air < .5) { v.takeoff = null; return; }
+  const d = Math.hypot(v.pos.x - v.takeoff.x, v.pos.z - v.takeoff.z), rid = v.takeoffRamp; v.takeoff = null;
+  if (d < 12) return;
+  const first = rid != null && !JOBS.stunts[rid];
+  big(first ? '⭐ UNIQUE STUNT JUMP!' : 'STUNT JUMP!', `${Math.round(d)} m · ${air.toFixed(1)} s in the air`);
+  if (first) { JOBS.stunts[rid] = Math.round(d); saveJobs(); pay(500, `(${Object.keys(JOBS.stunts).length}/${REG.ramps.length} stunt jumps)`); } else SFX.cash();
+}
+function stuntWatch() { const v = HERO.car; if (!v) return; if (v.air && !v.takeoff) { v.takeoff = v.pos.clone(); v.takeoffRamp = null; REG.ramps.forEach((r, i) => { if (Math.hypot(r.x + r.fx * r.L - v.pos.x, r.z + r.fz * r.L - v.pos.z) < 10) v.takeoffRamp = 'r' + i; }); } }
+
+/* ---------- clothes: change your hero's outfit ---------- */
+const CLOTHES = { shirt:[0xf2f0ea, 0x17171c, 0xd94a3a, 0x3a6fd9, 0x2fbf6f, 0xe8b23a, 0x8a5ac8, 0xe07aa0, 0x1f6f8b, 0x8a5a2c], pants:[0x24304a, 0x2b2b33, 0x17171c, 0x8a7a60, 0x5a5048, 0xd8d4cc, 0x3a4a6a], shoes:[0xf2f2f2, 0x1a1a1a, 0xd8282a, 0x5a3a22, 0x2fe6ff], hairC:[0x1a120c, 0x3a2418, 0x6a4a2a, 0xb08a50, 0xd8b060, 0x8a2a2a, 0x2a4a8a], sleeve:['long', 'short'] };
+const HAIRS = { m:['short', 'buzz', 'bald', 'pony'], f:['pony', 'bob', 'long', 'bun'] };
+function heroOutfit(h) { return Object.assign({}, OUTFIT[h.skin] || {}, JOBS.outfit[h.n] || {}); }
+function dressHero(h) {
+  const keep = { pos:h.c.pos.clone(), yaw:h.c.yaw, vis:h.c.root.visible }; const gun = h.c.gun; charRemove(h.c);
+  h.c = makeChar(h.skin, { hero:true, outfit:JOBS.outfit[h.n] || {} }); h.c.pos.copy(keep.pos); h.c.yaw = keep.yaw; h.c.root.visible = keep.vis; if (h === HERO) h.c.gun = gun;
+}
+function clothesBuy(k, val) {
+  const h = HERO, o = (JOBS.outfit[h.n] = JOBS.outfit[h.n] || {}); if (o[k] === val) return;
+  if (MONEY.bank < 100) { toast('Not enough money in the bank ($100 each)'); return; }
+  MONEY.bank -= 100; saveMoney(); o[k] = val; saveJobs(); dressHero(h); SFX.cash(); UI.show('clothes');
+}
+
+/* ---------- safehouses: buy one to stash cash there and wake up there ---------- */
+const HOUSES = [];
+function houseDefs() {
+  HOUSES.length = 0;
+  HOUSES.push({ id:'sub', n:'Suburb House', x:-436, z:47, price:6000 }, { id:'beach', n:'Beach Villa', x:335, z:-230, price:14000 }, { id:'cabin', n:'Mountain Cabin', x:(REG.lookout || { x:-90 }).x - 22, z:(REG.lookout || { z:-770 }).z + 6, price:10000 });
+  for (const H of HOUSES) { const y = floorY(H.x, H.z); H.mark = markAt(0x3ddc84, H.x, H.z, y);
+    if (H.id !== 'sub') { const b = new THREE.Mesh(new THREE.BoxGeometry(9, 4.2, 8), new THREE.MeshStandardMaterial({ map:H.id === 'cabin' ? ptex('planks', 1) : ptex('plaster', 1), color:H.id === 'cabin' ? 0x8a5a3a : 0xf2efe8, roughness:.8 })); b.position.set(H.x - 8, y + 2.1, H.z); b.castShadow = b.receiveShadow = true; scene.add(b);
+      const r = new THREE.Mesh(roofGeo(), new THREE.MeshStandardMaterial({ map:ptex('tiles', 1), color:H.id === 'cabin' ? 0x5a3a2a : 0xb85a3a })); r.scale.set(9, 2.4, 9.4); r.rotation.y = Math.PI / 2; r.position.set(H.x - 8, y + 4.2, H.z); scene.add(r); colAdd(H.x - 12.5, H.x - 3.5, H.z - 4, H.z + 4, y + 7, 'house'); } }
+}
+function houseTick() {
+  const h = HERO; if (h.car) return;
+  for (const H of HOUSES) { H.mark.children.forEach(o => { if (o.material) o.material.color.set(JOBS.owned[H.id] ? 0x3ddc84 : 0xffd23f); });
+    if (Math.hypot(h.pos.x - H.x, h.pos.z - H.z) < 3) {
+      if (JOBS.owned[H.id]) showPrompt(`🏠 Your ${H.n}: stash cash here, and you wake up here`, 'house');
+      else { showPrompt(`🏠 Buy the ${H.n} for $${H.price.toLocaleString()}${TOUCH ? '' : ' (E)'}`, 'house'); if (pressed('KeyE')) { if (MONEY.bank < H.price) toast('Not enough money in the bank'); else { MONEY.bank -= H.price; JOBS.owned[H.id] = 1; saveMoney(); saveJobs(); big('🏠 YOURS!', H.n + ': stash cash here, and wake up here'); SFX.cash(); } } }
+      return; } }
+  hidePrompt('house');
+}
+// the nearest place you own to stash cash or wake up at (the garage always counts)
+function safePlaces() { return [WORLD.places.hideout].concat(HOUSES.filter(H => JOBS.owned[H.id])); }
+
+/* ---------- the clothes shop sign and marker ---------- */
+function shopTick() {
+  const S = WORLD.places.clothes, h = HERO; if (!S || h.car) return;
+  if (Math.hypot(h.pos.x - S.x, h.pos.z - S.z) < 3) { showPrompt('👕 Clothes shop' + (TOUCH ? '' : ' (E)'), 'clothes'); if (pressed('KeyE')) { hidePrompt('clothes'); G.state = 'paused'; if (document.pointerLockElement) document.exitPointerLock(); UI.show('clothes'); } }
+  else hidePrompt('clothes');
+}
+function jobsInit() { raceDefs(); houseDefs(); }
+function jobsTick(dt) { if (NETG.room) return; JLSET = false; stuntWatch(); taxiTick(dt); raceTick(dt); houseTick(); shopTick(); if (!JLSET && !$('job').hidden) $('job').hidden = true; }
+
 /* ================= online: play in the same Neon Bay with friends.
    Everyone in a room (a 5-letter code) sends where they are and what they're driving a few times a second
    through the game's Supabase realtime server. Each player has their own police chase; you see your friends
@@ -7556,6 +7710,10 @@ const UI = {
     <p>🔄 <b>Swap</b> between Max and Rosa any time (${TOUCH ? 'tap their names' : '<b>Tab</b>'}). Each has their own wanted level, so swapping is a great escape.</p>
     <p>📖 <b>Story</b>: Dex at the garage (yellow <b>!</b>) has missions to take Neon Bay back from the Vipers. Your choices make you a Hero or an Outlaw, and there are 4 endings.</p>
     <p>🔫 <b>Guns</b>: missions give you new guns. Buy bullets, armor and a silencer at the <b>gun shop</b>. A silencer is quiet: people far away don't hear it, great for sneaking.</p>
+    <p>🚕 <b>Taxi</b>: get in any yellow taxi and passengers start calling. Get them there fast for a tip.</p>
+    <p>⚑ <b>Races</b>: drive into a white flag ring and stop. Downtown Sprint, Highway Ring and Mountain Run.</p>
+    <p>⤴ <b>Stunt jumps</b>: 5 yellow ramps around the map pay $500 the first time you fly off each.</p>
+    <p>👕 <b>Fashion</b> (pink C) changes your hero's clothes and hair. ⌂ <b>Houses</b> for sale: stash cash there and wake up there.</p>
     <p>❤ From 2 stars the police shoot back. If you're taken out you wake up at the hospital and lose the cash you were carrying.</p>
     ${TOUCH ? '' : '<p class="d">Keys: WASD move/drive · mouse look · Shift sprint/boost · Space jump/handbrake · E get in/out, rob · Tab swap hero · click shoot · right-click aim · R reload · Q or 1-8 change gun · C crouch (sneak) · helicopter: W/S tilt, A/D turn, Space up, Ctrl/C down · Esc pause</p>'}</div>
     <button class="big" data-a="back">Back</button></div>`; },
@@ -7573,6 +7731,13 @@ const UI = {
     <div class="panel shop">${SHOP.map(i => row(i.id, i.n, i.d, i.price, i.can(), !i.can() ? 'you have it' : '')).join('')}
     ${ammo.map(k => row(k, AMMO[k].n + ' ×' + AMMO[k].amt, 'You have ' + INV.ammo[k], AMMO[k].price, true)).join('')}</div>
     <button class="big pri" data-a="resume">Done</button></div>`; },
+  s_clothes() { const h = HERO, o = heroOutfit(h), sw = (k, list) => list.map(c => `<button class="sw${o[k] === c ? ' on' : ''}" data-a="cl" data-v="${k}:${c}" style="background:#${c.toString(16).padStart(6, '0')}"></button>`).join('');
+    const body = (o.b || 'm');
+    return `<div class="menu"><div class="logo"><h1 style="font-size:56px">FASHION</h1><small>DRESSING ${esc(h.n.toUpperCase())} · $100 A CHANGE · BANK $${MONEY.bank.toLocaleString()}</small></div>
+    <div class="panel clothes"><p><b>Top</b></p><div class="sws">${sw('shirt', CLOTHES.shirt)}</div><p><b>Trousers</b></p><div class="sws">${sw('pants', CLOTHES.pants)}</div><p><b>Shoes</b></p><div class="sws">${sw('shoes', CLOTHES.shoes)}</div>
+    <p><b>Sleeves</b></p><div class="row">${CLOTHES.sleeve.map(v => `<button data-a="cl" data-v="sleeve:${v}" class="${(o.sleeve || 'long') === v ? 'cy' : ''}">${v === 'long' ? 'Long' : 'Short'}</button>`).join('')}</div>
+    <p><b>Hair</b></p><div class="row">${HAIRS[body].map(v => `<button data-a="cl" data-v="hair:${v}" class="${o.hair === v ? 'cy' : ''}">${v}</button>`).join('')}</div><div class="sws">${sw('hairC', CLOTHES.hairC)}</div></div>
+    <p class="d">Tip: press Tab to swap heroes and dress the other one too.</p><button class="big pri" data-a="resume">Done</button></div>`; },
   s_ending() { const E = ENDINGS[STORY.ending]; return `<div class="menu end"><div class="panel" style="text-align:center"><small class="d" style="letter-spacing:.3em">THE END</small><h1 style="color:${E.c}">${esc(E.t)}</h1><p style="font-size:17px">${esc(E.s)}</p>
     <p class="d">Reward: $${E.cash.toLocaleString()} · Endings found: ${Object.keys(STORY.endings).length} of 4 · Restart the story from the main menu to try another ending.</p></div>
     <button class="big pri" data-a="resume">▶ Keep playing Neon Bay</button></div>`; },
@@ -7589,6 +7754,7 @@ const UI = {
     else if (a === 'swap') { resume(); swapHero(); }
     else if (a === 'quit') quitGame();
     else if (a === 'buy') shopBuy(v);
+    else if (a === 'cl') { const [k, val] = v.split(':'); clothesBuy(k, /^\d+$/.test(val) ? +val : val); }
     else if (a === 'restory') { storyReset(); this.show('menu'); }
   },
 };
@@ -7632,6 +7798,11 @@ function radarDraw() {
   if (P.police) dot(P.police.x, P.police.z, '#3050ff', 10, 'P');
   if (P.guns) dot(P.guns.x, P.guns.z, '#ff5a3d', 10, '⌐');
   if (P.hospital) dot(P.hospital.x, P.hospital.z, '#fff', 10, '+');
+  if (P.clothes) dot(P.clothes.x, P.clothes.z, '#ff6fb3', 10, 'C');
+  for (const r of RACES) dot(r.x, r.z, '#ffffff', 9, '⚑');
+  for (const H of HOUSES) dot(H.x, H.z, JOBS.owned[H.id] ? '#3ddc84' : '#ffd23f', 9, '⌂');
+  if (TAXI.on && TAXI.step) { const t = TAXI.step === 1 ? TAXI.pick : TAXI.drop; dot(t.x, t.z, TAXI.step === 1 ? '#ffd23f' : '#3ddc84', 11, '🚕'); }
+  if (RACE.on && RACE.def) { const c = RACE.def.pts[RACE.i]; if (c) dot(c[0], c[1], '#ffffff', 11, '◎'); }
   for (const e of ENEMIES) if (!e.dead && (e.alert || Math.hypot(e.c.pos.x - p.x, e.c.pos.z - p.z) < 50)) dot(e.c.pos.x, e.c.pos.z, e.boss ? '#57e07a' : '#ff3030', e.boss ? 9 : 6);
   if (MIS && MIS.tgt) dot(MIS.tgt.x, MIS.tgt.z, '#ffd23f', 12, '★');
   else if (!MIS) { const nx = MISSIONS[STORY.q], c = nx && !STORY.ending && CONTACTS[nx.giver]; if (c) dot(c.mx, c.mz, '#ffd23f', 12, '!'); }
@@ -7770,7 +7941,7 @@ function step(dt) {
   }
   // the other hero waits where you left them
   for (const o of HEROES) if (o !== h && !o.car) { o.c.pos.copy(o.pos); animChar(o.c, dt, 0); } else if (o !== h && o.car) { o.c.root.visible = false; carPose(o.car); }
-  laterTick(); trafficTick(dt); pedTick(dt); copTick(dt); heistTick(dt); fxTick(dt); trcTick(dt); regionTick(dt); shellTick(dt); smokeTick(dt); fadeTick(dt); pickupTick(dt); heroHeal(dt); if (typeof storyTick === 'function') storyTick(dt); netTick(dt);
+  laterTick(); trafficTick(dt); pedTick(dt); copTick(dt); heistTick(dt); fxTick(dt); trcTick(dt); regionTick(dt); shellTick(dt); smokeTick(dt); fadeTick(dt); pickupTick(dt); heroHeal(dt); if (typeof storyTick === 'function') storyTick(dt); jobsTick(dt); netTick(dt);
   for (const v of CARS) if (!v.ai && !COPCARS.includes(v) && v !== h.car && (v.dead || (v.T.heli && v.alt > .1))) { if (v.T.heli && !v.dead) heliFly(v, dt, null); carPose(v); }
   touchMode(); camTick(dt); hudTick(dt);
   IN.press.KeyE = false; IN.press.Space = false; IN.press.tJump = false; IN.press.fire = false;

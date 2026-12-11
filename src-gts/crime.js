@@ -40,7 +40,7 @@ function heistTick(dt) {
     else { HEIST.t = Math.max(0, HEIST.t - dt * 2); bar(HEIST.t > 0 ? HEIST.t / s.t : -1); HEIST.alarm = false; }
   } else { if (HEIST.t > 0) { HEIST.t = 0; bar(-1); } if (s && cool) showPrompt(`🔒 Closed for now: come back in ${Math.ceil(HEIST.cool[near] - G.t)} s`, 'heist'); else hidePrompt('heist'); }
   // bring the cash home: stash it at the garage (only when the police aren't chasing you)
-  const Hd = P.hideout; if (Hd && h.cash > 0 && Math.hypot(h.pos.x - Hd.x, h.pos.z - Hd.z) < (h.car ? 6 : 3.5)) {
+  const Hd = safePlaces().find(S => S && Math.hypot(h.pos.x - S.x, h.pos.z - S.z) < (h.car ? 6 : 3.5)); if (Hd && h.cash > 0) {
     if (h.stars > 0) { if (!HEIST.wT || HEIST.wT < G.t) { HEIST.wT = G.t + 3; toast('🚨 Lose the police first, then stash the cash'); } }
     else { MONEY.bank += h.cash; MONEY.heists++; MONEY.best = Math.max(MONEY.best, h.cash); big('STASHED!', '$' + h.cash.toLocaleString() + ' safe in the bank'); h.cash = 0; SFX.cash(); saveMoney(); }
   }

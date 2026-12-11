@@ -34,6 +34,10 @@ const UI = {
     <p>🔄 <b>Swap</b> between Max and Rosa any time (${TOUCH ? 'tap their names' : '<b>Tab</b>'}). Each has their own wanted level, so swapping is a great escape.</p>
     <p>📖 <b>Story</b>: Dex at the garage (yellow <b>!</b>) has missions to take Neon Bay back from the Vipers. Your choices make you a Hero or an Outlaw, and there are 4 endings.</p>
     <p>🔫 <b>Guns</b>: missions give you new guns. Buy bullets, armor and a silencer at the <b>gun shop</b>. A silencer is quiet: people far away don't hear it, great for sneaking.</p>
+    <p>🚕 <b>Taxi</b>: get in any yellow taxi and passengers start calling. Get them there fast for a tip.</p>
+    <p>⚑ <b>Races</b>: drive into a white flag ring and stop. Downtown Sprint, Highway Ring and Mountain Run.</p>
+    <p>⤴ <b>Stunt jumps</b>: 5 yellow ramps around the map pay $500 the first time you fly off each.</p>
+    <p>👕 <b>Fashion</b> (pink C) changes your hero's clothes and hair. ⌂ <b>Houses</b> for sale: stash cash there and wake up there.</p>
     <p>❤ From 2 stars the police shoot back. If you're taken out you wake up at the hospital and lose the cash you were carrying.</p>
     ${TOUCH ? '' : '<p class="d">Keys: WASD move/drive · mouse look · Shift sprint/boost · Space jump/handbrake · E get in/out, rob · Tab swap hero · click shoot · right-click aim · R reload · Q or 1-8 change gun · C crouch (sneak) · helicopter: W/S tilt, A/D turn, Space up, Ctrl/C down · Esc pause</p>'}</div>
     <button class="big" data-a="back">Back</button></div>`; },
@@ -51,6 +55,13 @@ const UI = {
     <div class="panel shop">${SHOP.map(i => row(i.id, i.n, i.d, i.price, i.can(), !i.can() ? 'you have it' : '')).join('')}
     ${ammo.map(k => row(k, AMMO[k].n + ' ×' + AMMO[k].amt, 'You have ' + INV.ammo[k], AMMO[k].price, true)).join('')}</div>
     <button class="big pri" data-a="resume">Done</button></div>`; },
+  s_clothes() { const h = HERO, o = heroOutfit(h), sw = (k, list) => list.map(c => `<button class="sw${o[k] === c ? ' on' : ''}" data-a="cl" data-v="${k}:${c}" style="background:#${c.toString(16).padStart(6, '0')}"></button>`).join('');
+    const body = (o.b || 'm');
+    return `<div class="menu"><div class="logo"><h1 style="font-size:56px">FASHION</h1><small>DRESSING ${esc(h.n.toUpperCase())} · $100 A CHANGE · BANK $${MONEY.bank.toLocaleString()}</small></div>
+    <div class="panel clothes"><p><b>Top</b></p><div class="sws">${sw('shirt', CLOTHES.shirt)}</div><p><b>Trousers</b></p><div class="sws">${sw('pants', CLOTHES.pants)}</div><p><b>Shoes</b></p><div class="sws">${sw('shoes', CLOTHES.shoes)}</div>
+    <p><b>Sleeves</b></p><div class="row">${CLOTHES.sleeve.map(v => `<button data-a="cl" data-v="sleeve:${v}" class="${(o.sleeve || 'long') === v ? 'cy' : ''}">${v === 'long' ? 'Long' : 'Short'}</button>`).join('')}</div>
+    <p><b>Hair</b></p><div class="row">${HAIRS[body].map(v => `<button data-a="cl" data-v="hair:${v}" class="${o.hair === v ? 'cy' : ''}">${v}</button>`).join('')}</div><div class="sws">${sw('hairC', CLOTHES.hairC)}</div></div>
+    <p class="d">Tip: press Tab to swap heroes and dress the other one too.</p><button class="big pri" data-a="resume">Done</button></div>`; },
   s_ending() { const E = ENDINGS[STORY.ending]; return `<div class="menu end"><div class="panel" style="text-align:center"><small class="d" style="letter-spacing:.3em">THE END</small><h1 style="color:${E.c}">${esc(E.t)}</h1><p style="font-size:17px">${esc(E.s)}</p>
     <p class="d">Reward: $${E.cash.toLocaleString()} · Endings found: ${Object.keys(STORY.endings).length} of 4 · Restart the story from the main menu to try another ending.</p></div>
     <button class="big pri" data-a="resume">▶ Keep playing Neon Bay</button></div>`; },
@@ -67,6 +78,7 @@ const UI = {
     else if (a === 'swap') { resume(); swapHero(); }
     else if (a === 'quit') quitGame();
     else if (a === 'buy') shopBuy(v);
+    else if (a === 'cl') { const [k, val] = v.split(':'); clothesBuy(k, /^\d+$/.test(val) ? +val : val); }
     else if (a === 'restory') { storyReset(); this.show('menu'); }
   },
 };
@@ -110,6 +122,11 @@ function radarDraw() {
   if (P.police) dot(P.police.x, P.police.z, '#3050ff', 10, 'P');
   if (P.guns) dot(P.guns.x, P.guns.z, '#ff5a3d', 10, '⌐');
   if (P.hospital) dot(P.hospital.x, P.hospital.z, '#fff', 10, '+');
+  if (P.clothes) dot(P.clothes.x, P.clothes.z, '#ff6fb3', 10, 'C');
+  for (const r of RACES) dot(r.x, r.z, '#ffffff', 9, '⚑');
+  for (const H of HOUSES) dot(H.x, H.z, JOBS.owned[H.id] ? '#3ddc84' : '#ffd23f', 9, '⌂');
+  if (TAXI.on && TAXI.step) { const t = TAXI.step === 1 ? TAXI.pick : TAXI.drop; dot(t.x, t.z, TAXI.step === 1 ? '#ffd23f' : '#3ddc84', 11, '🚕'); }
+  if (RACE.on && RACE.def) { const c = RACE.def.pts[RACE.i]; if (c) dot(c[0], c[1], '#ffffff', 11, '◎'); }
   for (const e of ENEMIES) if (!e.dead && (e.alert || Math.hypot(e.c.pos.x - p.x, e.c.pos.z - p.z) < 50)) dot(e.c.pos.x, e.c.pos.z, e.boss ? '#57e07a' : '#ff3030', e.boss ? 9 : 6);
   if (MIS && MIS.tgt) dot(MIS.tgt.x, MIS.tgt.z, '#ffd23f', 12, '★');
   else if (!MIS) { const nx = MISSIONS[STORY.q], c = nx && !STORY.ending && CONTACTS[nx.giver]; if (c) dot(c.mx, c.mz, '#ffd23f', 12, '!'); }

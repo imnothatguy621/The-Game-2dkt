@@ -4,7 +4,7 @@ D = os.path.dirname(os.path.abspath(__file__)); R = os.path.dirname(D)
 rd = lambda *f: open(os.path.join(*f)).read()
 VD = os.path.join(R, 'src-deadeye', 'vendor')
 VENDOR = ['three.min.js', 'CopyShader.js', 'LuminosityHighPassShader.js', 'EffectComposer.js', 'RenderPass.js', 'ShaderPass.js', 'UnrealBloomPass.js', 'GLTFLoader.js', 'SkeletonUtils.js']
-MODS = ['core.js', 'gfx.js', 'world.js', 'region.js', 'humans.js', 'people.js', 'guns.js', 'real.js', 'cars.js', 'crime.js', 'story.js', 'net.js', 'ui.js', 'boot.js']
+MODS = ['core.js', 'gfx.js', 'world.js', 'region.js', 'humans.js', 'people.js', 'guns.js', 'real.js', 'cars.js', 'crime.js', 'story.js', 'jobs.js', 'net.js', 'ui.js', 'boot.js']
 vendor = '\n'.join(rd(VD, f) for f in VENDOR)
 game = '\n'.join(rd(D, f) for f in MODS)
 social = rd(R, 'src-social', 'social.js') + '\n' + rd(R, 'src-social', 'gate.js')

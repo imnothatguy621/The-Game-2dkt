@@ -89,7 +89,7 @@ function buildBlocks() {
   const conc = new THREE.MeshStandardMaterial({ color:0x9e97a3, roughness:.95 }), curbM = new THREE.MeshStandardMaterial({ color:0x8d8690, roughness:.9 });
   const pav = [], curbs = [];
   // special blocks (block index = column, row)
-  const SPEC = { '5,3':'bank', '2,5':'jewel', '3,2':'police', '6,6':'hideout', '1,1':'park', '6,2':'park', '3,6':'park', '7,4':'beachfront', '5,6':'guns', '6,5':'hospital', '0,6':'turf', '1,0':'office' };
+  const SPEC = { '5,3':'bank', '2,5':'jewel', '3,2':'police', '6,6':'hideout', '1,1':'park', '6,2':'park', '3,6':'park', '7,4':'beachfront', '5,6':'guns', '6,5':'hospital', '0,6':'turf', '1,0':'office', '4,6':'clothes' };
   for (let i = 0; i < L.length - 1; i++) for (let j = 0; j < L.length - 1; j++) {
     const cx = (L[i] + L[i + 1]) / 2, cz = (L[j] + L[j + 1]) / 2, type = SPEC[i + ',' + j] || (Math.abs(cx) < 80 && Math.abs(cz) < 80 ? 'down' : wr() < .12 ? 'park' : 'city');
     const B = { i, j, cx, cz, type, blds:[] }; WORLD.blocks.push(B);
@@ -100,7 +100,7 @@ function buildBlocks() {
       for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const x = cx + a * q, z = cz + b * q; const n = wpick(TALL), bl = placeBuilding(n, x, z, faceTo(x, z, cx, cz), 14); if (bl) B.blds.push(bl); }
       continue;
     }
-    if (['bank', 'jewel', 'police', 'hideout', 'guns', 'hospital', 'turf', 'office'].includes(type)) { buildSpecial(B); continue; }
+    if (['bank', 'jewel', 'police', 'hideout', 'guns', 'hospital', 'turf', 'office', 'clothes'].includes(type)) { buildSpecial(B); continue; }
     for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
       const x = cx + a * q, z = cz + b * q, n = wr() < .3 ? wpick(WIDE) : wpick(SMALL), [w, , d] = bldSize(n), big = Math.max(w, d) * BLD_K > 27;
       const bl = placeBuilding(n, x, z, faceTo(x, z, cx, cz), big ? 27 / Math.max(w, d) : BLD_K); if (bl) { B.blds.push(bl); if (wr() < .35) { const s = wpick(SIGNS); signOn(bl, s[0], s[1]); } }
@@ -145,6 +145,10 @@ function buildSpecial(B) {
   } else if (type === 'guns') {
     const b = placeBuilding('cm-building-c', x, z + 8, 0, 14, 'guns'); signOn(b, 'GUN SHOP', '#ff5a3d', 14);
     const f = frontOf(b, 3); WORLD.places.guns = { x:f.x, z:f.z, b }; const m = ringMark(0xff5a3d); m.position.set(f.x, 0, f.z); scene.add(m);
+    for (const [a, c] of [[-1, -1], [1, -1]]) placeBuilding(wpick(SMALL), x + a * 15, z + c * 15, faceTo(x + a * 15, z + c * 15, cx, cz));
+  } else if (type === 'clothes') {
+    const b = placeBuilding('cm-building-e', x, z + 8, 0, 14, 'clothes'); signOn(b, 'FASHION', '#ff6fb3', 14);
+    const f = frontOf(b, 3); WORLD.places.clothes = { x:f.x, z:f.z, b }; const m = ringMark(0xff6fb3); m.position.set(f.x, 0, f.z); scene.add(m);
     for (const [a, c] of [[-1, -1], [1, -1]]) placeBuilding(wpick(SMALL), x + a * 15, z + c * 15, faceTo(x + a * 15, z + c * 15, cx, cz));
   } else if (type === 'hospital') {
     const b = placeBuilding('cm-building-g', x, z - 8, Math.PI, 16, 'hosp'); signOn(b, 'HOSPITAL', '#ff6f8a', 16);
@@ -220,5 +224,6 @@ function buildWorld() {
   if (WORLD.bushes) instanced('nt-plant_bushLarge', WORLD.bushes, 10);
   // markers at the heist spots and the hideout
   for (const k of ['bank', 'jewel']) { const P = WORLD.places[k]; if (!P) continue; P.mark = ringMark(P.col); P.mark.position.set(P.x, 0, P.z); scene.add(P.mark); }
+  jobsInit();
   const H = WORLD.places.hideout; if (H) { H.mark = ringMark(0xff3fa4); H.mark.position.set(H.x, 0, H.z); scene.add(H.mark); }
 }
