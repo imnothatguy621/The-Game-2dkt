@@ -48,6 +48,7 @@ function step(dt) {
     if (IN.stick) { if (v.T.heli) { thr = -IN.tz; steer = -IN.tx; } else { steer = -IN.tx; if (Math.abs(IN.tz) > .4 && !IN.tbtn.tGas && !IN.tbtn.tBrake) thr = -Math.sign(IN.tz); } }
     const I = { thr, steer:clamp(steer, -1, 1), hb:!!(K.Space || IN.tbtn.tHb), boost:!!(K.ShiftLeft || K.ShiftRight || IN.tbtn.tBoost), up:K.Space || IN.tbtn.tUp ? 1 : 0, down:K.ControlLeft || K.KeyC || IN.tbtn.tDown ? 1 : 0 };
     if (v.T.heli) I.hb = false;
+    carBrakeLights(v, I.thr < 0 || I.hb);
     if (!h.busted && CAM.swap <= 0) carDrive(v, dt, I); carPose(v); h.pos.copy(v.pos); engine(true, v.speed);
     if (pressed('KeyE') && (!v.T.heli || v.alt < 2) && Math.abs(v.speed) < 12) heroExit();
   } else {

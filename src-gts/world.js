@@ -59,18 +59,7 @@ function buildGround() {
   scene.add(hills);
 }
 
-/* ---------- streets ---------- */
-function buildStreets() {
-  const n = WORLD.n, S = WORLD.step, o = -(n - 1) / 2 * S;
-  for (let i = 0; i < n; i++) WORLD.lines.push(o + i * S);
-  const L = WORLD.lines, lo = L[0], hi = L[n - 1], st = [], cr = [];
-  for (const a of L) for (const b of L) cr.push({ x:a, z:b });
-  for (const a of L) for (let i = 0; i < n - 1; i++) for (let k = 1; k < 7; k++) { const t = L[i] + k * 10; st.push({ x:a, z:t, r:0 }); st.push({ x:t, z:a, r:Math.PI / 2 }); }
-  instanced('rd-road-straight', st, 10); instanced('rd-road-crossroad', cr, 10);
-  // crosswalks painted at the junctions
-  WORLD.lo = lo - 5; WORLD.hi = hi + 5;
-}
-// is this point on a road (for traffic and the minimap)
+/* ---------- streets: see buildStreets2 in gfx.js ---------- */
 function onRoad(x, z) { for (const a of WORLD.lines) { if (Math.abs(x - a) < 5 && z > WORLD.lo && z < WORLD.hi) return true; if (Math.abs(z - a) < 5 && x > WORLD.lo && x < WORLD.hi) return true; } return false; }
 
 /* ---------- blocks and buildings ---------- */
@@ -112,9 +101,7 @@ function buildBlocks() {
       const bl = placeBuilding(n, x, z, faceTo(x, z, cx, cz), big ? 27 / Math.max(w, d) : BLD_K); if (bl) { B.blds.push(bl); if (wr() < .35) { const s = wpick(SIGNS); signOn(bl, s[0], s[1]); } }
     }
   }
-  // the pavement slabs every block sits on, with a curb (one merged mesh)
-  const pg = new THREE.BoxGeometry(sideW, .2, sideW); pg.translate(0, .1, 0);
-  const im = new THREE.InstancedMesh(pg, conc, pav.length); const M = new THREE.Matrix4(); pav.forEach((p, k) => { M.makeTranslation(p.x, 0, p.z); im.setMatrixAt(k, M); }); im.receiveShadow = true; scene.add(im);
+  const M = new THREE.Matrix4(); buildPavements();
   // street lamps along every block edge
   const lamps = [];
   for (const B of WORLD.blocks) for (const s of [-1, 1]) for (const t of [-20, 0, 20]) { lamps.push({ x:B.cx + s * 29, z:B.cz + t, r:s > 0 ? -Math.PI / 2 : Math.PI / 2 }); lamps.push({ x:B.cx + t, z:B.cz + s * 29, r:s > 0 ? Math.PI : 0 }); }
@@ -183,7 +170,7 @@ function isSea(x, z) { const P = WORLD.places.pier; if (P && x > P.x0 && x < P.x
 
 /* ---------- build everything ---------- */
 function buildWorld() {
-  wseed = 1234567; for (const k in BLDI) delete BLDI[k]; buildGround(); buildStreets(); buildBlocks(); buildBeach();
+  wseed = 1234567; for (const k in BLDI) delete BLDI[k]; upgradeMaterials(); makeEnv(); buildGround(); buildStreets2(); buildBlocks(); buildBeach(); buildFurniture();
   for (const [n, list] of Object.entries(BLDI)) instanced(n, list, 1, 300);
   for (const [t, list] of Object.entries((WORLD.palms || []).reduce((a, p) => ((a[p.t] = a[p.t] || []).push(p), a), {}))) instanced(t, list, 10);
   if (WORLD.bushes) instanced('nt-plant_bushLarge', WORLD.bushes, 10);

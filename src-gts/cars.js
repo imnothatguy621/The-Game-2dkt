@@ -27,7 +27,7 @@ function carMake(type, x, z, yaw, opts) {
   if (T.cop) { // flashing light bar
     const lb = new THREE.Group(); for (const [x, c] of [[-.35, 0xff2a2a], [.35, 0x2a5aff]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(.6, .18, .3), new THREE.MeshBasicMaterial({ color:c, toneMapped:false })); m.position.x = x; lb.add(m); }
     lb.position.y = T.h + .05; g.add(lb); v.lights = lb; }
-  scene.add(g); v.g = g; CARS.push(v); carPose(v); return v;
+  scene.add(g); v.g = g; carLights(v); CARS.push(v); carPose(v); return v;
 }
 function carRemove(v) { v.g.removeFromParent(); const k = CARS.indexOf(v); if (k >= 0) CARS.splice(k, 1); if (v.driverC) { charRemove(v.driverC); v.driverC = null; } }
 function carPose(v) {
@@ -36,7 +36,7 @@ function carPose(v) {
   if (v.rotor) { v.rotor.rotation.y += (v.alt > .3 || v.driver ? .9 : .05); v.trotor.rotation.x += .8; }
   if (v.lights) { const on = v.siren && ((G.t * 6) | 0) % 2; v.lights.children[0].visible = !v.siren || on; v.lights.children[1].visible = !v.siren || !on; }
   // the AI driver sitting inside
-  if (v.driverC) { const f = carFwd(v); v.driverC.pos.set(v.pos.x + f.x * .1 - Math.cos(v.yaw) * .4, v.pos.y - .55, v.pos.z + f.z * .1 + Math.sin(v.yaw) * .4); v.driverC.yaw = v.yaw + Math.PI; animChar(v.driverC, 0, 0); }
+  if (v.driverC) { const f = carFwd(v); v.driverC.pos.set(v.pos.x + f.x * .1 - Math.cos(v.yaw) * .4, v.pos.y - .15, v.pos.z + f.z * .1 + Math.sin(v.yaw) * .4); v.driverC.yaw = v.yaw + Math.PI; animChar(v.driverC, .016, 0, { hands:true }); }
 }
 const _cf = new V3(), _cr = new V3();
 function carFwd(v) { return _cf.set(-Math.sin(v.yaw), 0, -Math.cos(v.yaw)); }
@@ -148,7 +148,7 @@ function trafficTick(dt) {
     const steer = clamp(angDiff(yawT, v.yaw) * 2 - lat * .12 * (A.ax === 'z' ? -A.dir : A.dir) * 0, -1, 1);
     v.yaw += angDiff(yawT, v.yaw) * Math.min(1, dt * 3);
     if (A.ax === 'z') v.pos.x = lerp(v.pos.x, A.line + laneOff('z', A.dir), Math.min(1, dt * 2.5)); else v.pos.z = lerp(v.pos.z, A.line + laneOff('x', A.dir), Math.min(1, dt * 2.5));
-    v.speed = lerp(v.speed, target, Math.min(1, dt * (target < v.speed ? 4 : 1.2)));
+    v.speed = lerp(v.speed, target, Math.min(1, dt * (target < v.speed ? 4 : 1.2))); carBrakeLights(v, target < v.speed - .4);
     v.pos.x += f.x * v.speed * dt; v.pos.z += f.z * v.speed * dt; v.spin += v.speed * dt / .48;
     if (d < 260) carPose(v);
   }

@@ -36,7 +36,7 @@ function netTick(dt) {
 function netRecv(m) {
   if (!m || typeof m.id !== 'string' || m.id === NETG.id || !Array.isArray(m.p)) return;
   let q = NETG.peers.get(m.id);
-  if (!q) { q = { id:m.id, pos:new V3(...m.p), tgt:new V3(...m.p), yaw:m.y || 0, tyaw:0, c:makeChar(/^[a-i]$/.test(m.sk) ? m.sk : 'a'), car:null, carType:'', t:0, n:'' }; NETG.peers.set(m.id, q); toast('👋 ' + String(m.n || 'A friend').slice(0, 16) + ' is in Neon Bay'); }
+  if (!q) { q = { id:m.id, pos:new V3(...m.p), tgt:new V3(...m.p), yaw:m.y || 0, tyaw:0, c:makeChar(/^(criminal-masculine|skater-feminine|adventurer|skater-masculine|cyborg-feminine|ped-[a-e])$/.test(m.sk) ? m.sk : 'adventurer'), car:null, carType:'', t:0, n:'' }; NETG.peers.set(m.id, q); toast('👋 ' + String(m.n || 'A friend').slice(0, 16) + ' is in Neon Bay'); }
   q.t = performance.now(); q.tgt.set(+m.p[0] || 0, +m.p[1] || 0, +m.p[2] || 0); q.tyaw = +m.y || 0; q.sp = +m.sp || 0; q.dn = !!m.dn; q.bu = !!m.bu;
   const name = String(m.n || 'Player').replace(/[^\w .-]/g, '').slice(0, 16) + (m.st ? ' ' + '★'.repeat(clamp(m.st | 0, 0, 5)) : '');
   if (q.n !== name) { q.n = name; if (q.tag) q.tag.removeFromParent(); q.tag = nameTag(name); scene.add(q.tag); }

@@ -74,7 +74,7 @@ function copCarSpawn(near) {
   for (let k = 0; k < 30; k++) { const ax = Math.random() < .5 ? 'x' : 'z', line = pick(L), along = rnd(WORLD.lo + 8, WORLD.hi - 8); const x = ax === 'z' ? line : along, z = ax === 'z' ? along : line, d = Math.hypot(x - h.x, z - h.z);
     if (d > (near ? 70 : 110) && d < (near ? 160 : 240)) { best = { x, z, yaw:ax === 'z' ? 0 : Math.PI / 2 }; break; } }
   if (!best) return false;
-  const v = carMake('police', best.x, best.z, best.yaw, { cop:true, copCrew:true, siren:true }); v.driverC = makeChar('a', { cop:true, tint:0x8fa6ff }); COPCARS.push(v); return true;
+  const v = carMake('police', best.x, best.z, best.yaw, { cop:true, copCrew:true, siren:true }); v.driverC = makeChar('police', { cop:true }); COPCARS.push(v); return true;
 }
 function copHeli() {
   const h = HERO.pos, a = Math.random() * 6.28, v = carMake('heli', h.x + Math.cos(a) * 200, h.z + Math.sin(a) * 200, 0, { cop:true, copCrew:true }); v.pos.y = 70; v.spool = 1;

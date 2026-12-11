@@ -1,48 +1,65 @@
 /* ================= people: the two heroes, pedestrians and police officers (Kenney Blocky Characters, CC0).
    Nobody bleeds: knocked-down people fall over with dizzy stars and get back up. ================= */
-const CHAR_K = .68;   // the Kenney character is about 2.7 units tall -> about 1.85 m
-const PEOPLE = [], CHARMAT = {};    // everyone walking around (not the heroes)
+const CHAR_K = .58;   // Kenney's animated characters are about 3.1 units tall -> about 1.8 m
+const PEOPLE = [], CHARMAT = {};
+// body type for each outfit (Kenney Animated Characters: Protagonists, CC0)
+const FEM = { 'skater-feminine':1, 'cyborg-feminine':1, 'ped-b':1, 'ped-e':1 };
+function charMat(skin) {
+  if (CHARMAT[skin]) return CHARMAT[skin];
+  const t = TEXL.load(ASSETS.base + 'people/' + skin + '.jpg'); t.encoding = THREE.sRGBEncoding; t.flipY = false; t.anisotropy = 4;
+  return CHARMAT[skin] = new THREE.MeshStandardMaterial({ map:t, roughness:.7, metalness:0, skinning:true });
+}
 function makeChar(skin, opts) {
   opts = opts || {};
-  const root = new THREE.Group(); let body = null;
-  if (ASSETS.char) { body = ASSETS.char.clone(true); const tex = skinTex(skin);
-    const mk = 'm' + skin + (opts.tint || ''), mat = CHARMAT[mk] || (CHARMAT[mk] = new THREE.MeshStandardMaterial({ map:tex, roughness:.72, metalness:0, color:opts.tint || 0xffffff }));
-    body.traverse(o => { if (o.isMesh) { o.material = mat; o.castShadow = renderer.shadowMap.enabled; } });
-    body.scale.setScalar(CHAR_K); root.add(body); }
-  else { body = new THREE.Mesh(new THREE.BoxGeometry(.8, 1.8, .5), new THREE.MeshStandardMaterial({ color:0xff8a3d })); body.position.y = .9; root.add(body); }
-  const P = {}; root.traverse(o => { if (/^(leg-left|leg-right|arm-left|arm-right|head|torso)$/.test(o.name) && !P[o.name]) P[o.name] = o; });
-  // a police hat for officers
-  if (opts.cop && P.head) { const hat = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 4.6, 1.6, 16), new THREE.MeshStandardMaterial({ color:0x1e2a6e, roughness:.6 })); hat.position.y = 8.4; P.head.add(hat);
-    const peak = new THREE.Mesh(new THREE.BoxGeometry(8.2, .4, 3), hat.material); peak.position.set(0, 7.7, 4.4); P.head.add(peak);
-    const badge = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.4, .3), new THREE.MeshBasicMaterial({ color:new THREE.Color(1.6, 1.4, .4), toneMapped:false })); badge.position.set(0, 8.4, 4.5); P.head.add(badge); }
-  // dizzy stars, shown while knocked down
-  const dz = new THREE.Group(); for (let k = 0; k < 3; k++) { const s = new THREE.Mesh(new THREE.OctahedronGeometry(.13), new THREE.MeshBasicMaterial({ color:new THREE.Color(2, 1.8, .3), toneMapped:false })); s.position.set(Math.cos(k * 2.1) * .45, 0, Math.sin(k * 2.1) * .45); dz.add(s); }
-  dz.position.y = 2.1; dz.visible = false; root.add(dz);
+  const root = new THREE.Group(), src = ASSETS.ppl && (ASSETS.ppl.bodies[FEM[skin] ? 'ch-fem' : 'ch-large']);
+  let body, mixer = null, acts = {}, hand = null;
+  if (src) {
+    body = THREE.SkeletonUtils.clone(src); body.scale.setScalar(CHAR_K);
+    body.traverse(o => { if (o.isSkinnedMesh || o.isMesh) { o.material = charMat(skin); o.castShadow = renderer.shadowMap.enabled; o.frustumCulled = false; } if (o.isBone && o.name === 'RightHand') hand = o; });
+    mixer = new THREE.AnimationMixer(body);
+    for (const [k, clip] of Object.entries(ASSETS.ppl.clips)) { const a = mixer.clipAction(clip); acts[k] = a; if (k === 'death' || k === 'jump' || k === 'punch') { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; } }
+    acts.idle.play();
+  } else { body = new THREE.Mesh(new THREE.CapsuleGeometry ? new THREE.CapsuleGeometry(.35, 1.1, 4, 8) : new THREE.CylinderGeometry(.35, .35, 1.8, 10), new THREE.MeshStandardMaterial({ color:0xff8a3d })); body.position.y = .9; }
+  root.add(body);
+  // a police cap for officers
+  if (opts.cop && src) { const head = body.getObjectByName('Head'); if (head) { const capM = new THREE.MeshStandardMaterial({ color:0x18224f, roughness:.55 });
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(.36, .4, .26, 20), capM); cap.position.set(0, .62, .02);
+      const peak = new THREE.Mesh(new THREE.CylinderGeometry(.42, .42, .04, 20, 1, false, -Math.PI / 2.2, Math.PI / 1.1), capM); peak.position.set(0, .5, .06);
+      const badge = new THREE.Mesh(new THREE.CircleGeometry(.07, 12), new THREE.MeshBasicMaterial({ color:new THREE.Color(1.8, 1.5, .5), toneMapped:false })); badge.position.set(0, .64, .37);
+      const g = new THREE.Group(); g.add(cap, peak, badge); g.scale.setScalar(1 / CHAR_K * .58); head.add(g); } }
+  // dizzy stars while knocked down
+  const dz = new THREE.Group(); for (let k = 0; k < 3; k++) { const s = new THREE.Mesh(new THREE.OctahedronGeometry(.11), new THREE.MeshBasicMaterial({ color:new THREE.Color(2, 1.8, .3), toneMapped:false })); s.position.set(Math.cos(k * 2.1) * .4, 0, Math.sin(k * 2.1) * .4); dz.add(s); }
+  dz.visible = false; root.add(dz);
+  // a soft dark patch on the ground under each person (contact shadow)
+  root.add(blobShadow(.7));
   scene.add(root);
-  return { root, body, P, dz, walk:0, pos:new V3(), vel:new V3(), yaw:0, down:0, skin };
+  return { root, body, mixer, acts, cur:'idle', hand, P:{}, dz, pos:new V3(), vel:new V3(), yaw:0, down:0, skin, lod:0 };
 }
+function charPlay(c, k, fade) { if (!c.mixer || c.cur === k || !c.acts[k]) return; const a = c.acts[k], b = c.acts[c.cur]; a.reset(); a.play(); if (b) a.crossFadeFrom(b, fade || .2, false); c.cur = k; }
 function animChar(c, dt, speed, opts) {
-  opts = opts || {}; const P = c.P;
+  opts = opts || {};
   c.root.position.copy(c.pos); c.root.rotation.set(0, c.yaw, 0);
-  if (c.down > 0) {   // knocked down: lying on the ground, stars spinning
-    c.body.rotation.x = lerp(c.body.rotation.x, -Math.PI / 2, Math.min(1, dt * 10)); c.body.position.y = .25; c.dz.visible = true; c.dz.rotation.y += dt * 4; c.dz.position.y = .8;
-    return;
-  }
-  c.body.rotation.x = lerp(c.body.rotation.x, 0, Math.min(1, dt * 8)); c.body.position.y = 0; c.dz.visible = false;
-  c.walk += dt * speed * 1.6; const sw = Math.sin(c.walk) * Math.min(1, speed / 3) * (speed > 6 ? .9 : .6);
-  if (P['leg-left']) { P['leg-left'].rotation.x = sw; P['leg-right'].rotation.x = -sw; }
-  if (P['arm-left']) {
-    if (opts.aim) { P['arm-right'].rotation.x = -1.45; P['arm-left'].rotation.x = -1.2; P['arm-left'].rotation.z = -.4; }
-    else if (opts.hands) { P['arm-right'].rotation.x = P['arm-left'].rotation.x = -2.9; P['arm-left'].rotation.z = 0; }   // hands up (busted)
-    else { P['arm-left'].rotation.x = -sw; P['arm-right'].rotation.x = sw; P['arm-left'].rotation.z = 0; }
-  }
+  let k;
+  if (c.down > 0) { k = 'death'; c.dz.visible = true; c.dz.rotation.y += dt * 4; c.dz.position.y = .7; }
+  else { c.dz.visible = false; k = opts.air ? 'jump' : opts.hands ? 'crouch' : opts.aim && speed < 1 ? 'shoot' : speed < .3 ? 'idle' : speed < 4.8 ? 'walk' : 'run'; }
+  charPlay(c, k, k === 'death' ? .15 : .22);
+  if (c.mixer) { if (k === 'walk' || k === 'run') c.acts[k].timeScale = clamp(speed / (k === 'walk' ? 2.2 : 6.5), .6, 1.6);
+    // people far away animate less often (keeps iPads smooth)
+    const far = camera.position.distanceToSquared(c.pos) > 60 * 60; c.lod = (c.lod || 0) + dt; if (!far || c.lod > .1) { c.mixer.update(c.lod); c.lod = 0; } }
 }
-function charRemove(c) { c.root.removeFromParent(); }
+function charRemove(c) { c.root.removeFromParent(); if (c.mixer) c.mixer.stopAllAction(); }
+// contact shadow: a soft round dark patch
+let BLOBM = null;
+function blobShadow(r) {
+  if (!BLOBM) { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const g = cv.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    BLOBM = new THREE.MeshBasicMaterial({ map:new THREE.CanvasTexture(cv), transparent:true, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-2 }); }
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(r * 2, r * 2), BLOBM); m.rotation.x = -Math.PI / 2; m.position.y = .03; m.renderOrder = 1; return m;
+}
 
 /* ---------- the heroes ---------- */
 const HEROES = [
-  { n:'Max', skin:'d', col:'#ff3fa4', c:null, pos:new V3(), yaw:0, car:null, cash:0, stars:0, starT:0, seen:0, lostT:0 },
-  { n:'Rosa', skin:'f', col:'#2fe6ff', c:null, pos:new V3(), yaw:0, car:null, cash:0, stars:0, starT:0, seen:0, lostT:0 },
+  { n:'Max', skin:'criminal-masculine', col:'#ff3fa4', c:null, pos:new V3(), yaw:0, car:null, cash:0, stars:0, starT:0, seen:0, lostT:0 },
+  { n:'Rosa', skin:'skater-feminine', col:'#2fe6ff', c:null, pos:new V3(), yaw:0, car:null, cash:0, stars:0, starT:0, seen:0, lostT:0 },
 ];
 let HERO = HEROES[0];
 const CAM = { yaw:0, pitch:-.12, dist:5.5, swap:0 };
@@ -55,7 +72,7 @@ function heroesInit() {
   const g = model('blaster-g', 1.1); if (g) { PLAYER.gun = g; g.traverse(o => { if (o.isMesh) o.castShadow = false; }); }
   heroGun();
 }
-function heroGun() { const g = PLAYER.gun; if (!g) return; g.removeFromParent(); const arm = HERO.c && HERO.c.P['arm-right']; if (arm) { arm.add(g); g.position.set(-.2, -1.05, .35); g.rotation.set(Math.PI / 2, Math.PI, 0); g.scale.setScalar(1.1 / CHAR_K); } }
+function heroGun() { const g = PLAYER.gun; if (!g) return; g.removeFromParent(); const hand = HERO.c && HERO.c.hand; if (hand) { hand.add(g); g.position.set(0, .25, .1); g.rotation.set(0, -Math.PI / 2, -Math.PI / 2); g.scale.setScalar(.38 / CHAR_K); } }
 // walking around as the hero
 function heroMove(dt) {
   const h = HERO, c = h.c, V = PLAYER.vel;
@@ -74,7 +91,7 @@ function heroMove(dt) {
   const f = Math.max(floorY(h.pos.x, h.pos.z), -1.2); if (h.pos.y <= f) { h.pos.y = f; V.y = 0; PLAYER.onGround = true; }
   const hs = Math.hypot(V.x, V.z); if (hs > .3) h.yaw = lerp(h.yaw, h.yaw + angDiff(Math.atan2(V.x, V.z), h.yaw), Math.min(1, dt * 12));
   if (PLAYER.aimT > 0) h.yaw = CAM.yaw + Math.PI;   // face where you're aiming
-  c.pos.copy(h.pos); c.yaw = h.yaw; animChar(c, dt, hs, { aim:PLAYER.aimT > 0, hands:h.busted });
+  c.pos.copy(h.pos); c.yaw = h.yaw; animChar(c, dt, hs, { aim:PLAYER.aimT > 0, hands:h.busted, air:!PLAYER.onGround && V.y > -3 });
 }
 // the stun blaster: knocks people down for a few seconds (police too). Shooting people is a crime.
 const BOLTS = [];
@@ -94,7 +111,7 @@ function heroShoot() {
 function boltTick(dt) { for (let i = BOLTS.length - 1; i >= 0; i--) { const b = BOLTS[i]; b.t -= dt; if (b.t <= 0) { b.l.removeFromParent(); b.l.geometry.dispose(); BOLTS.splice(i, 1); } } }
 
 /* ---------- pedestrians: walk round the blocks, run away from trouble ---------- */
-const PED_SKINS = 'abcdefghi'.split('');
+const PED_SKINS = ['adventurer', 'skater-masculine', 'cyborg-feminine', 'ped-a', 'ped-b', 'ped-c', 'ped-d', 'ped-e'];
 function pedSpawn(nearX, nearZ) {
   const cands = WORLD.blocks.filter(B => Math.hypot(B.cx - nearX, B.cz - nearZ) < 220 && Math.hypot(B.cx - nearX, B.cz - nearZ) > 60); if (!cands.length) return;
   const B = pick(cands), side = (Math.random() * 4) | 0, t = rnd(-26, 26), R = 27.5;

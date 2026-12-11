@@ -14,7 +14,7 @@ function saveSet() { try { localStorage.setItem('gts_set', JSON.stringify(SET));
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias:SET.q >= 2, powerPreference:'high-performance' });
 renderer.outputEncoding = THREE.sRGBEncoding; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .92;
-renderer.shadowMap.enabled = SET.q >= 2; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.enabled = SET.q >= 1; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(62, 1, .3, SET.q >= 2 ? 2600 : 1100);   // a shorter view on iPads: far parts of the city fade into the haze
 // golden-hour sky: a gradient dome with a glowing sun
@@ -31,7 +31,7 @@ sky.renderOrder = -10; sky.scale.setScalar(camera.far * .9); sky.frustumCulled =
 scene.fog = new THREE.Fog(0xf2a07a, SET.q >= 2 ? 260 : 200, SET.q >= 2 ? 1500 : 950);
 const hemi = new THREE.HemisphereLight(0xffd7b8, 0x4a3a6a, .75); scene.add(hemi);
 const sunL = new THREE.DirectionalLight(0xffc48a, 2.1); sunL.position.copy(SUN).multiplyScalar(300); scene.add(sunL); scene.add(sunL.target);
-if (renderer.shadowMap.enabled) { sunL.castShadow = true; const s = sunL.shadow; s.mapSize.set(2048, 2048); s.camera.left = s.camera.bottom = -120; s.camera.right = s.camera.top = 120; s.camera.far = 900; s.bias = -.0006; s.normalBias = .04; }
+if (renderer.shadowMap.enabled) { sunL.castShadow = true; const s = sunL.shadow; s.mapSize.set(SET.q >= 2 ? 2048 : 1024, SET.q >= 2 ? 2048 : 1024); s.camera.left = s.camera.bottom = SET.q >= 2 ? -110 : -60; s.camera.right = s.camera.top = SET.q >= 2 ? 110 : 60; s.camera.far = 900; s.bias = -.0006; s.normalBias = .04; }
 // bloom for the neon signs and headlights
 let COMP = null;
 function setupPost() {
@@ -49,10 +49,15 @@ addEventListener('resize', resize);
 const ASSETS = { base:'/models/deadeye/', parts:{}, ready:false, skins:{} };
 function gltf(f) { return new Promise((res, rej) => new THREE.GLTFLoader().load(ASSETS.base + f, res, null, rej)); }
 async function loadAssets(progress) {
-  const files = ['gts.glb', 'cars.glb', 'citykit.glb', 'blasters.glb'];
+  const files = ['gts.glb', 'cars.glb', 'props.glb', 'blasters.glb'];
   let n = 0; const done = () => progress && progress(++n / (files.length + 1));
   const load = f => gltf(f).then(g => { for (const c of g.scene.children) ASSETS.parts[c.name.replace(/_\d+$/, '')] = c; g.scene.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = renderer.shadowMap.enabled; if (o.material.metalness > .5) o.material.metalness = .3; } }); done(); }).catch(e => { console.warn(f, e); done(); });
-  const ch = gltf('chars/character.glb').then(g => { ASSETS.char = g.scene; done(); }).catch(e => { console.warn('char', e); done(); });
+  const ch = gltf('people/people.glb').then(g => { const B = {}; for (const c of g.scene.children) { B[c.name] = c; c.traverse(o => { o.name = o.name.replace(/_\d+$/, ''); }); } const clips = {}; for (const a of g.animations) clips[a.name] = a;
+    // the animation clips move the hips forward and back: keep them in place (the game moves the person)
+    // the loader renamed the repeated bone names in the animation files (Hips_3…): point the tracks back at the real bones
+    for (const a of Object.values(clips)) for (const t of a.tracks) t.name = t.name.replace(/_\d+\./, '.');
+    for (const a of Object.values(clips)) a.tracks = a.tracks.filter(t => !/^Root\.position|^Hips\.position/.test(t.name) || a.name === 'death' || a.name === 'jump' || a.name === 'crouch');
+    ASSETS.ppl = { bodies:B, clips }; done(); }).catch(e => { console.warn('people', e); done(); });
   await Promise.all(files.map(load).concat([ch]));
   ASSETS.ready = true;
 }
@@ -77,7 +82,7 @@ function instanced(name, list, k, patch) {
       // a geometry that shares the model's buffers but has a bounding sphere around this whole patch
       const geo = new THREE.BufferGeometry(); if (p.geo.index) geo.setIndex(p.geo.index); for (const n in p.geo.attributes) geo.setAttribute(n, p.geo.attributes[n]);
       geo.boundingSphere = new THREE.Sphere(new V3(cx, cy, cz), rad + (p.geo.boundingSphere.radius + p.geo.boundingSphere.center.length()) * maxS + 2);
-      const im = new THREE.InstancedMesh(geo, p.mat, L.length); im.castShadow = im.receiveShadow = renderer.shadowMap.enabled;
+      const im = new THREE.InstancedMesh(geo, p.mat, L.length); im.receiveShadow = renderer.shadowMap.enabled; im.castShadow = SET.q >= 2;   // the city casts shadows only on the Best setting
       L.forEach((it, i) => { e.set(0, it.r || 0, 0); q.setFromEuler(e); M.compose(new V3(it.x, it.y || 0, it.z), q, new V3(1, 1, 1).multiplyScalar((it.s || 1) * (k || 1))); S.multiplyMatrices(M, p.m); im.setMatrixAt(i, S); });
       im.instanceMatrix.needsUpdate = true; g.add(im);
     }
