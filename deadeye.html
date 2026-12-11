@@ -5501,6 +5501,7 @@ const saveSet = () => { try { localStorage.setItem('dp_set', JSON.stringify(SET)
 
 const canvas = $('c');
 if (!(() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } })()) { __bootShow('This device or browser has 3D graphics (WebGL) turned off, so the game can\'t start.<br><small>On iPad: Settings → Safari → Advanced → Feature Flags, or try another browser.</small>'); throw new Error('no webgl'); }
+if (THREE.InstancedMesh && !THREE.InstancedMesh.__colFix) { THREE.InstancedMesh.__colFix = 1; THREE.InstancedMesh.prototype.setColorAt = function (i, c) { const n = this.instanceMatrix.count; if (this.instanceColor === null || this.instanceColor.count < n) { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); if (this.instanceColor) a.array.set(this.instanceColor.array); this.instanceColor = a; } c.toArray(this.instanceColor.array, i * 3); }; }   // three r128 sized the colour list by the CURRENT count (0 for pools), which overflowed on Safari
 const renderer = new THREE.WebGLRenderer({ canvas, antialias:SET.q >= 1, powerPreference:'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, SET.q >= 2 ? 2 : SET.q === 1 ? 1.75 : 1));
 renderer.outputEncoding = THREE.sRGBEncoding;

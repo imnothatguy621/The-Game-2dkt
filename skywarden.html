@@ -1515,6 +1515,7 @@ const DEPLOY_LABEL = { gantry:'Gantry', case:'Suitcase', nano:'Nanotech', remote
 
 /* ================= Renderer & scene ================= */
 if (window.__noWebGL) { window.__swShowError('3D graphics (WebGL) are turned off or blocked in this browser.\nChrome: Settings > System > turn on "Use graphics acceleration when available", then restart Chrome.\nOn a school or work device, WebGL may be blocked by the administrator.'); }
+if (THREE.InstancedMesh && !THREE.InstancedMesh.__colFix) { THREE.InstancedMesh.__colFix = 1; THREE.InstancedMesh.prototype.setColorAt = function (i, c) { const n = this.instanceMatrix.count; if (this.instanceColor === null || this.instanceColor.count < n) { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); if (this.instanceColor) a.array.set(this.instanceColor.array); this.instanceColor = a; } c.toArray(this.instanceColor.array, i * 3); }; }   // three r128 sized the colour list by the CURRENT count (0 for pools), which overflowed on Safari
 const renderer = new THREE.WebGLRenderer({ antialias:true, powerPreference:'high-performance' });
 window.__SW_RENDERER = renderer;
 renderer.setPixelRatio(Math.min(devicePixelRatio, isTouch ? 1.5 : 1.75));

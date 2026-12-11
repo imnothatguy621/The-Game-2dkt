@@ -17,7 +17,7 @@ const UI = {
   show(name) { const el = $('ui'); if (!name) { el.hidden = true; el.innerHTML = ''; return; } el.hidden = false; el.innerHTML = this['s_' + name](); this.cur = name;
     el.querySelectorAll('[data-a]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); audioInit(); SFX.click(); this.act(b.dataset.a, b.dataset.v); })); },
   s_notice() { return `<div class="menu"><div class="logo"><h1>GTS</h1><small>NEON BAY</small></div>
-    <div class="panel notice"><h3>Before you play</h3><p>GTS is a <b>cartoon crime game</b> for players about <b>12 and up</b>. You can rob banks, steal cars and get into gunfights with the Vipers gang and the police.</p>
+    <div class="panel notice"><h3>Before you play</h3><p>GTS is a <b>crime game</b> for players about <b>12 and up</b>. You can rob banks, steal cars and get into gunfights with the Vipers gang and the police.</p>
     <p class="d">No blood and no gore: people who are taken out fall over and fade away. Online, you only see your friends' characters (there is no chat).</p></div>
     <button class="big pri" data-a="ok">I understand. Let's go!</button></div>`; },
   s_menu() { return `<div class="menu"><div class="logo"><h1>GTS</h1><small>NEON BAY · COPS &amp; ROBBERS</small></div>

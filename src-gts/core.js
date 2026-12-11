@@ -12,6 +12,7 @@ function saveSet() { try { localStorage.setItem('gts_set', JSON.stringify(SET));
 
 /* ---------- renderer ---------- */
 const canvas = $('c');
+if (THREE.InstancedMesh && !THREE.InstancedMesh.__colFix) { THREE.InstancedMesh.__colFix = 1; THREE.InstancedMesh.prototype.setColorAt = function (i, c) { const n = this.instanceMatrix.count; if (this.instanceColor === null || this.instanceColor.count < n) { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); if (this.instanceColor) a.array.set(this.instanceColor.array); this.instanceColor = a; } c.toArray(this.instanceColor.array, i * 3); }; }   // three r128 sized the colour list by the CURRENT count (0 for pools), which overflowed on Safari
 const renderer = new THREE.WebGLRenderer({ canvas, antialias:SET.q >= 2, powerPreference:'high-performance' });
 renderer.outputEncoding = THREE.sRGBEncoding; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .85;
 renderer.shadowMap.enabled = SET.q >= 1; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
