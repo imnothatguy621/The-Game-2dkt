@@ -1799,8 +1799,8 @@ let composer = null, bloomPass = null;
 function setupComposer() {
   try {
     if (!THREE.EffectComposer || !THREE.UnrealBloomPass || !renderer.getContext) return;
-    { const pr = renderer.getPixelRatio(); const rt = new THREE.WebGLRenderTarget(Math.max(1, innerWidth * pr | 0), Math.max(1, innerHeight * pr | 0), { minFilter:THREE.LinearFilter, magFilter:THREE.LinearFilter, format:THREE.RGBAFormat, stencilBuffer:true });
-      composer = new THREE.EffectComposer(renderer, rt); }
+    { const pr = renderer.getPixelRatio(); const MS = renderer.capabilities.isWebGL2 && THREE.WebGLMultisampleRenderTarget, rt = new (MS || THREE.WebGLRenderTarget)(Math.max(1, innerWidth * pr | 0), Math.max(1, innerHeight * pr | 0), { minFilter:THREE.LinearFilter, magFilter:THREE.LinearFilter, format:THREE.RGBAFormat, stencilBuffer:true });
+      if (MS) rt.samples = 4; composer = new THREE.EffectComposer(renderer, rt); }
     composer.addPass(new THREE.RenderPass(scene, camera));
     bloomPass = new THREE.UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), .8, .5, .62);
     composer.addPass(bloomPass);
@@ -1809,7 +1809,7 @@ function setupComposer() {
 setupComposer();
 if (bloomPass) { const bs = bloomPass.setSize.bind(bloomPass); bloomPass.setSize = (w, h) => bs(Math.max(1, w >> 1), Math.max(1, h >> 1)); }
 // Adaptive quality: tier 2 = shadows + bloom, 1 = bloom, 0 = plain. Resolution scales to hold 60 fps.
-const PERF = { ema:16.7, t:0, calm:0, pr:1, tier:2, prMax:Math.min(devicePixelRatio || 1, isTouch ? 1.15 : 1.35), prMin:.6, shadowsOn:null, fps:60 };
+const PERF = { ema:16.7, t:0, calm:0, pr:1, tier:2, prMax:Math.min(devicePixelRatio || 1, isTouch ? 1.5 : 1.6), prMin:.85, shadowsOn:null, fps:60 };   // sharper: never drops below 0.85x
 function applyRender() {
   renderer.setPixelRatio(PERF.pr); renderer.setSize(innerWidth, innerHeight);
   const sh = PERF.tier >= 2;

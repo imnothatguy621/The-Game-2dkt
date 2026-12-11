@@ -46,10 +46,20 @@ if (renderer.shadowMap.enabled) { sunL.castShadow = true; const s = sunL.shadow;
 let COMP = null;
 function setupPost() {
   if (SET.q < 1 || !THREE.EffectComposer) return;
-  try { COMP = new THREE.EffectComposer(renderer); COMP.addPass(new THREE.RenderPass(scene, camera)); const b = new THREE.UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), .55, .5, .95); COMP.addPass(b); COMP.bloom = b; } catch (e) { COMP = null; }
+  // the scene is drawn into a multisampled target (4x anti-aliasing) so edges stay smooth even with bloom on
+  try { const gl2 = renderer.capabilities.isWebGL2, rt = gl2 && THREE.WebGLMultisampleRenderTarget ? new THREE.WebGLMultisampleRenderTarget(innerWidth, innerHeight, { minFilter:THREE.LinearFilter, magFilter:THREE.LinearFilter, format:THREE.RGBAFormat }) : undefined; if (rt) rt.samples = SET.q >= 2 ? 4 : 2;
+    COMP = new THREE.EffectComposer(renderer, rt); COMP.addPass(new THREE.RenderPass(scene, camera)); const b = new THREE.UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), .55, .5, .95); COMP.addPass(b); COMP.bloom = b; } catch (e) { COMP = null; }
+}
+// sharpness: full resolution up to 2x (1.6x on Balanced), lowered a little only while the device is struggling
+const DYN = { max:Math.min(devicePixelRatio || 1, SET.q >= 2 ? 2 : SET.q === 1 ? 1.6 : 1), pr:0, acc:0, n:0, t:0 }; DYN.pr = DYN.max;
+function dynTick(dt) {
+  DYN.acc += dt; DYN.n++; DYN.t += dt; if (DYN.t < 1.5) return;
+  const avg = DYN.acc / DYN.n; DYN.acc = 0; DYN.n = 0; DYN.t = 0; let pr = DYN.pr;
+  if (avg > 1 / 45) pr = Math.max(Math.min(1, DYN.max), pr - (avg > 1 / 30 ? .15 : .07)); else if (avg < 1 / 57 && pr < DYN.max) pr = Math.min(DYN.max, pr + .05);
+  if (Math.abs(pr - DYN.pr) > .01) { DYN.pr = pr; resize(); }
 }
 function resize() {
-  const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio || 1, MOBILE ? 1.5 : 2) * (SET.q >= 2 ? 1 : .85);
+  const w = innerWidth, h = innerHeight, pr = DYN.pr;
   renderer.setPixelRatio(pr); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
   if (COMP) { COMP.setPixelRatio(pr); COMP.setSize(w, h); }
 }

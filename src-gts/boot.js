@@ -27,7 +27,7 @@ function swapHero() {
 let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  const raw = (now - last) / 1000, dt = Math.min(.05, raw); last = now; if (G.state === 'play' && !window.__noRender && raw < .5) dynTick(raw);
   try { step(dt); } catch (e) { console.error(e); }
   if (SEA.mat) SEA.mat.uniforms.uT.value = now / 1000;
   sky.position.copy(camera.position); sky.material.uniforms.uT.value = G.t;
