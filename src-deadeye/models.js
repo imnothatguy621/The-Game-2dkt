@@ -211,7 +211,7 @@ async function loadAssets() {
   if (!THREE.GLTFLoader) return;
   const L = new THREE.GLTFLoader(), pend = {}, get = f => pend[f] || (pend[f] = new Promise((res, rej) => L.load(ASSETS.base + f, res, null, rej)));
   // start all downloads together so they arrive in parallel; old fallback guns last because blasters cover every gun
-  for (const f of ['blasters.glb', 'citykit.glb', 'props.glb', 'surv.glb', 'bkit.glb']) get(f).catch(() => {});
+  for (const f of ['blasters.glb', 'citykit.glb', 'props.glb', 'surv.glb', 'bkit.glb', 'cars.glb']) get(f).catch(() => {});
   if (gpuTier() === 'high') get('qnat.glb').catch(() => {});
   const charsP = loadChars().catch(e => console.warn('chars', e));
   try {
@@ -232,6 +232,8 @@ async function loadAssets() {
   try { const c = await get('surv.glb'); ASSETS.props = ASSETS.props || {}; for (const n of c.scene.children) ASSETS.props[n.name.replace(/_\d+$/, '')] = n; c.scene.traverse(o => { if (o.geometry) o.geometry.userData.keep = true; if (o.isMesh) { o.material.metalness = 0; o.material.roughness = .8; } }); } catch (e) { console.warn('surv', e); }
   // walls, doorways and roofs for the walk-in houses (Kenney Building Kit, CC0)
   try { const c = await get('bkit.glb'); ASSETS.props = ASSETS.props || {}; for (const n of c.scene.children) ASSETS.props[n.name.replace(/_\d+$/, '')] = n; c.scene.traverse(o => { if (o.geometry) o.geometry.userData.keep = true; if (o.isMesh) { o.material.metalness = 0; o.material.roughness = .85; if (o.material.name === 'colormap') { o.material.map = null; o.material.color.setRGB(.92, .9, .86); o.material.needsUpdate = true; } } });   /* clean painted walls: each house gets its own pastel colour */ } catch (e) { console.warn('bkit', e); }
+  // drivable and parked vehicles, ammo clips and ammo crates (Kenney Car Kit + Blaster Kit, CC0)
+  try { const c = await get('cars.glb'); ASSETS.props = ASSETS.props || {}; for (const n of c.scene.children) ASSETS.props[n.name.replace(/_\d+$/, '')] = n; c.scene.traverse(o => { if (o.geometry) o.geometry.userData.keep = true; if (o.isMesh) { o.material.metalness = 0; o.material.roughness = .55; o.castShadow = SET.shadows; } }); } catch (e) { console.warn('cars', e); }
   // detailed stylized trees, rocks, bushes and ferns for stronger computers (Quaternius Stylized Nature MegaKit, CC0)
   if (gpuTier() === 'high') try { const c = await get('qnat.glb'); for (const n of c.scene.children) ASSETS.props[n.name] = n; c.scene.traverse(o => { if (o.geometry) o.geometry.userData.keep = true; if (o.isMesh) { o.material.metalness = 0; if (o.material.alphaTest) o.material.side = THREE.DoubleSide; } }); } catch (e) { console.warn('qnat', e); }
   ASSETS.ready = true;

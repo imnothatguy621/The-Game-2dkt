@@ -8581,7 +8581,7 @@ function waterReflect() {
   const on = POST.on && WATER.list.length && camera.position.y > WATER.list[0].position.y + .2;
   for (const m of WATER.mats) m.uniforms.uRefl.value = on ? 1 : 0;
   if (!on) return;
-  const w = WATER.list.reduce((a, b) => (b.geometry.parameters.width > a.geometry.parameters.width ? b : a)), h = w.position.y;
+  const wd = m => (m.geometry.parameters && m.geometry.parameters.width) || 0, w = WATER.list.reduce((a, b) => (wd(b) > wd(a) ? b : a)), h = w.position.y;   // the widest water (the sea) is the mirror
   const pr = renderer.getPixelRatio() * .5, W = Math.max(64, innerWidth * pr | 0), H = Math.max(64, innerHeight * pr | 0);
   if (!WATER.rt) WATER.rt = new THREE.WebGLRenderTarget(W, H, { minFilter:THREE.LinearFilter, magFilter:THREE.LinearFilter, type:POST.half ? THREE.HalfFloatType : THREE.UnsignedByteType }); if (!WATER.rt.depthTexture) { WATER.rt.depthTexture = new THREE.DepthTexture(W, H); WATER.rt.depthTexture.type = THREE.UnsignedIntType; }
   if (WATER.rt.width !== W || WATER.rt.height !== H) WATER.rt.setSize(W, H);
@@ -8811,7 +8811,7 @@ async function loadAssets() {
   if (!THREE.GLTFLoader) return;
   const L = new THREE.GLTFLoader(), pend = {}, get = f => pend[f] || (pend[f] = new Promise((res, rej) => L.load(ASSETS.base + f, res, null, rej)));
   // start all downloads together so they arrive in parallel; old fallback guns last because blasters cover every gun
-  for (const f of ['blasters.glb', 'citykit.glb', 'props.glb', 'surv.glb', 'bkit.glb']) get(f).catch(() => {});
+  for (const f of ['blasters.glb', 'citykit.glb', 'props.glb', 'surv.glb', 'bkit.glb', 'cars.glb']) get(f).catch(() => {});
   if (gpuTier() === 'high') get('qnat.glb').catch(() => {});
   const charsP = loadChars().catch(e => console.warn('chars', e));
   try {
@@ -8832,6 +8832,8 @@ async function loadAssets() {
   try { const c = await get('surv.glb'); ASSETS.props = ASSETS.props || {}; for (const n of c.scene.children) ASSETS.props[n.name.replace(/_\d+$/, '')] = n; c.scene.traverse(o => { if (o.geometry) o.geometry.userData.keep = true; if (o.isMesh) { o.material.metalness = 0; o.material.roughness = .8; } }); } catch (e) { console.warn('surv', e); }
   // walls, doorways and roofs for the walk-in houses (Kenney Building Kit, CC0)
   try { const c = await get('bkit.glb'); ASSETS.props = ASSETS.props || {}; for (const n of c.scene.children) ASSETS.props[n.name.replace(/_\d+$/, '')] = n; c.scene.traverse(o => { if (o.geometry) o.geometry.userData.keep = true; if (o.isMesh) { o.material.metalness = 0; o.material.roughness = .85; if (o.material.name === 'colormap') { o.material.map = null; o.material.color.setRGB(.92, .9, .86); o.material.needsUpdate = true; } } });   /* clean painted walls: each house gets its own pastel colour */ } catch (e) { console.warn('bkit', e); }
+  // drivable and parked vehicles, ammo clips and ammo crates (Kenney Car Kit + Blaster Kit, CC0)
+  try { const c = await get('cars.glb'); ASSETS.props = ASSETS.props || {}; for (const n of c.scene.children) ASSETS.props[n.name.replace(/_\d+$/, '')] = n; c.scene.traverse(o => { if (o.geometry) o.geometry.userData.keep = true; if (o.isMesh) { o.material.metalness = 0; o.material.roughness = .55; o.castShadow = SET.shadows; } }); } catch (e) { console.warn('cars', e); }
   // detailed stylized trees, rocks, bushes and ferns for stronger computers (Quaternius Stylized Nature MegaKit, CC0)
   if (gpuTier() === 'high') try { const c = await get('qnat.glb'); for (const n of c.scene.children) ASSETS.props[n.name] = n; c.scene.traverse(o => { if (o.geometry) o.geometry.userData.keep = true; if (o.isMesh) { o.material.metalness = 0; if (o.material.alphaTest) o.material.side = THREE.DoubleSide; } }); } catch (e) { console.warn('qnat', e); }
   ASSETS.ready = true;
@@ -11747,11 +11749,11 @@ function brCarveRiver(h, n, res, H) {
 }
 // the water ribbon along the river
 function brRiverWater() {
-  const P = BR.river.pts, v = [], idx = [], W = 13, y = -.9;
+  const P = BR.river.pts, v = [], idx = [], W = 13, y = 0;
   P.forEach(([x, z], i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1, nx = -dz / L, nz = dx / L;
     v.push(x + nx * W, y, z + nz * W, x - nx * W, y, z - nz * W); if (i) { const k = i * 2; idx.push(k - 2, k, k - 1, k - 1, k, k + 1); } });
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setIndex(idx); g.computeVertexNormals();
-  const m = new THREE.Mesh(g, waterMat(0x2f9be0)); m.userData.water = true; ARENA.add(m); WATER.list.push(m);
+  const m = new THREE.Mesh(g, waterMat(0x2f9be0)); m.position.y = -.9; m.userData.water = true; ARENA.add(m); WATER.list.push(m);
 }
 // a wooden bridge wherever a road crosses the river
 function brBridges() {

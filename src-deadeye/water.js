@@ -89,7 +89,7 @@ function waterReflect() {
   const on = POST.on && WATER.list.length && camera.position.y > WATER.list[0].position.y + .2;
   for (const m of WATER.mats) m.uniforms.uRefl.value = on ? 1 : 0;
   if (!on) return;
-  const w = WATER.list.reduce((a, b) => (b.geometry.parameters.width > a.geometry.parameters.width ? b : a)), h = w.position.y;
+  const wd = m => (m.geometry.parameters && m.geometry.parameters.width) || 0, w = WATER.list.reduce((a, b) => (wd(b) > wd(a) ? b : a)), h = w.position.y;   // the widest water (the sea) is the mirror
   const pr = renderer.getPixelRatio() * .5, W = Math.max(64, innerWidth * pr | 0), H = Math.max(64, innerHeight * pr | 0);
   if (!WATER.rt) WATER.rt = new THREE.WebGLRenderTarget(W, H, { minFilter:THREE.LinearFilter, magFilter:THREE.LinearFilter, type:POST.half ? THREE.HalfFloatType : THREE.UnsignedByteType }); if (!WATER.rt.depthTexture) { WATER.rt.depthTexture = new THREE.DepthTexture(W, H); WATER.rt.depthTexture.type = THREE.UnsignedIntType; }
   if (WATER.rt.width !== W || WATER.rt.height !== H) WATER.rt.setSize(W, H);

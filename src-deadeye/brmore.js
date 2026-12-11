@@ -104,11 +104,11 @@ function brCarveRiver(h, n, res, H) {
 }
 // the water ribbon along the river
 function brRiverWater() {
-  const P = BR.river.pts, v = [], idx = [], W = 13, y = -.9;
+  const P = BR.river.pts, v = [], idx = [], W = 13, y = 0;
   P.forEach(([x, z], i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1, nx = -dz / L, nz = dx / L;
     v.push(x + nx * W, y, z + nz * W, x - nx * W, y, z - nz * W); if (i) { const k = i * 2; idx.push(k - 2, k, k - 1, k - 1, k, k + 1); } });
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setIndex(idx); g.computeVertexNormals();
-  const m = new THREE.Mesh(g, waterMat(0x2f9be0)); m.userData.water = true; ARENA.add(m); WATER.list.push(m);
+  const m = new THREE.Mesh(g, waterMat(0x2f9be0)); m.position.y = -.9; m.userData.water = true; ARENA.add(m); WATER.list.push(m);
 }
 // a wooden bridge wherever a road crosses the river
 function brBridges() {

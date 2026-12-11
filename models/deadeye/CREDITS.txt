@@ -32,3 +32,8 @@ Building Kit by Kenney (www.kenney.nl) — CC0 1.0
   bkit.glb: walls, doorways and flat roofs of the walk-in houses
 Stylized Nature MegaKit by Quaternius (quaternius.com, via opengameart.org) — CC0 1.0
   qnat.glb: trees, pines, rocks, bushes, ferns, flowers (loaded on stronger devices)
+
+cars.glb  "Car Kit" 3.1 by Kenney (www.kenney.nl), CC0 1.0 (public domain)
+          https://opengameart.org/content/car-kit  (SUVs, cars, vans, trucks, a race car, tire/door/bumper debris and a cone; merged and quantized)
+          plus clip-small, clip-large, crate-small, crate-medium and crate-wide from "Blaster Kit" 2.1 by Kenney, CC0 1.0
+          https://opengameart.org/content/blaster-kit  (used for ammo pickups and ammo boxes)
