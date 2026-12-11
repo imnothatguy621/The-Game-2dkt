@@ -190,7 +190,8 @@ let SKIDT = 0; SFX.skid = () => { if (!AC || AC.currentTime < SKIDT) return; SKI
 SFX.reload = () => { beep(500, .04, 'square', .04); setTimeout(() => beep(320, .05, 'square', .05), 350); setTimeout(() => beep(700, .04, 'square', .05), 800); };
 // an engine hum that follows your speed
 const ENG = { o:null, g:null };
-function engine(on, speed) {
+function engine(on, speed, rpm, gear, boost) {
   if (!AC) return; if (!ENG.o) { ENG.o = AC.createOscillator(); ENG.g = AC.createGain(); ENG.o.type = 'sawtooth'; const f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 500; ENG.o.connect(f); f.connect(ENG.g); ENG.g.connect(AC.destination); ENG.g.gain.value = 0; ENG.o.start(); }
-  ENG.g.gain.setTargetAtTime(on ? .035 : 0, AC.currentTime, .1); ENG.o.frequency.setTargetAtTime(45 + Math.abs(speed) * 4, AC.currentTime, .1);
+  const f = rpm != null ? 38 + rpm * 95 + (typeof gear === 'number' ? gear * 7 : 0) : 45 + Math.abs(speed) * 4;
+  ENG.g.gain.setTargetAtTime(on ? (boost ? .05 : .035) : 0, AC.currentTime, .08); ENG.o.frequency.setTargetAtTime(f, AC.currentTime, rpm != null && rpm < .3 ? .03 : .08);
 }

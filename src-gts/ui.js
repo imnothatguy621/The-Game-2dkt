@@ -81,7 +81,7 @@ function hudTick(dt) {
   const st = '★★★★★'.split('').map((s, i) => `<i class="${i < h.stars ? 'on' : ''}">★</i>`).join(''); if ($('stars').dataset.s !== st) { $('stars').innerHTML = st; $('stars').dataset.s = st; }
   const who = HEROES.map((x, i) => `<button class="${x === HERO ? 'on' : ''}" data-h="${i}" style="color:${x.col}">${x.n}${x.stars ? ' ' + '★'.repeat(x.stars) : ''}</button>`).join('');
   if ($('who').dataset.s !== who) { $('who').innerHTML = who; $('who').dataset.s = who; $('who').querySelectorAll('button').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); if (HEROES[+b.dataset.h] !== HERO) swapHero(); })); }
-  const v = h.car; $('veh').hidden = !v; if (v) $('veh').innerHTML = `<b>${Math.round(Math.abs(v.speed) * 3.6)}</b> km/h<br>${v.T.n} · ${'❤'.repeat(Math.max(1, Math.ceil(v.hp / 250)))}${v.T.heli ? ' · ' + Math.round(v.alt) + ' m up' : ''}`;
+  const v = h.car; $('veh').hidden = !v; if (v) { const g = carGear(v), road = !v.T.heli && !v.T.boat; $('veh').innerHTML = `<b>${Math.round(Math.abs(v.speed) * 3.6)}</b> km/h${road ? ` <span class="gear">${g.n}</span>` : ''}<br>${v.T.n} · ${'❤'.repeat(Math.max(1, Math.ceil(v.hp / 250)))}${v.T.heli ? ' · ' + Math.round(v.alt) + ' m up' : ''}${road ? `<div class="nos"><i style="width:${Math.round((v.nitro == null ? 1 : v.nitro) * 100)}%"></i></div><small>${TOUCH ? '🔥 BOOST' : 'Shift'} nitro · ${TOUCH ? 'DRIFT' : 'Space'} drift</small>` : ''}`; }
   $('xh').hidden = !!v || TOUCH && PLAYER.aimT <= 0 || !$('scope').hidden;
   $('hpB').style.width = Math.max(0, h.hp) + '%'; $('arB').style.width = (h.armor || 0) + '%'; $('arB').parentNode.style.visibility = h.armor > 0 ? 'visible' : 'hidden';
   const G = GUNS[INV.cur], w = v ? '' : `${G.icon} ${esc(G.n)}<br><b>${G.mag ? (PLAYER.reload > 0 ? '⟳' : INV.mag[INV.cur]) : ''}</b>${G.mag ? ' / ' + INV.ammo[G.ammo] : ''}<small>${TOUCH ? 'tap to change' : 'Q or 1-8 change · R reload'}</small>`;
@@ -131,10 +131,10 @@ function touchButtons() {
   tbtn('tSprint', '🏃<small>RUN</small>', at(34, 140));
   tbtn('tUse', '✋<small>USE</small>', at(130, 128), () => { IN.press.KeyE = true; });
   // driving
-  tbtn('tGas', 'GAS', at(24, 40) + ';width:96px;height:96px;background:rgba(61,220,132,.55)');
-  tbtn('tBrake', 'BRAKE', at(134, 24) + ';background:rgba(255,90,77,.5)');
-  tbtn('tBoost', '🔥<small>BOOST</small>', at(30, 156));
-  tbtn('tHb', 'DRIFT', at(126, 120));
+  tbtn('tGas', 'GAS', at(24, 40) + ';width:110px;height:110px;background:rgba(61,220,132,.55)');
+  tbtn('tBrake', 'BRAKE', at(148, 24) + ';width:86px;height:86px;background:rgba(255,90,77,.5)');
+  tbtn('tBoost', '🔥<small>BOOST</small>', at(34, 170) + ';width:80px;height:80px;background:rgba(255,140,40,.5)');
+  tbtn('tHb', 'DRIFT', at(140, 128) + ';width:80px;height:80px');
   tbtn('tExit', '🚪<small>OUT</small>', 'right:calc(20px + env(safe-area-inset-right));top:calc(300px + env(safe-area-inset-top));width:62px;height:62px', () => { IN.press.KeyE = true; });
   // helicopter
   tbtn('tUp', '⬆<small>UP</small>', at(24, 140)); tbtn('tDown', '⬇<small>DOWN</small>', at(24, 40));
@@ -156,12 +156,18 @@ function camTick(dt) {
   if (CAM.swap > 0) { CAM.swap -= dt; const t = 1 - CAM.swap / 2.2, from = CAM.from, to = h.car ? h.car.pos : h.pos, k = t < .5 ? t * 2 : 1, j = t < .5 ? 0 : (t - .5) * 2;
     const up = Math.sin(Math.min(1, t * 1.25) * Math.PI) * 260 + 8; camera.position.set(lerp(from.x, to.x, j), up, lerp(from.z, to.z, j) + 20); camera.lookAt(lerp(from.x, to.x, j), 0, lerp(from.z, to.z, j)); return; }
   let target, dist, hgt;
-  if (v) { target = v.pos.clone().setY(v.pos.y + (v.T.heli ? 3 : 1.4)); dist = v.T.heli ? 15 : v.T.boat ? 10 : 8.5; hgt = v.T.heli ? 4 : 2.4;
-    // the view drifts back behind the vehicle while driving
-    const behind = v.yaw + Math.PI; if (Math.abs(v.speed) > 4 && !(IN.lookT > performance.now()) && !(IN.locked && Math.abs(IN.lastMouse || 0) > 0)) CAM.yaw += angDiff(behind, CAM.yaw) * Math.min(1, dt * 1.6);
+  let carFov = 62;
+  if (v) { const sp = Math.abs(v.speed), road = !v.T.heli && !v.T.boat, f = carFwd(v);
+    target = v.pos.clone().setY(v.pos.y + (v.T.heli ? 3 : 1.3)); if (road && v.speed > 0) target.addScaledVector(f, Math.min(sp * .1, 3.5));   // look a little ahead
+    dist = v.T.heli ? 15 : v.T.boat ? 10 : 6.6 + Math.min(3.2, sp * .065); hgt = v.T.heli ? 4 : 1.9 + Math.min(.6, sp * .012);
+    if (road) carFov = 62 + Math.min(18, sp * .36) + (v.boosting ? 7 : 0);
+    // the view swings round behind the vehicle (faster at speed) unless you've just looked around yourself
+    const behind = v.yaw + Math.PI, manual = IN.lookT > performance.now() || IN.locked && Math.abs(IN.lastMouse || 0) > 0;
+    if (Math.abs(v.speed) > 3 && !manual) { CAM.yaw += angDiff(behind, CAM.yaw) * Math.min(1, dt * (2.2 + sp * .06)); if (road) CAM.pitch = lerp(CAM.pitch, -.14, Math.min(1, dt * 2)); }
+    if (road && sp > 30) CAM.shake = Math.max(CAM.shake, (sp - 30) * .002);
   } else { target = h.pos.clone().setY(h.pos.y + 1.5); dist = PLAYER.ads ? 2.3 : PLAYER.aimT > 0 ? 3.8 : 6.8; hgt = PLAYER.ads ? .35 : 1.1; }
   // aiming down the sights zooms in (the sniper rifle a lot); recoil kicks the view up
-  const zoom = !v && PLAYER.ads ? (GUNS[INV.cur].zoom ? 16 : 48) : 62; if (Math.abs(camera.fov - zoom) > .1) { camera.fov = lerp(camera.fov, zoom, Math.min(1, dt * 12)); camera.updateProjectionMatrix(); }
+  const zoom = !v && PLAYER.ads ? (GUNS[INV.cur].zoom ? 16 : 48) : carFov; if (Math.abs(camera.fov - zoom) > .1) { camera.fov = lerp(camera.fov, zoom, Math.min(1, dt * (v ? 3 : 12))); camera.updateProjectionMatrix(); }
   $('scope').hidden = !(PLAYER.ads && GUNS[INV.cur].zoom && camera.fov < 30);
   if (CAM.kick) { CAM.pitch += CAM.kick * .6; CAM.kick *= .6; if (CAM.kick < .001) CAM.kick = 0; }
   const cp = Math.cos(CAM.pitch), off = new V3(Math.sin(CAM.yaw) * cp, -Math.sin(CAM.pitch), Math.cos(CAM.yaw) * cp).multiplyScalar(dist);
@@ -170,7 +176,7 @@ function camTick(dt) {
   // don't go through buildings: pull in if a wall is between
   if (!v || !v.T.heli) for (let k = 1; k <= 4; k++) { const q = target.clone().lerp(want, k / 4); for (const b of colNear(q.x, q.z)) if (b.tag !== 'lamp' && b.tag !== 'tree' && q.x > b.x0 && q.x < b.x1 && q.z > b.z0 && q.z < b.z1 && q.y < b.y1) { want.copy(target.clone().lerp(want, (k - 1) / 4 + .02)); k = 9; break; } }
   want.y = Math.max(want.y, floorY(want.x, want.z) + .4);
-  camera.position.lerp(want, Math.min(1, dt * (v ? 8 : 14)));
+  camera.position.lerp(want, Math.min(1, dt * (v ? 10 : 14)));
   if (CAM.shake > 0) { CAM.shake -= dt; camera.position.x += rnd(-1, 1) * CAM.shake * .4; camera.position.y += rnd(-1, 1) * CAM.shake * .4; }
   camera.lookAt(target.clone().add(side));
   // the sun's shadow box follows you

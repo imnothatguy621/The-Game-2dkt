@@ -92,6 +92,8 @@ body.touch #wpn{right:auto;left:50%;transform:translateX(-50%);bottom:calc(8px +
 .shop .it{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)} .shop .it:first-of-type{border-top:0}
 .shop .it button{min-width:96px;font-weight:900} .shop .it button[disabled]{opacity:.4}
 .end h1{margin:0;font:900 italic clamp(36px,7vw,64px)/1 system-ui;text-align:center}
+#veh .gear{display:inline-block;min-width:22px;text-align:center;border:2px solid var(--cy);border-radius:6px;font:900 14px/18px system-ui;margin-left:6px;color:var(--cy)}
+#veh .nos{height:7px;border-radius:4px;background:rgba(0,0,0,.5);margin-top:5px;overflow:hidden;min-width:150px} #veh .nos i{display:block;height:100%;background:linear-gradient(90deg,#ff7a1a,#ffd23f)} #veh small{display:block;color:var(--dim);font-size:10px;margin-top:3px}
 /* ---------- touch controls ---------- */
 #touch{display:none}
 body.touch #touch{display:block}
@@ -5376,9 +5378,10 @@ let SKIDT = 0; SFX.skid = () => { if (!AC || AC.currentTime < SKIDT) return; SKI
 SFX.reload = () => { beep(500, .04, 'square', .04); setTimeout(() => beep(320, .05, 'square', .05), 350); setTimeout(() => beep(700, .04, 'square', .05), 800); };
 // an engine hum that follows your speed
 const ENG = { o:null, g:null };
-function engine(on, speed) {
+function engine(on, speed, rpm, gear, boost) {
   if (!AC) return; if (!ENG.o) { ENG.o = AC.createOscillator(); ENG.g = AC.createGain(); ENG.o.type = 'sawtooth'; const f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 500; ENG.o.connect(f); f.connect(ENG.g); ENG.g.connect(AC.destination); ENG.g.gain.value = 0; ENG.o.start(); }
-  ENG.g.gain.setTargetAtTime(on ? .035 : 0, AC.currentTime, .1); ENG.o.frequency.setTargetAtTime(45 + Math.abs(speed) * 4, AC.currentTime, .1);
+  const f = rpm != null ? 38 + rpm * 95 + (typeof gear === 'number' ? gear * 7 : 0) : 45 + Math.abs(speed) * 4;
+  ENG.g.gain.setTargetAtTime(on ? (boost ? .05 : .035) : 0, AC.currentTime, .08); ENG.o.frequency.setTargetAtTime(f, AC.currentTime, rpm != null && rpm < .3 ? .03 : .08);
 }
 
 /* ================= GTS graphics: sky reflections, real materials, streets and street furniture.
@@ -6393,6 +6396,7 @@ function carFeel(v, dt, I, rate) {
   const acc = (v.speed - (v.lastSp == null ? v.speed : v.lastSp)) / Math.max(dt, .001); v.lastSp = v.speed;
   v.pitch = lerp(v.pitch || 0, clamp(acc * .0045, -.055, .04), Math.min(1, dt * 5));
   v.roll = lerp(v.roll || 0, T.bike ? 0 : clamp(-rate * v.speed * .011 - v.lat * .006, -.075, .075), Math.min(1, dt * 4));
+  if (v.boosting && Math.random() < dt * 30 && camera.position.distanceTo(v.pos) < 60) { const f = carFwd(v); flash(v.pos.clone().addScaledVector(f, -v.T.hl * 1.02).setY(v.pos.y + .45), false); }
   // sliding: handbrake, big sideways slip or hard braking at speed
   const sp = Math.abs(v.speed), skid = v.pos.y > -.5 && (I && I.hb && sp > 7 || Math.abs(v.lat) > 3.2 || I && I.thr < 0 && v.speed > 13 || I && I.thr > 0 && v.speed < 6 && v.speed > 0 && T.acc > 9 && I.boost);
   if (skid) { skidMark(v); if (Math.random() < dt * 22 && camera.position.distanceTo(v.pos) < 70) tyreSmoke(v); if (v === HERO.car) SFX.skid(); } else v.skidP = null;
@@ -6435,14 +6439,14 @@ function dent(v, wp, force) {
 /* ================= vehicles: cars (Kenney Car Kit), the dirt bike, speedboats and helicopters.
    Traffic drives round the grid in lanes; any car can be taken (that's car theft: the police care). ================= */
 const VT = {
-  sedan:{ n:'Sedan', m:'c-sedan', sc:1.35, max:30, acc:11, grip:7, hw:.95, hl:1.75, h:1.5 },
-  taxi:{ n:'Taxi', m:'c-taxi', sc:1.35, max:30, acc:11, grip:7, hw:.95, hl:1.75, h:1.55 },
-  hatch:{ n:'Hot Hatch', m:'c-hatchback-sports', sc:1.35, max:36, acc:14, grip:8, hw:.95, hl:1.7, h:1.4 },
-  sports:{ n:'Whiplash', m:'c-sedan-sports', sc:1.35, max:44, acc:16, grip:9, hw:.95, hl:1.75, h:1.4 },
-  suv:{ n:'SUV', m:'c-suv', sc:1.45, max:31, acc:11, grip:7, hw:1.05, hl:1.85, h:1.7 },
-  van:{ n:'Van', m:'c-van', sc:1.45, max:26, acc:9, grip:6, hw:1.05, hl:2.0, h:1.9 },
-  police:{ n:'Police Cruiser', m:'c-police', sc:1.35, max:40, acc:15, grip:8.5, hw:.95, hl:1.75, h:1.55, cop:true },
-  bike:{ n:'Dirt Bike', m:'m-bike', sc:.58, max:38, acc:16, grip:6, hw:.45, hl:1.1, h:1.3, bike:true },
+  sedan:{ n:'Sedan', m:'c-sedan', sc:1.35, max:40, acc:13, grip:8, hw:.95, hl:1.75, h:1.5 },
+  taxi:{ n:'Taxi', m:'c-taxi', sc:1.35, max:40, acc:13, grip:8, hw:.95, hl:1.75, h:1.55 },
+  hatch:{ n:'Hot Hatch', m:'c-hatchback-sports', sc:1.35, max:48, acc:17, grip:9, hw:.95, hl:1.7, h:1.4 },
+  sports:{ n:'Whiplash', m:'c-sedan-sports', sc:1.35, max:60, acc:20, grip:10, hw:.95, hl:1.75, h:1.4 },
+  suv:{ n:'SUV', m:'c-suv', sc:1.45, max:42, acc:13, grip:7.5, hw:1.05, hl:1.85, h:1.7 },
+  van:{ n:'Van', m:'c-van', sc:1.45, max:34, acc:10, grip:6.5, hw:1.05, hl:2.0, h:1.9 },
+  police:{ n:'Police Cruiser', m:'c-police', sc:1.35, max:54, acc:18, grip:9.5, hw:.95, hl:1.75, h:1.55, cop:true },
+  bike:{ n:'Dirt Bike', m:'m-bike', sc:.58, max:52, acc:19, grip:7, hw:.45, hl:1.1, h:1.3, bike:true },
   boat:{ n:'Speedboat', m:'w-boat-speed-a', sc:1.5, max:30, acc:10, grip:2.2, hw:1.3, hl:2.5, h:1.6, boat:true },
   heli:{ n:'Helicopter', m:'h-heli', sc:.75, max:42, acc:14, grip:1, hw:1.8, hl:4, h:3, heli:true },
 };
@@ -6483,6 +6487,15 @@ function carPose(v) {
   if (v.driverC) { const f = carFwd(v); v.driverC.pos.set(v.pos.x + f.x * .1 - Math.cos(v.yaw) * .4, v.pos.y - .15, v.pos.z + f.z * .1 + Math.sin(v.yaw) * .4); v.driverC.yaw = v.yaw + Math.PI; animChar(v.driverC, .016, 0, { hands:true }); }
 }
 const _cf = new V3(), _cr = new V3();
+// two cars as rotated rectangles: if they overlap, the shortest push that separates them (pushes car a)
+function obbHit(a, b) {
+  const axes = [], box = v => { const f = new V3(-Math.sin(v.yaw), 0, -Math.cos(v.yaw)), r = new V3(Math.cos(v.yaw), 0, -Math.sin(v.yaw)); return { c:v.pos, f, r, hl:v.T.hl * .92, hw:v.T.hw * .98 }; };
+  const A = box(a), B = box(b); axes.push(A.f, A.r, B.f, B.r); const d = new V3(a.pos.x - b.pos.x, 0, a.pos.z - b.pos.z); let best = 1e9, bax = null;
+  for (const ax of axes) { const ra = A.hl * Math.abs(A.f.dot(ax)) + A.hw * Math.abs(A.r.dot(ax)), rb = B.hl * Math.abs(B.f.dot(ax)) + B.hw * Math.abs(B.r.dot(ax)), dist = d.dot(ax), o = ra + rb - Math.abs(dist); if (o <= 0) return null; if (o < best) { best = o; bax = ax.clone().multiplyScalar(Math.sign(dist) || 1); } }
+  return bax.multiplyScalar(best);
+}
+// a pretend gearbox for the engine sound and the speedometer
+function carGear(v) { if (v.T.heli || v.T.boat) return { n:1, rpm:Math.min(1, Math.abs(v.speed) / v.T.max) }; const top = v.T.max * 1.05, sp = Math.max(0, v.speed), gs = [0, .18, .36, .56, .78, 1.01].map(k => k * top); let n = 1; while (n < 5 && sp > gs[n]) n++; const lo = gs[n - 1], hi = gs[n]; return { n:v.speed < -.3 ? 'R' : n, rpm:clamp((sp - lo) / (hi - lo), 0, 1) * .8 + .2 }; }
 function carFwd(v) { return _cf.set(-Math.sin(v.yaw), 0, -Math.cos(v.yaw)); }
 function carRight(v) { return _cr.set(Math.cos(v.yaw), 0, -Math.sin(v.yaw)); }
 
@@ -6490,27 +6503,52 @@ function carRight(v) { return _cr.set(Math.cos(v.yaw), 0, -Math.sin(v.yaw)); }
 function carDrive(v, dt, I) {
   const T = v.T; if (T.heli) return heliFly(v, dt, I); if (T.boat) return boatSail(v, dt, I);
   const fwd = carFwd(v).clone(), rt = carRight(v).clone();
-  const boost = I && I.boost, max = T.max * (boost ? 1.25 : 1) * (v.hp < 250 ? .6 : 1) * (isSea(v.pos.x, v.pos.z) ? .25 : 1);
-  if (I) { if (I.thr > 0) v.speed += (v.speed < 0 ? T.acc * 2.4 : T.acc * (boost ? 1.5 : 1)) * dt; else if (I.thr < 0) v.speed -= (v.speed > .5 ? T.acc * 2.6 : T.acc * .8) * dt; }
-  if (!I || !I.thr) v.speed *= Math.max(0, 1 - dt * (I && I.hb ? 1.8 : .6));
-  v.speed = clamp(v.speed, -12, max);
-  const sp = Math.abs(v.speed), steer = I ? I.steer : 0; v.steerV = lerp(v.steerV, steer, Math.min(1, dt * 8));
-  const rate = v.steerV * Math.min(1, sp / 5) * (1.8 - Math.min(1, sp / 40)) * (I && I.hb ? 1.6 : 1) * Math.sign(v.speed || 1);
-  v.yaw += rate * dt; if (I && I.hb && sp > 9) v.lat += -rate * v.speed * .35 * dt;
+  // ---- engine, brakes and nitro ----
+  const sp0 = Math.abs(v.speed), wet = isSea(v.pos.x, v.pos.z), hurt = v.hp < 250;
+  if (v.nitro == null) v.nitro = 1;
+  const boost = !!(I && I.boost && v.nitro > .02 && v.speed > 2); if (boost) v.nitro = Math.max(0, v.nitro - dt * .28); else v.nitro = Math.min(1, v.nitro + dt * .07);
+  v.boosting = boost;
+  const max = T.max * (boost ? 1.22 : 1) * (hurt ? .65 : 1) * (wet ? .25 : 1), thr = I ? I.thr || 0 : 0;
+  if (thr > 0) { if (v.speed < -.5) v.speed += 24 * dt * thr;   // braking while rolling backwards
+    else { const pull = Math.max(0, 1 - Math.pow(Math.max(0, v.speed) / max, 2)); v.speed += T.acc * (boost ? 1.55 : 1) * (.5 + .5 * pull) * pull * dt * thr * .8 + (boost ? 3 * dt : 0); } }
+  else if (thr < 0) { if (v.speed > .5) v.speed -= 26 * dt * -thr; else v.speed = Math.max(-11, v.speed - T.acc * .7 * dt * -thr); }
+  // rolling resistance and air drag; the handbrake drags too
+  v.speed -= Math.sign(v.speed) * Math.min(Math.abs(v.speed), (.35 + v.speed * v.speed * .0016 + (I && I.hb ? 7 : 0) + (thr ? 0 : 1.1)) * dt);
+  if (v.speed > max + .5) v.speed = lerp(v.speed, max, Math.min(1, dt * 2));
+  const sp = Math.abs(v.speed);
+  // ---- steering: the faster you go, the less the wheels turn (so it never feels twitchy or spins out) ----
+  const steerIn = I ? clamp(I.steer || 0, -1, 1) : 0;
+  v.steerV = lerp(v.steerV || 0, steerIn, Math.min(1, dt * (Math.abs(steerIn) > Math.abs(v.steerV || 0) ? 7 : 11)));
+  const wheelbase = T.hl * 1.5, maxAng = lerp(T.bike ? .7 : .62, T.bike ? .16 : .11, clamp(sp / 45, 0, 1)), ang = v.steerV * maxAng;
+  const drift = !!(I && I.hb && sp > 8 && !T.bike);
+  let want = v.speed * Math.tan(ang) / wheelbase * (drift ? 1.45 : 1);
+  // tyres can only grip so hard: cap the turn by sideways grip (handbrake lets the back slide out on purpose)
+  const gripA = T.grip * (T.bike ? 1.8 : 2.3) * (wet ? .4 : 1), cap = sp > 1 ? gripA / sp : 9; if (!drift) want = clamp(want, -cap, cap);
+  v.yawRate = lerp(v.yawRate || 0, want, Math.min(1, dt * (drift ? 4 : 9)));
+  const rate = v.yawRate;
+  v.yaw += rate * dt;
+  // sideways slide: grips quickly back to straight, unless you're drifting
+  if (drift) v.lat += -rate * v.speed * .42 * dt;
+  v.lat *= Math.exp(-dt * (drift ? 1.6 : T.grip * 1.4));
+  v.lat = clamp(v.lat, -sp * .7 - 1, sp * .7 + 1);
   carFeel(v, dt, I, rate);
-  v.lat *= Math.max(0, 1 - dt * (I && I.hb ? 1.4 : T.grip));
   v.pos.x += (fwd.x * v.speed + rt.x * v.lat) * dt; v.pos.z += (fwd.z * v.speed + rt.z * v.lat) * dt;
-  // bump into buildings, lamps, palms
-  let hit = false; const hl = T.hl * .62, r = T.hw * .95;
-  for (const k of [1, -1]) { const c = v.pos.clone().addScaledVector(fwd, k * hl), c0 = c.clone(); if (colPush(c, r, v.pos.y + .3)) { v.pos.x += c.x - c0.x; v.pos.z += c.z - c0.z; hit = true; v.hitPt = c0.clone().addScaledVector(fwd, k * T.hl * .45).setY(v.pos.y + .6); } }
+  // ---- hitting things: slide along walls instead of bouncing backwards ----
+  let hit = false, hitN = null; const hl = T.hl * .62, r = T.hw * .95;
+  for (const k of [1, -1, 0]) { const c = v.pos.clone().addScaledVector(fwd, k * hl), c0 = c.clone(); if (colPush(c, r, v.pos.y + .3)) { const d = c.clone().sub(c0); v.pos.x += d.x; v.pos.z += d.z; hit = true; hitN = d.setY(0).normalize(); if (k) v.hitPt = c0.clone().addScaledVector(fwd, k * T.hl * .45).setY(v.pos.y + .6); } }
   // other cars
-  for (const o of CARS) { if (o === v || o.T.heli && o.alt > 1) continue; const dx = v.pos.x - o.pos.x, dz = v.pos.z - o.pos.z, d = Math.hypot(dx, dz), R = T.hl * .8 + o.T.hl * .8; if (d < R && d > .01) { const k = (R - d) / d * .5; v.pos.x += dx * k; v.pos.z += dz * k; if (!o.driver && !o.ai) { o.pos.x -= dx * k; o.pos.z -= dz * k; } else { o.pos.x -= dx * k * .5; o.pos.z -= dz * k * .5; }
-      if (sp > 6) { hit = true; o.speed *= .5; const mid = v.pos.clone().add(o.pos).multiplyScalar(.5).setY(o.pos.y + .6); o.hitPt = mid; v.hitPt = mid.clone(); carHurt(o, sp * 3); if (v === HERO.car && o.cop) {} } } }
-  if (hit) { const imp = Math.abs(v.speed); if (imp > 10) { carHurt(v, (imp - 9) * 9); if (v === HERO.car) { SFX.crash(); CAM.shake = .35; } } v.speed *= -.2; v.lat *= .3; }
+  for (const o of CARS) { if (o === v || o.T.heli && o.alt > 1 || o.T.boat !== T.boat) continue; const dx = v.pos.x - o.pos.x, dz = v.pos.z - o.pos.z; if (dx * dx + dz * dz > 49) continue; const mtv = obbHit(v, o); if (mtv) { v.pos.x += mtv.x * .5; v.pos.z += mtv.z * .5; o.pos.x -= mtv.x * .5; o.pos.z -= mtv.z * .5;
+      if (sp > 6) { hit = true; hitN = mtv.clone().normalize(); const vv = fwd.clone().multiplyScalar(v.speed); o.speed += vv.dot(carFwd(o)) * .45; o.lat += vv.dot(carRight(o)) * .45; const mid = v.pos.clone().add(o.pos).multiplyScalar(.5).setY(o.pos.y + .6); o.hitPt = mid; v.hitPt = mid.clone(); carHurt(o, sp * 3); } } }
+  if (hit && hitN) {
+    const vel = fwd.clone().multiplyScalar(v.speed).addScaledVector(rt, v.lat), into = vel.dot(hitN);
+    if (into < 0) { vel.addScaledVector(hitN, -into * 1.25); vel.multiplyScalar(.93); const imp = -into;
+      if (imp > 9) { carHurt(v, (imp - 8) * 11); if (v === HERO.car) { SFX.crash(); CAM.shake = Math.min(.5, imp * .02); } }
+      v.speed = vel.dot(fwd); v.lat = vel.dot(rt); v.yawRate *= .5; }
+  }
   const f = floorY(v.pos.x, v.pos.z); v.pos.y = lerp(v.pos.y, Math.max(f, -1.2), Math.min(1, dt * 12));
   v.spin += clamp(v.speed / (.3 * T.sc), -22, 22) * dt;   // capped so fast wheels don't strobe backwards
   // people in the way get knocked over (and the driver is in trouble)
-  if (sp > 5) for (const p of PEOPLE.concat(typeof COPS !== 'undefined' ? COPS : [])) { const c = p.c; if (c.down > 0) continue; if (Math.hypot(c.pos.x - v.pos.x, c.pos.z - v.pos.z) < T.hl * .9) { c.down = 6; p.flee = 10; if (v === HERO.car && typeof crimeSeen === 'function') crimeSeen(p.cop ? 2 : 1, c.pos, p.cop ? 'hit a cop' : 'hit someone'); v.speed *= .8; SFX.hit(); } }
+  if (sp > 5) for (const p of PEOPLE.concat(typeof COPS !== 'undefined' ? COPS : [], typeof ENEMIES !== 'undefined' ? ENEMIES : [])) { const c = p.c; if (c.down > 0 || p.dead) continue; if (Math.hypot(c.pos.x - v.pos.x, c.pos.z - v.pos.z) < T.hl * .9) { if (v === HERO.car && typeof hitPerson === 'function') { hitPerson(p, sp * 5, v.pos.clone().addScaledVector(fwd, -3)); if (!p.dead) c.down = 3; } else c.down = 4; p.flee = 10; v.speed *= .85; SFX.hit(); } }
 }
 function boatSail(v, dt, I) {
   const T = v.T, fwd = carFwd(v).clone(), rt = carRight(v).clone();
@@ -7178,7 +7216,7 @@ function hudTick(dt) {
   const st = '★★★★★'.split('').map((s, i) => `<i class="${i < h.stars ? 'on' : ''}">★</i>`).join(''); if ($('stars').dataset.s !== st) { $('stars').innerHTML = st; $('stars').dataset.s = st; }
   const who = HEROES.map((x, i) => `<button class="${x === HERO ? 'on' : ''}" data-h="${i}" style="color:${x.col}">${x.n}${x.stars ? ' ' + '★'.repeat(x.stars) : ''}</button>`).join('');
   if ($('who').dataset.s !== who) { $('who').innerHTML = who; $('who').dataset.s = who; $('who').querySelectorAll('button').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); if (HEROES[+b.dataset.h] !== HERO) swapHero(); })); }
-  const v = h.car; $('veh').hidden = !v; if (v) $('veh').innerHTML = `<b>${Math.round(Math.abs(v.speed) * 3.6)}</b> km/h<br>${v.T.n} · ${'❤'.repeat(Math.max(1, Math.ceil(v.hp / 250)))}${v.T.heli ? ' · ' + Math.round(v.alt) + ' m up' : ''}`;
+  const v = h.car; $('veh').hidden = !v; if (v) { const g = carGear(v), road = !v.T.heli && !v.T.boat; $('veh').innerHTML = `<b>${Math.round(Math.abs(v.speed) * 3.6)}</b> km/h${road ? ` <span class="gear">${g.n}</span>` : ''}<br>${v.T.n} · ${'❤'.repeat(Math.max(1, Math.ceil(v.hp / 250)))}${v.T.heli ? ' · ' + Math.round(v.alt) + ' m up' : ''}${road ? `<div class="nos"><i style="width:${Math.round((v.nitro == null ? 1 : v.nitro) * 100)}%"></i></div><small>${TOUCH ? '🔥 BOOST' : 'Shift'} nitro · ${TOUCH ? 'DRIFT' : 'Space'} drift</small>` : ''}`; }
   $('xh').hidden = !!v || TOUCH && PLAYER.aimT <= 0 || !$('scope').hidden;
   $('hpB').style.width = Math.max(0, h.hp) + '%'; $('arB').style.width = (h.armor || 0) + '%'; $('arB').parentNode.style.visibility = h.armor > 0 ? 'visible' : 'hidden';
   const G = GUNS[INV.cur], w = v ? '' : `${G.icon} ${esc(G.n)}<br><b>${G.mag ? (PLAYER.reload > 0 ? '⟳' : INV.mag[INV.cur]) : ''}</b>${G.mag ? ' / ' + INV.ammo[G.ammo] : ''}<small>${TOUCH ? 'tap to change' : 'Q or 1-8 change · R reload'}</small>`;
@@ -7228,10 +7266,10 @@ function touchButtons() {
   tbtn('tSprint', '🏃<small>RUN</small>', at(34, 140));
   tbtn('tUse', '✋<small>USE</small>', at(130, 128), () => { IN.press.KeyE = true; });
   // driving
-  tbtn('tGas', 'GAS', at(24, 40) + ';width:96px;height:96px;background:rgba(61,220,132,.55)');
-  tbtn('tBrake', 'BRAKE', at(134, 24) + ';background:rgba(255,90,77,.5)');
-  tbtn('tBoost', '🔥<small>BOOST</small>', at(30, 156));
-  tbtn('tHb', 'DRIFT', at(126, 120));
+  tbtn('tGas', 'GAS', at(24, 40) + ';width:110px;height:110px;background:rgba(61,220,132,.55)');
+  tbtn('tBrake', 'BRAKE', at(148, 24) + ';width:86px;height:86px;background:rgba(255,90,77,.5)');
+  tbtn('tBoost', '🔥<small>BOOST</small>', at(34, 170) + ';width:80px;height:80px;background:rgba(255,140,40,.5)');
+  tbtn('tHb', 'DRIFT', at(140, 128) + ';width:80px;height:80px');
   tbtn('tExit', '🚪<small>OUT</small>', 'right:calc(20px + env(safe-area-inset-right));top:calc(300px + env(safe-area-inset-top));width:62px;height:62px', () => { IN.press.KeyE = true; });
   // helicopter
   tbtn('tUp', '⬆<small>UP</small>', at(24, 140)); tbtn('tDown', '⬇<small>DOWN</small>', at(24, 40));
@@ -7253,12 +7291,18 @@ function camTick(dt) {
   if (CAM.swap > 0) { CAM.swap -= dt; const t = 1 - CAM.swap / 2.2, from = CAM.from, to = h.car ? h.car.pos : h.pos, k = t < .5 ? t * 2 : 1, j = t < .5 ? 0 : (t - .5) * 2;
     const up = Math.sin(Math.min(1, t * 1.25) * Math.PI) * 260 + 8; camera.position.set(lerp(from.x, to.x, j), up, lerp(from.z, to.z, j) + 20); camera.lookAt(lerp(from.x, to.x, j), 0, lerp(from.z, to.z, j)); return; }
   let target, dist, hgt;
-  if (v) { target = v.pos.clone().setY(v.pos.y + (v.T.heli ? 3 : 1.4)); dist = v.T.heli ? 15 : v.T.boat ? 10 : 8.5; hgt = v.T.heli ? 4 : 2.4;
-    // the view drifts back behind the vehicle while driving
-    const behind = v.yaw + Math.PI; if (Math.abs(v.speed) > 4 && !(IN.lookT > performance.now()) && !(IN.locked && Math.abs(IN.lastMouse || 0) > 0)) CAM.yaw += angDiff(behind, CAM.yaw) * Math.min(1, dt * 1.6);
+  let carFov = 62;
+  if (v) { const sp = Math.abs(v.speed), road = !v.T.heli && !v.T.boat, f = carFwd(v);
+    target = v.pos.clone().setY(v.pos.y + (v.T.heli ? 3 : 1.3)); if (road && v.speed > 0) target.addScaledVector(f, Math.min(sp * .1, 3.5));   // look a little ahead
+    dist = v.T.heli ? 15 : v.T.boat ? 10 : 6.6 + Math.min(3.2, sp * .065); hgt = v.T.heli ? 4 : 1.9 + Math.min(.6, sp * .012);
+    if (road) carFov = 62 + Math.min(18, sp * .36) + (v.boosting ? 7 : 0);
+    // the view swings round behind the vehicle (faster at speed) unless you've just looked around yourself
+    const behind = v.yaw + Math.PI, manual = IN.lookT > performance.now() || IN.locked && Math.abs(IN.lastMouse || 0) > 0;
+    if (Math.abs(v.speed) > 3 && !manual) { CAM.yaw += angDiff(behind, CAM.yaw) * Math.min(1, dt * (2.2 + sp * .06)); if (road) CAM.pitch = lerp(CAM.pitch, -.14, Math.min(1, dt * 2)); }
+    if (road && sp > 30) CAM.shake = Math.max(CAM.shake, (sp - 30) * .002);
   } else { target = h.pos.clone().setY(h.pos.y + 1.5); dist = PLAYER.ads ? 2.3 : PLAYER.aimT > 0 ? 3.8 : 6.8; hgt = PLAYER.ads ? .35 : 1.1; }
   // aiming down the sights zooms in (the sniper rifle a lot); recoil kicks the view up
-  const zoom = !v && PLAYER.ads ? (GUNS[INV.cur].zoom ? 16 : 48) : 62; if (Math.abs(camera.fov - zoom) > .1) { camera.fov = lerp(camera.fov, zoom, Math.min(1, dt * 12)); camera.updateProjectionMatrix(); }
+  const zoom = !v && PLAYER.ads ? (GUNS[INV.cur].zoom ? 16 : 48) : carFov; if (Math.abs(camera.fov - zoom) > .1) { camera.fov = lerp(camera.fov, zoom, Math.min(1, dt * (v ? 3 : 12))); camera.updateProjectionMatrix(); }
   $('scope').hidden = !(PLAYER.ads && GUNS[INV.cur].zoom && camera.fov < 30);
   if (CAM.kick) { CAM.pitch += CAM.kick * .6; CAM.kick *= .6; if (CAM.kick < .001) CAM.kick = 0; }
   const cp = Math.cos(CAM.pitch), off = new V3(Math.sin(CAM.yaw) * cp, -Math.sin(CAM.pitch), Math.cos(CAM.yaw) * cp).multiplyScalar(dist);
@@ -7267,7 +7311,7 @@ function camTick(dt) {
   // don't go through buildings: pull in if a wall is between
   if (!v || !v.T.heli) for (let k = 1; k <= 4; k++) { const q = target.clone().lerp(want, k / 4); for (const b of colNear(q.x, q.z)) if (b.tag !== 'lamp' && b.tag !== 'tree' && q.x > b.x0 && q.x < b.x1 && q.z > b.z0 && q.z < b.z1 && q.y < b.y1) { want.copy(target.clone().lerp(want, (k - 1) / 4 + .02)); k = 9; break; } }
   want.y = Math.max(want.y, floorY(want.x, want.z) + .4);
-  camera.position.lerp(want, Math.min(1, dt * (v ? 8 : 14)));
+  camera.position.lerp(want, Math.min(1, dt * (v ? 10 : 14)));
   if (CAM.shake > 0) { CAM.shake -= dt; camera.position.x += rnd(-1, 1) * CAM.shake * .4; camera.position.y += rnd(-1, 1) * CAM.shake * .4; }
   camera.lookAt(target.clone().add(side));
   // the sun's shadow box follows you
@@ -7321,11 +7365,12 @@ function step(dt) {
   if (h.car) {
     const K = IN.keys, v = h.car;
     let thr = (K.KeyW || K.ArrowUp || IN.tbtn.tGas ? 1 : 0) - (K.KeyS || K.ArrowDown || IN.tbtn.tBrake ? 1 : 0), steer = (K.KeyA || K.ArrowLeft ? 1 : 0) - (K.KeyD || K.ArrowRight ? 1 : 0);
-    if (IN.stick) { if (v.T.heli) { thr = -IN.tz; steer = -IN.tx; } else { steer = -IN.tx; if (Math.abs(IN.tz) > .4 && !IN.tbtn.tGas && !IN.tbtn.tBrake) thr = -Math.sign(IN.tz); } }
+    // iPad: the stick steers (gentle near the middle, full at the edge); pushing it up drives, pulling it down brakes
+    if (IN.stick) { if (v.T.heli) { thr = -IN.tz; steer = -IN.tx; } else { steer = -Math.sign(IN.tx) * Math.pow(Math.min(1, Math.abs(IN.tx) * 1.15), 1.6); if (Math.abs(IN.tz) > .3 && !IN.tbtn.tGas && !IN.tbtn.tBrake) thr = clamp(-IN.tz * 1.3, -1, 1); } }
     const I = { thr, steer:clamp(steer, -1, 1), hb:!!(K.Space || IN.tbtn.tHb), boost:!!(K.ShiftLeft || K.ShiftRight || IN.tbtn.tBoost), up:K.Space || IN.tbtn.tUp ? 1 : 0, down:K.ControlLeft || K.KeyC || IN.tbtn.tDown ? 1 : 0 };
     if (v.T.heli) I.hb = false;
     carBrakeLights(v, I.thr < 0 || I.hb);
-    if (!h.busted && CAM.swap <= 0) carDrive(v, dt, I); carPose(v); h.pos.copy(v.pos); engine(true, v.speed);
+    if (!h.busted && CAM.swap <= 0) carDrive(v, dt, I); carPose(v); h.pos.copy(v.pos); { const g = carGear(v); engine(true, v.speed, g.rpm, g.n, v.boosting); }
     if (pressed('KeyE') && (!v.T.heli || v.alt < 2) && Math.abs(v.speed) < 12) heroExit();
   } else {
     if (CAM.swap <= 0) heroMove(dt); else animChar(h.c, dt, 0);

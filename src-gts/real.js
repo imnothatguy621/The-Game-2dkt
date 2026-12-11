@@ -46,6 +46,7 @@ function carFeel(v, dt, I, rate) {
   const acc = (v.speed - (v.lastSp == null ? v.speed : v.lastSp)) / Math.max(dt, .001); v.lastSp = v.speed;
   v.pitch = lerp(v.pitch || 0, clamp(acc * .0045, -.055, .04), Math.min(1, dt * 5));
   v.roll = lerp(v.roll || 0, T.bike ? 0 : clamp(-rate * v.speed * .011 - v.lat * .006, -.075, .075), Math.min(1, dt * 4));
+  if (v.boosting && Math.random() < dt * 30 && camera.position.distanceTo(v.pos) < 60) { const f = carFwd(v); flash(v.pos.clone().addScaledVector(f, -v.T.hl * 1.02).setY(v.pos.y + .45), false); }
   // sliding: handbrake, big sideways slip or hard braking at speed
   const sp = Math.abs(v.speed), skid = v.pos.y > -.5 && (I && I.hb && sp > 7 || Math.abs(v.lat) > 3.2 || I && I.thr < 0 && v.speed > 13 || I && I.thr > 0 && v.speed < 6 && v.speed > 0 && T.acc > 9 && I.boost);
   if (skid) { skidMark(v); if (Math.random() < dt * 22 && camera.position.distanceTo(v.pos) < 70) tyreSmoke(v); if (v === HERO.car) SFX.skid(); } else v.skidP = null;

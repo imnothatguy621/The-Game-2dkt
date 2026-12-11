@@ -45,11 +45,12 @@ function step(dt) {
   if (h.car) {
     const K = IN.keys, v = h.car;
     let thr = (K.KeyW || K.ArrowUp || IN.tbtn.tGas ? 1 : 0) - (K.KeyS || K.ArrowDown || IN.tbtn.tBrake ? 1 : 0), steer = (K.KeyA || K.ArrowLeft ? 1 : 0) - (K.KeyD || K.ArrowRight ? 1 : 0);
-    if (IN.stick) { if (v.T.heli) { thr = -IN.tz; steer = -IN.tx; } else { steer = -IN.tx; if (Math.abs(IN.tz) > .4 && !IN.tbtn.tGas && !IN.tbtn.tBrake) thr = -Math.sign(IN.tz); } }
+    // iPad: the stick steers (gentle near the middle, full at the edge); pushing it up drives, pulling it down brakes
+    if (IN.stick) { if (v.T.heli) { thr = -IN.tz; steer = -IN.tx; } else { steer = -Math.sign(IN.tx) * Math.pow(Math.min(1, Math.abs(IN.tx) * 1.15), 1.6); if (Math.abs(IN.tz) > .3 && !IN.tbtn.tGas && !IN.tbtn.tBrake) thr = clamp(-IN.tz * 1.3, -1, 1); } }
     const I = { thr, steer:clamp(steer, -1, 1), hb:!!(K.Space || IN.tbtn.tHb), boost:!!(K.ShiftLeft || K.ShiftRight || IN.tbtn.tBoost), up:K.Space || IN.tbtn.tUp ? 1 : 0, down:K.ControlLeft || K.KeyC || IN.tbtn.tDown ? 1 : 0 };
     if (v.T.heli) I.hb = false;
     carBrakeLights(v, I.thr < 0 || I.hb);
-    if (!h.busted && CAM.swap <= 0) carDrive(v, dt, I); carPose(v); h.pos.copy(v.pos); engine(true, v.speed);
+    if (!h.busted && CAM.swap <= 0) carDrive(v, dt, I); carPose(v); h.pos.copy(v.pos); { const g = carGear(v); engine(true, v.speed, g.rpm, g.n, v.boosting); }
     if (pressed('KeyE') && (!v.T.heli || v.alt < 2) && Math.abs(v.speed) < 12) heroExit();
   } else {
     if (CAM.swap <= 0) heroMove(dt); else animChar(h.c, dt, 0);

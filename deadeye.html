@@ -6277,11 +6277,15 @@ if (TOUCH) {
   let sid = null, ox = 0, oy = 0, lid = null, lx = 0, ly = 0;
   const R = () => knob.offsetWidth / 2;
   const home = () => { knob.style.left = ''; knob.style.top = ''; knob.classList.remove('on'); knob.firstChild.style.transform = ''; };
-  stick.addEventListener('touchstart', e => { const t = e.changedTouches[0]; sid = t.identifier; ox = t.clientX; oy = t.clientY; knob.style.left = ox - R() + 'px'; knob.style.top = oy - R() + 'px'; knob.classList.add('on'); IN.tstick = true; audioInit(); e.preventDefault(); }, { passive:false });
+  // the look area covers the right of the screen: a tap on a HUD button underneath it (hotbar slots, build, map...) goes to that button
+  const under = (x, y) => { for (const el of document.elementsFromPoint(x, y)) { if (el === look || el === stick || look.contains(el) || stick.contains(el)) continue; const b = el.closest && el.closest('[data-bri],button,.brB,a,[data-a]'); if (b && !b.disabled && getComputedStyle(b).pointerEvents !== 'none') return b; if (el.id === 'c' || el.tagName === 'CANVAS') return null; } return null; };
+  const fwd = (e, t) => { const hit = under(t.clientX, t.clientY); if (!hit) return false; e.preventDefault(); const o = { bubbles:true, cancelable:true, clientX:t.clientX, clientY:t.clientY, pointerType:'touch', isPrimary:true }; hit.dispatchEvent(new PointerEvent('pointerdown', o)); hit.dispatchEvent(new PointerEvent('pointerup', o)); hit.dispatchEvent(new MouseEvent('click', o)); return true; };
+  stick.addEventListener('touchstart', e => { const t = e.changedTouches[0]; if (fwd(e, t)) return; sid = t.identifier; ox = t.clientX; oy = t.clientY; knob.style.left = ox - R() + 'px'; knob.style.top = oy - R() + 'px'; knob.classList.add('on'); IN.tstick = true; audioInit(); e.preventDefault(); }, { passive:false });
   stick.addEventListener('touchmove', e => { for (const t of e.changedTouches) if (t.identifier === sid) { const r = R() * .7; let dx = (t.clientX - ox) / r, dy = (t.clientY - oy) / r; const m = Math.hypot(dx, dy); if (m > 1) { dx /= m; dy /= m; } IN.tx = dx; IN.tz = dy; knob.firstChild.style.transform = `translate(${dx * r * .8}px,${dy * r * .8}px)`; } e.preventDefault(); }, { passive:false });
   const sEnd = e => { for (const t of e.changedTouches) if (t.identifier === sid) { sid = null; IN.tstick = false; IN.tx = IN.tz = 0; home(); } };
   stick.addEventListener('touchend', sEnd); stick.addEventListener('touchcancel', sEnd);
-  look.addEventListener('touchstart', e => { const t = e.changedTouches[0]; if (lid == null) { lid = t.identifier; lx = t.clientX; ly = t.clientY; } audioInit(); e.preventDefault(); }, { passive:false });
+  look.addEventListener('touchstart', e => { const t = e.changedTouches[0]; if (fwd(e, t)) return;
+    if (lid == null) { lid = t.identifier; lx = t.clientX; ly = t.clientY; } audioInit(); e.preventDefault(); }, { passive:false });
   look.addEventListener('touchmove', e => { for (const t of e.changedTouches) if (t.identifier === lid) { IN.lookDX += t.clientX - lx; IN.lookDY += t.clientY - ly; lx = t.clientX; ly = t.clientY; } e.preventDefault(); }, { passive:false });
   const lEnd = e => { for (const t of e.changedTouches) if (t.identifier === lid) lid = null; };
   look.addEventListener('touchend', lEnd); look.addEventListener('touchcancel', lEnd);
@@ -13629,9 +13633,9 @@ window.__DP = { G, M, ME, NET, UI, PROG, WEAP, startMatch, leaveMatch, SET };
 (() => {
   const A = window.SOC_ADAPTER; if (!A) return;
   const allowed = /^https?:$/.test(location.protocol) && !/claude\.ai|claudeusercontent/.test(location.host);
-  const GAME_NAMES = { kickoff:'Kickoff Rivals', skywarden:'Skywarden', deadeye:'Deadeye Protocol' };
+  const GAME_NAMES = { kickoff:'Kickoff Rivals', skywarden:'Skywarden', deadeye:'Deadeye Protocol', gts:'GTS' };
   const OTHER = A.game === 'kickoff' ? 'skywarden' : 'kickoff';
-  const URLS = { kickoff:'/', skywarden:'/skywarden', deadeye:'/deadeye' };
+  const URLS = { kickoff:'/', skywarden:'/skywarden', deadeye:'/deadeye', gts:'/gts' };
   const SOC = window.SOC = { user:null, name:'', sb:null, list:[], invites:[], seen:new Set(), tab:'friends', open:false, lastFriendsT:0 };
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 
@@ -14019,7 +14023,7 @@ window.__DP = { G, M, ME, NET, UI, PROG, WEAP, startMatch, leaveMatch, SET };
   const allowed = /^https?:$/.test(location.protocol) && !/claude\.ai|claudeusercontent/.test(host);
   const dev = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(host);           // local testing stays open
   if (!allowed || dev) return;
-  const NAMES = { kickoff:'Kickoff Rivals', skywarden:'Skywarden', deadeye:'Deadeye Protocol' };
+  const NAMES = { kickoff:'Kickoff Rivals', skywarden:'Skywarden', deadeye:'Deadeye Protocol', gts:'GTS' };
   const GAME = NAMES[A.game] || 'Kickoff Rivals';
   const OTHERS = Object.keys(NAMES).filter(k => k !== A.game).map(k => NAMES[k]).join(' and ');
 
