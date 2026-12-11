@@ -3,7 +3,7 @@
 // - when a game page opens online, every file that game needs (models, textures, people...) is saved in the background
 //   from offline.json, so modes and maps you haven't opened yet still work offline later
 // - files are kept between updates (they refresh in the background), so a new version doesn't wipe your offline games
-const VERSION = 'sw-2026-12-11j';
+const VERSION = 'sw-2026-12-11k';
 const PAGES = 'gs-pages', FILES = 'gs-files';
 const CORE = ['/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/offline.json'];
 const CDN = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js';
@@ -14,6 +14,8 @@ self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Pr
 
 // save everything one game needs (only what isn't saved yet), plus all the game pages so the hub links work offline
 const busy = {};
+// a page that came through a redirect can't be handed back for a navigation, so keep a clean copy
+const clean = async r => r && r.redirected ? new Response(await r.blob(), { status:r.status, statusText:r.statusText, headers:r.headers }) : r;
 async function saveGame(game) {
   if (!game || busy[game]) return; busy[game] = true;
   try {
@@ -23,7 +25,7 @@ async function saveGame(game) {
     for (let i = 0; i < want.length; i += 6) await Promise.all(want.slice(i, i + 6).map(async u => {
       const isPage = !/\.[a-z0-9]+$/i.test(new URL(u, self.location.origin).pathname) || /\.html$/.test(u);
       const c = isPage ? pc : fc; if (!isPage && await c.match(u)) return;
-      try { const r = await fetch(u, { cache:'no-cache' }); if (r && (r.ok || r.type === 'opaque')) await c.put(u, r); } catch (e) {}
+      try { const r = await fetch(u, { cache:'no-cache' }); if (r && (r.ok || r.type === 'opaque')) await c.put(u, await clean(r)); } catch (e) {}
     }));
   } catch (e) {} finally { busy[game] = false; }
 }
@@ -31,7 +33,7 @@ self.addEventListener('message', e => {
   if (!(e.data && e.data.t === 'save-offline')) return;
   // the page that asked was opened before this worker was watching: save it too
   const src = e.source && e.source.url ? new URL(e.source.url) : null, page = src && src.origin === self.location.origin ? src.origin + src.pathname : null;
-  e.waitUntil(Promise.all([saveGame(e.data.game), page ? fetch(page).then(r => r.ok && caches.open(PAGES).then(c => c.put(page, r))).catch(() => {}) : null]));
+  e.waitUntil(Promise.all([saveGame(e.data.game), page ? fetch(page).then(async r => r.ok && caches.open(PAGES).then(async c => c.put(page, await clean(r)))).catch(() => {}) : null]));
 });
 
 self.addEventListener('fetch', e => {
@@ -45,7 +47,7 @@ self.addEventListener('fetch', e => {
     e.respondWith(new Promise(res => {
       let done = false; const fall = () => caches.match(r, { ignoreSearch:true, cacheName:PAGES }).then(m => m || caches.match(u.pathname.replace(/\.html$/, ''), { cacheName:PAGES })).then(m => { if (m && !done) { done = true; res(m); } });
       const t = setTimeout(fall, 8000);
-      fetch(r).then(net => { clearTimeout(t); if (net && net.ok) { const cp = net.clone(); caches.open(PAGES).then(c => c.put(r, cp)); } if (!done) { done = true; res(net); } })
+      fetch(r).then(net => { clearTimeout(t); if (net && net.ok) { const cp = net.clone(); caches.open(PAGES).then(async c => c.put(r, await clean(cp))); } if (!done) { done = true; res(net); } })
         .catch(() => { clearTimeout(t); fall().then(() => { if (!done) { done = true; res(Response.error()); } }); });
     }));
     if (game) e.waitUntil(new Promise(ok => setTimeout(ok, 4000)).then(() => saveGame(game)));   // after the page has started loading
