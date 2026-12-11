@@ -6190,7 +6190,7 @@ function buildAirport() {
 function regionTick(dt) {
   const F = REG.fly; if (!F) return; F.t = (F.t + dt) % 120; const t = F.t, R = REG.runway, m = F.m;
   // 0-20 s: sit at the end of the runway; 20-40: roll and lift off; 40-70: climb away; then hidden until next time
-  let x = R.x0 + 30, y = 3.2, pitch = 0; m.visible = t < 70;
+  let x = R.x0 + 30, y = 3.2, pitch = 0; m.visible = t < 70 && !F.down;
   if (t > 20) { const u = t - 20; x = R.x0 + 30 + .5 * 3.4 * u * u; if (x > R.x0 + 380) { const k = x - (R.x0 + 380); y = 3.2 + k * k * .0016 + k * .05; pitch = Math.min(.22, k * .002); } }
   m.position.set(x, y, R.z); m.rotation.set(0, Math.PI / 2, 0); m.rotateX(-pitch);
   if (t > 20 && t < 45 && camera.position.distanceTo(m.position) < 260) engineRoar(Math.max(0, 1 - camera.position.distanceTo(m.position) / 260));
@@ -6646,6 +6646,7 @@ function heroShoot() {
         if (cp.addScaledVector(dir, -t).length() < r) { best = p; bt = t; head = hd && c.down <= 0; break; } } }
     // cars in the way take the hit (and stop it)
     let car = null; for (const v of CARS) { if (v.dead || v === h.car) continue; const cp = _ta.copy(v.pos).setY(v.pos.y + .8).sub(from), t = cp.dot(dir); if (t < 0 || t > bt) continue; if (cp.addScaledVector(dir, -t).length() < v.T.hw * 1.1) { car = v; bt = t; best = null; } }
+    { const pb = planeShot(from, dir, bt, G.dmg); if (pb < bt) { bt = pb; best = null; car = null; } }
     const end = from.clone().addScaledVector(dir, bt);
     tracer(muz, end, G.sil);
     if (best) hitPerson(best, G.dmg * (head ? 2.2 : 1) * (G.pellets && bt > 15 ? .5 : 1), h.pos, head);
@@ -7332,7 +7333,7 @@ function bust() {
    Seven missions from Dex (and one from Detective Reyes). Choices add up to Hero or Outlaw, then a final choice: four endings. ================= */
 const STORY = { q:0, karma:0, ending:null, endings:{} };
 try { Object.assign(STORY, JSON.parse(localStorage.getItem('gts_story') || '{}')); } catch (e) {}
-function saveStory() { try { localStorage.setItem('gts_story', JSON.stringify({ q:STORY.q, karma:STORY.karma, ending:STORY.ending, endings:STORY.endings })); } catch (e) {} }
+function saveStory() { try { localStorage.setItem('gts_story', JSON.stringify({ q:STORY.q, karma:STORY.karma, ending:STORY.ending, done2:STORY.done2, endings:STORY.endings })); } catch (e) {} }
 const ENEMIES = [], CONTACTS = {};
 let MIS = null;   // the mission being played: { d:def, s:step, t, ... }
 const WHO = { Dex:['🔧', '#ff8a3d'], Max:['😎', '#ff3fa4'], Rosa:['🛹', '#2fe6ff'], Reyes:['👮', '#6f95ff'], Lenny:['🐀', '#b8b0a0'], Serpent:['🐍', '#57e07a'] };
@@ -7533,7 +7534,7 @@ const ENDINGS = {
   escape:{ t:'SUNSET ESCAPE', c:'#ff8a3d', cash:8000, s:'With Serpent\'s money in a duffel bag, Max and Rosa fly off over the sea into the sunset. Somewhere far away, a quiet beach is waiting.' },
 };
 function ending(k) {
-  const E = ENDINGS[k]; STORY.ending = k; STORY.endings[k] = 1; STORY.q = MISSIONS.length; MONEY.bank += E.cash; saveMoney(); saveStory();
+  const E = ENDINGS[k]; STORY.ending = k; STORY.endings[k] = 1; STORY.q = CH1;   // chapter 2 opens up next MONEY.bank += E.cash; saveMoney(); saveStory();
   if (MIS) misEnd(); enemiesClear(); $('boss').hidden = true; for (const id in CONTACTS) { CONTACTS[id].mark.visible = false; CONTACTS[id].ex.visible = false; }
   G.state = 'paused'; if (document.pointerLockElement) document.exitPointerLock(); UI.show('ending');
 }
@@ -7558,19 +7559,19 @@ function storyTick(dt) {
   enemyTick(dt);
   // the contacts stand still and the next mission's marker glows
   const next = MISSIONS[STORY.q], h = HERO;
-  for (const id in CONTACTS) { const p = CONTACTS[id], on = !MIS && next && next.giver === id && !STORY.ending; p.mark.visible = p.ex.visible = on; p.ex.position.y = 3.1 + Math.sin(G.t * 3) * .1;
+  for (const id in CONTACTS) { const p = CONTACTS[id], on = !MIS && next && next.giver === id && !STORY.done2; p.mark.visible = p.ex.visible = on; p.ex.position.y = 3.1 + Math.sin(G.t * 3) * .1;
     animChar(p.c, dt, 0);
     if (on && !h.car && Math.hypot(h.pos.x - p.mx, h.pos.z - p.mz) < 3) {
       if (h.stars > 0) showPrompt('🚨 Lose the police first', 'story');
       else { showPrompt(`📖 Mission: ${next.n}${TOUCH ? '' : ' (E)'}`, 'story'); if (pressed('KeyE')) { hidePrompt('story'); misStart(next); } }
     } else hidePrompt('story'); }
   if (MIS) MIS.d.tick(MIS, dt);
-  else if (!STORY.ending && next) { const c = CONTACTS[next.giver]; if (c && G.t > 3) { const o = $('obj'); o.hidden = false; const t = `Next mission: see ${next.giver} (yellow ! on the map)`; if (o.dataset.t !== t) { o.dataset.t = t; o.innerHTML = '<small>STORY ' + (STORY.q + 1) + '/' + MISSIONS.length + '</small>' + esc(t); } } }
+  else if (!STORY.done2 && next) { const c = CONTACTS[next.giver]; if (c && G.t > 3) { const o = $('obj'); o.hidden = false; const t = `Next mission: see ${next.giver} (yellow ! on the map)`; if (o.dataset.t !== t) { o.dataset.t = t; o.innerHTML = '<small>STORY ' + (STORY.q + 1) + '/' + MISSIONS.length + '</small>' + esc(t); } } }
   else $('obj').hidden = true;
   // the gun shop
   const S = WORLD.places.guns; if (S && !h.car) { if (Math.hypot(h.pos.x - S.x, h.pos.z - S.z) < 3) { showPrompt(h.stars ? '🚨 The shop won\'t serve you with the police after you' : '🔫 Gun shop' + (TOUCH ? '' : ' (E)'), 'shop'); if (!h.stars && pressed('KeyE')) { hidePrompt('shop'); openShop(); } } else hidePrompt('shop'); }
 }
-function storyReset() { STORY.q = 0; STORY.karma = 0; STORY.ending = null; saveStory(); }
+function storyReset() { STORY.q = 0; STORY.karma = 0; STORY.ending = null; STORY.done2 = null; saveStory(); }
 
 /* ---------- the gun shop ---------- */
 const SHOP = [
@@ -7588,6 +7589,118 @@ function shopBuy(id) {
   else return;
   if (MONEY.bank < price) { toast('Not enough money in the bank'); SFX.click(); return; }
   MONEY.bank -= price; fn(); saveMoney(); saveInv(); SFX.cash(); UI.show('shop');
+}
+
+/* ================= Chapter 2: The Collector. Serpent was only a middleman; the real boss smuggles through the airport.
+   Five missions in the new parts of the map, and two more endings. ================= */
+const CH1 = 7;   // missions in chapter 1
+// a simple driver for mission cars: aim at a point, keep to a speed
+function aiDrive(v, dt, tx, tz, maxSp) {
+  const dx = tx - v.pos.x, dz = tz - v.pos.z, d = angDiff(Math.atan2(-dx, -dz), v.yaw);
+  carDrive(v, dt, { thr:v.speed < maxSp * (Math.abs(d) > .5 ? .55 : 1) ? 1 : -.2, steer:clamp(d * 2.2, -1, 1), hb:false, boost:false }); carPose(v);
+  return Math.hypot(dx, dz);
+}
+const sayReyes = t => ({ w:'Reyes', t });
+WHO.Collector = ['🎩', '#c9a0ff'];
+const HQ = { x:-507, z:163 };
+MISSIONS.push(
+  { n:'House Party', giver:'Dex', ch:2,
+    intro:() => [sayDex('Bad news. Serpent was only a middleman. Somebody bigger was paying him.'), sayDex('They call him The Collector. Nobody has ever seen his face.'), sayRosa('Then let\'s go find it.'),
+      sayDex('His crew is hiding in a house out in the suburbs. Clear them out and search the place.')],
+    start(M) { const kinds = ['rusher', 'rusher', 'heavy', null, null, null];
+      kinds.forEach((k, i) => { const x = HQ.x + rnd(-14, 14), z = HQ.z + rnd(-14, 14); if (k) spawnKind(k, x, z, { grp:'hq' }); else spawnViper(x, z, { grp:'hq', gun:pick(['smg', 'pistol']) }); }); },
+    tick(M) { const n = left('hq');
+      if (n) { obj(`Clear out The Collector's crew in the suburbs (${n} left)`); M.tgt = HQ; return; }
+      if (!M.mk) { M.mk = markAt(0xffd23f, HQ.x - 6, HQ.z); }
+      obj('Search the house'); M.tgt = { x:HQ.x - 6, z:HQ.z };
+      if (!HERO.car && Math.hypot(HERO.pos.x - HQ.x + 6, HERO.pos.z - HQ.z) < 2.5) misWin(M); },
+    end(M) { if (M.mk) M.mk.removeFromParent(); },
+    outro:() => [me('A map of the airport... with a cargo plane circled.'), sayDex('He\'s shipping something out. And a courier is taking the papers up the mountain road right now!')],
+    reward() { MONEY.bank += 1500; saveMoney(); return '$1,500'; } },
+
+  { n:'Mountain Courier', giver:'Dex', ch:2,
+    intro:() => [sayDex('The courier is waiting at the bottom of the mountain road in a black car.'), sayDex('When he sees you he\'ll run for the lookout. Wreck his car before he gets to the top!')],
+    start(M) { const P = REG.mtn, s = P[4]; M.car = carMake('sports', s.x, s.z, Math.atan2(-(P[6].x - s.x), -(P[6].z - s.z)), { courier:true }); M.car.hp = 520;
+      M.car.g.traverse(o => { if (o.isMesh && o.material) { o.material = o.material.clone(); o.material.color.multiplyScalar(.2); } }); M.k = 6; },
+    tick(M, dt) { const v = M.car, P = REG.mtn, h = HERO, hp = h.car ? h.car.pos : h.pos;
+      if (v.dead) { if (!M.mk) M.mk = markAt(0xffd23f, v.pos.x + 3, v.pos.z, v.pos.y); obj('Grab the papers from the wreck'); M.tgt = v.pos;
+        if (!h.car && h.pos.distanceTo(v.pos) < 5) misWin(M); return; }
+      if (!M.run && hp.distanceTo(v.pos) < 90) { M.run = true; toast('🏎 He\'s seen you!'); }
+      obj(M.run ? 'Wreck the courier\'s car before the lookout!' : 'Find the courier at the bottom of the mountain road'); M.tgt = v.pos;
+      if (M.run) { const t = P[Math.min(P.length - 1, M.k)]; if (aiDrive(v, dt, t.x, t.z, 22) < 10) M.k += 2; if (M.k >= P.length - 1) storyFail('The courier got away'); }
+      else carPose(v); },
+    end(M) { if (M.mk) M.mk.removeFromParent(); if (M.car) carRemove(M.car); },
+    outro:() => [sayDex('Flight plans! The Collector\'s cargo plane leaves from hangar two at the airport.'), sayDex('Reyes wants pictures before anyone moves. Go and see her.')],
+    reward() { MONEY.bank += 2000; INV.ammo.r += 60; saveMoney(); saveInv(); return '$2,000 + rifle bullets'; } },
+
+  { n:'Eyes on the Prize', giver:'Reyes', ch:2,
+    intro:() => [sayReyes('I need photos of what\'s in hangar two. Real proof, for a judge.'), sayReyes('The airport is crawling with The Collector\'s guards. Stay quiet: crouch, use the silencer, keep out of sight.'), me('Sneaky it is.')],
+    start(M) { const H = { x:120, z:430 }; M.H = H; M.ghost = true;
+      const R = [[-30, -8], [30, -8], [30, 40], [-30, 40]];
+      for (let k = 0; k < 4; k++) { const a = R[k], b = R[(k + 1) % 4]; spawnViper(H.x + a[0], H.z + a[1], { grp:'air', gun:'smg', patrol:[[H.x + a[0], H.z + a[1]], [H.x + b[0], H.z + b[1]]] }); }
+      spawnKind('sniper', -60, 412, { grp:'air' }); M.mk = markAt(0xffd23f, H.x, H.z - 2); },
+    onAlert(M) { if (M.ghost) { M.ghost = false; toast('🚨 Spotted! Get the photos anyway'); for (let k = 0; k < 3; k++) spawnKind(pick(['rusher', 'heavy']), M.H.x + rnd(-40, 40), M.H.z + 60, { grp:'air' }); alertGroup('air'); } },
+    tick(M, dt) { const h = HERO, d = Math.hypot(h.pos.x - M.H.x, h.pos.z - M.H.z + 2);
+      if ((M.snap || 0) >= 3) { obj('Get away from the airport'); M.tgt = { x:-250, z:330 }; if (Math.hypot(h.pos.x + 250, h.pos.z - 330) < 30 || h.pos.z < 340) misWin(M); return; }
+      obj(d < 4 ? `📸 Taking photos… stay still (${Math.ceil(3 - (M.snap || 0))})` : 'Sneak into hangar two and take photos (yellow marker)'); M.tgt = M.H;
+      if (d < 4 && !h.car) { M.snap = (M.snap || 0) + dt; if (M.snap >= 3) { SFX.cash(); toast('📸 Got the photos!'); M.mk.removeFromParent(); M.mk = null; } } else M.snap = 0; },
+    end(M) { if (M.mk) M.mk.removeFromParent(); },
+    outro:M => [sayReyes(M.ghost ? 'Nobody even saw you. Impressive.' : 'Loud, but you got them.'), sayReyes('Gold bars... stolen from every bank in the state. He\'s flying it all out tomorrow.'), sayReyes('And he pays his crew from an armoured truck that drives round the highway. Dex will like that.')],
+    reward(M) { const b = M.ghost ? 1000 : 0; MONEY.bank += 2000 + b; saveMoney(); return '$' + (2000 + b) + (b ? ' (ghost bonus!)' : ''); } },
+
+  { n:'Armoured Truck', giver:'Dex', ch:2,
+    intro:() => [sayDex('The Collector\'s money truck goes round and round the highway. Armoured. Two guards inside.'), sayDex('Ram it or shoot it until it stops, deal with the guards, and empty the back. Then lose the cops and stash it.')],
+    start(M) { const pts = [[-330, -100], [-330, -330], [250, -330], [280, -270], [280, 270], [250, 330], [-330, 330], [-330, 100]]; M.pts = pts; M.k = 1;
+      M.van = carMake('van', -330, 60, 0, { armoured:true }); M.van.hp = 1600; M.van.g.traverse(o => { if (o.isMesh && o.material) { o.material = o.material.clone(); o.material.color.setRGB(.3, .32, .3); } }); M.b0 = MONEY.bank; },
+    tick(M, dt) { const v = M.van, h = HERO;
+      if (!M.stopped) { const t = M.pts[M.k]; if (aiDrive(v, dt, t[0], t[1], 16) < 18) M.k = (M.k + 1) % M.pts.length; obj(`Stop the armoured truck on the highway (${Math.round(v.hp / 16)}% armour)`); M.tgt = v.pos;
+        if (v.hp < 500 || v.dead) { M.stopped = true; v.speed = 0; toast('🚚 The truck is stopped! Guards!');
+          for (const s of [-1, 1]) { const g = spawnKind('heavy', v.pos.x + s * 3, v.pos.z + 2, { grp:'truck' }); g.alert = true; } }
+        return; }
+      carPose(v);
+      if (!M.got) { const back = v.pos.clone().addScaledVector(carFwd(v), -v.T.hl - 1), d = h.pos.distanceTo(back.setY(h.pos.y)); obj(d < 3 ? 'Hold E to open the back' : 'Empty the back of the truck'); M.tgt = back;
+        if (d < 3 && !h.car && (IN.keys.KeyE || IN.tbtn.tUse || pressed('KeyE'))) { M.hold = (M.hold || 0) + dt; bar(M.hold / 4); if (M.hold >= 4) { bar(-1); M.got = true; h.cash += 6000; setStars(Math.max(h.stars, 3), 'Armoured truck robbery'); copWave(true); big('$6,000', 'Lose the cops, then stash it (garage or your houses)'); SFX.cash(); } }
+        else if (M.hold) { M.hold = 0; bar(-1); } return; }
+      if (h.cash > 0) { obj(h.stars ? 'Lose the police!' : 'Stash the cash at the garage or one of your houses'); M.tgt = WORLD.places.hideout; } else if (MONEY.bank > M.b0) misWin(M); },
+    end(M) { if (M.van) carRemove(M.van); bar(-1); },
+    outro:() => [sayDex('That\'s his payroll gone. His crew won\'t be happy.'), sayDex('Tonight he flies out with the gold. This is our last chance. Gear up and meet me at the garage.')],
+    reward() { return 'Payday'; } },
+
+  { n:'The Collector', giver:'Dex', ch:2,
+    intro:() => [sayDex('He\'s at the airport with his whole army. Snipers, heavies, the lot.'), sayDex('If his plane takes off with the gold, it\'s over. Shoot it, ram it, anything!'), sayMax('Rosa?'), sayRosa('Ready.')],
+    start(M) { const R = REG.runway; M.planeHp = 900; M.t0 = G.t;
+      M.boss = spawnViper(R.x0 + 40, R.z - 30, { grp:'fin', boss:true, gun:'rifle', hp:700, name:'Collector', skin:'dex' }); M.boss.c.outfit && 0;
+      for (const [k, x, z] of [['heavy', -300, 440], ['heavy', -160, 440], ['sniper', -60, 400], ['sniper', 40, 450], ['rusher', -240, 470], ['rusher', -200, 470]]) spawnKind(k, x, z, { grp:'fin' });
+      for (let i = 0; i < 4; i++) spawnViper(R.x0 + rnd(20, 120), R.z + rnd(-30, 30), { grp:'fin', gun:pick(['smg', 'rifle']) });
+      M.boss.onHit = () => { alertGroup('fin'); if (M.boss.hp < 140 && !M.boss.surrender) { M.boss.hp = 9999; M.boss.surrender = true; setTag(M.boss, '🏳', '#fff'); } };
+      REG.fly.t = 0; REG.fly.hold = true; $('boss').hidden = false; },
+    tick(M, dt) { const B = M.boss, F = REG.fly;
+      // the plane: waits until the boss is hurt or 90 s pass, then rolls for take-off
+      if (!M.roll && (B.hp < 450 || B.surrender || G.t - M.t0 > 90)) { M.roll = true; F.hold = false; F.t = 20; toast('✈ The plane is moving! Stop it!'); }
+      if (F.hold) F.t = 0;
+      $('boss').innerHTML = `<b>✈ CARGO PLANE</b><i style="width:${clamp(M.planeHp / 900, 0, 1) * 100}%"></i>`;
+      if (M.planeHp <= 0 && !M.downed) { M.downed = true; explode(F.m.position.clone(), 12, 60, 'hero-safe'); F.hold = true; F.down = true; big('PLANE STOPPED!', 'The gold stays in Neon Bay'); }
+      if (F.m.position.y > 12 && !M.downed) return storyFail('The Collector\'s plane got away');
+      if (!M.downed || !B.surrender) { obj(M.downed ? 'Make The Collector give up' : M.roll ? 'Stop the cargo plane! (shoot it)' : 'Fight your way to The Collector on the runway'); M.tgt = M.roll && !M.downed ? F.m.position : B.c.pos; return; }
+      obj('Talk to The Collector'); M.tgt = B.c.pos;
+      if (!HERO.car && HERO.pos.distanceTo(B.c.pos) < 3 && !M.end) { M.end = true;
+        talk([{ w:'Collector', t:'You have no idea what you\'ve done. That gold was worth more than this whole city.' }, { w:HERO.n, t:'Then it\'s staying here.' },
+          { w:'Collector', t:'Fine. Take a share and let me walk away. Nobody needs to know.', ch:[['Call Detective Reyes', () => ending2('c2hero'), 'He goes to jail, the gold goes back'], ['Take the plane and the gold', () => ending2('c2rich'), 'First class, forever']] }]); } },
+    end(M) { REG.fly.hold = false; REG.fly.down = false; $('boss').hidden = true; },
+    reward() { return ''; } });
+const ENDINGS2 = {
+  c2hero:{ t:'THE COLLECTOR IS CAUGHT', c:'#7dff9a', cash:10000, s:'Reyes takes The Collector away in handcuffs, and the gold goes back to every bank it was stolen from. The newspapers call Max and Rosa the heroes of Neon Bay. Dex frames the front page.' },
+  c2rich:{ t:'FIRST CLASS', c:'#ffd23f', cash:20000, s:'Max and Rosa load the gold into the cargo plane and take off into the sunset. Neon Bay shrinks to a little glitter of lights below. Somewhere, Dex is laughing.' },
+};
+function ending2(k) {
+  const E = ENDINGS2[k]; STORY.done2 = k; STORY.endings[k] = 1; STORY.q = MISSIONS.length; MONEY.bank += E.cash; saveMoney(); saveStory();
+  if (MIS) misEnd(); enemiesClear(); $('boss').hidden = true;
+  G.state = 'paused'; if (document.pointerLockElement) document.exitPointerLock(); ENDINGS.__last = E; UI.show('ending2');
+}
+// bullets can hit the cargo plane during the last mission
+function planeShot(from, dir, bt, dmg) {
+  if (!MIS || MIS.d.n !== 'The Collector' || MIS.downed || !REG.fly) return bt; const c = REG.fly.m.position, cp = c.clone().sub(from), t = cp.dot(dir);
+  if (t > 0 && t < bt && cp.addScaledVector(dir, -t).length() < 5) { MIS.planeHp -= dmg; spark(from.clone().addScaledVector(dir, t)); return t; } return bt;
 }
 
 /* ================= things to do: taxi jobs, street races, stunt jumps, the clothes shop and safehouses to buy ================= */
@@ -7814,8 +7927,8 @@ const UI = {
   s_menu() { return `<div class="menu"><div class="logo"><h1>GTS</h1><small>NEON BAY · COPS &amp; ROBBERS</small></div>
     <button class="big pri" data-a="play">▶ PLAY<small>Max and Rosa in Neon Bay: heists, chases, cars, boats and helicopters</small></button>
     <div class="row"><button class="big cy" data-a="host">👥 PLAY WITH FRIENDS<small>Make a room and share the code</small></button><button class="big" data-a="join">🔑 JOIN<small>Type a friend's code</small></button></div>
-    <div class="panel"><h3>Your crew</h3><div class="stat"><span>Money in the bank</span><b>$${MONEY.bank.toLocaleString()}</b></div><div class="stat"><span>Heists done</span><b>${MONEY.heists}</b></div><div class="stat"><span>Best haul</span><b>$${(MONEY.best || 0).toLocaleString()}</b></div><div class="stat"><span>Story</span><b>${STORY.ending ? 'Finished: ' + ENDINGS[STORY.ending].t : 'Mission ' + (STORY.q + 1) + ' of ' + MISSIONS.length}</b></div><div class="stat"><span>Endings found</span><b>${Object.keys(STORY.endings).length} of 4</b></div></div>
-    ${STORY.q > 0 || STORY.ending ? '<button data-a="restory">📖 Restart the story</button>' : ''}
+    <div class="panel"><h3>Your crew</h3><div class="stat"><span>Money in the bank</span><b>$${MONEY.bank.toLocaleString()}</b></div><div class="stat"><span>Heists done</span><b>${MONEY.heists}</b></div><div class="stat"><span>Best haul</span><b>$${(MONEY.best || 0).toLocaleString()}</b></div><div class="stat"><span>Story</span><b>${STORY.done2 ? 'All done! ' + ENDINGS2[STORY.done2].t : (STORY.q >= CH1 ? 'Chapter 2 · ' : 'Chapter 1 · ') + 'mission ' + (STORY.q + 1) + ' of ' + MISSIONS.length}</b></div><div class="stat"><span>Endings found</span><b>${Object.keys(STORY.endings).length} of 6</b></div></div>
+    ${STORY.q > 0 || STORY.ending || STORY.done2 ? '<button data-a="restory">📖 Restart the story</button>' : ''}
     <div class="row"><button data-a="help">❓ How to play</button><button data-a="gfx">⚙ Graphics: ${['Fast', 'Nice', 'Best'][SET.q]}</button><a class="btn" href="/games" style="text-align:center;padding:10px;border-radius:14px;border:1px solid var(--line);color:var(--txt);text-decoration:none">🎮 Other games</a></div></div>`; },
   s_help() { return `<div class="menu"><div class="panel"><h3>How to play</h3>
     <p>💰 <b>Rob</b> the bank (green ring) or the diamond store (blue ring): stand in the ring and hold ${TOUCH ? 'the button' : '<b>E</b>'}. The alarm calls the police.</p>
@@ -7846,6 +7959,9 @@ const UI = {
     <div class="panel shop">${SHOP.map(i => row(i.id, i.n, i.d, i.price, i.can(), !i.can() ? 'you have it' : '')).join('')}
     ${ammo.map(k => row(k, AMMO[k].n + ' ×' + AMMO[k].amt, 'You have ' + INV.ammo[k], AMMO[k].price, true)).join('')}</div>
     <button class="big pri" data-a="resume">Done</button></div>`; },
+  s_ending2() { const E = ENDINGS2[STORY.done2]; return `<div class="menu end"><div class="panel" style="text-align:center"><small class="d" style="letter-spacing:.3em">CHAPTER 2 · THE END</small><h1 style="color:${E.c}">${esc(E.t)}</h1><p style="font-size:17px">${esc(E.s)}</p>
+    <p class="d">Reward: $${E.cash.toLocaleString()} · Endings found: ${Object.keys(STORY.endings).length} of 6 · Restart the story from the main menu to try the others.</p></div>
+    <button class="big pri" data-a="resume">▶ Keep playing Neon Bay</button></div>`; },
   s_clothes() { const h = HERO, o = heroOutfit(h), sw = (k, list) => list.map(c => `<button class="sw${o[k] === c ? ' on' : ''}" data-a="cl" data-v="${k}:${c}" style="background:#${c.toString(16).padStart(6, '0')}"></button>`).join('');
     const body = (o.b || 'm');
     return `<div class="menu"><div class="logo"><h1 style="font-size:56px">FASHION</h1><small>DRESSING ${esc(h.n.toUpperCase())} · $100 A CHANGE · BANK $${MONEY.bank.toLocaleString()}</small></div>
@@ -7854,7 +7970,7 @@ const UI = {
     <p><b>Hair</b></p><div class="row">${HAIRS[body].map(v => `<button data-a="cl" data-v="hair:${v}" class="${o.hair === v ? 'cy' : ''}">${v}</button>`).join('')}</div><div class="sws">${sw('hairC', CLOTHES.hairC)}</div></div>
     <p class="d">Tip: press Tab to swap heroes and dress the other one too.</p><button class="big pri" data-a="resume">Done</button></div>`; },
   s_ending() { const E = ENDINGS[STORY.ending]; return `<div class="menu end"><div class="panel" style="text-align:center"><small class="d" style="letter-spacing:.3em">THE END</small><h1 style="color:${E.c}">${esc(E.t)}</h1><p style="font-size:17px">${esc(E.s)}</p>
-    <p class="d">Reward: $${E.cash.toLocaleString()} · Endings found: ${Object.keys(STORY.endings).length} of 4 · Restart the story from the main menu to try another ending.</p></div>
+    <p class="d">Reward: $${E.cash.toLocaleString()} · Endings found: ${Object.keys(STORY.endings).length} of 6</p><p><b>But it's not over… Chapter 2 is waiting. Go and see Dex.</b></p></div>
     <button class="big pri" data-a="resume">▶ Keep playing Neon Bay</button></div>`; },
   act(a, v) {
     if (a === 'ok') { try { localStorage.setItem('gts_ok2', '1'); } catch (e) {} this.show('menu'); }

@@ -154,6 +154,7 @@ function heroShoot() {
         if (cp.addScaledVector(dir, -t).length() < r) { best = p; bt = t; head = hd && c.down <= 0; break; } } }
     // cars in the way take the hit (and stop it)
     let car = null; for (const v of CARS) { if (v.dead || v === h.car) continue; const cp = _ta.copy(v.pos).setY(v.pos.y + .8).sub(from), t = cp.dot(dir); if (t < 0 || t > bt) continue; if (cp.addScaledVector(dir, -t).length() < v.T.hw * 1.1) { car = v; bt = t; best = null; } }
+    { const pb = planeShot(from, dir, bt, G.dmg); if (pb < bt) { bt = pb; best = null; car = null; } }
     const end = from.clone().addScaledVector(dir, bt);
     tracer(muz, end, G.sil);
     if (best) hitPerson(best, G.dmg * (head ? 2.2 : 1) * (G.pellets && bt > 15 ? .5 : 1), h.pos, head);

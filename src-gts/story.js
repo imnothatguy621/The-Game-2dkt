@@ -2,7 +2,7 @@
    Seven missions from Dex (and one from Detective Reyes). Choices add up to Hero or Outlaw, then a final choice: four endings. ================= */
 const STORY = { q:0, karma:0, ending:null, endings:{} };
 try { Object.assign(STORY, JSON.parse(localStorage.getItem('gts_story') || '{}')); } catch (e) {}
-function saveStory() { try { localStorage.setItem('gts_story', JSON.stringify({ q:STORY.q, karma:STORY.karma, ending:STORY.ending, endings:STORY.endings })); } catch (e) {} }
+function saveStory() { try { localStorage.setItem('gts_story', JSON.stringify({ q:STORY.q, karma:STORY.karma, ending:STORY.ending, done2:STORY.done2, endings:STORY.endings })); } catch (e) {} }
 const ENEMIES = [], CONTACTS = {};
 let MIS = null;   // the mission being played: { d:def, s:step, t, ... }
 const WHO = { Dex:['🔧', '#ff8a3d'], Max:['😎', '#ff3fa4'], Rosa:['🛹', '#2fe6ff'], Reyes:['👮', '#6f95ff'], Lenny:['🐀', '#b8b0a0'], Serpent:['🐍', '#57e07a'] };
@@ -203,7 +203,7 @@ const ENDINGS = {
   escape:{ t:'SUNSET ESCAPE', c:'#ff8a3d', cash:8000, s:'With Serpent\'s money in a duffel bag, Max and Rosa fly off over the sea into the sunset. Somewhere far away, a quiet beach is waiting.' },
 };
 function ending(k) {
-  const E = ENDINGS[k]; STORY.ending = k; STORY.endings[k] = 1; STORY.q = MISSIONS.length; MONEY.bank += E.cash; saveMoney(); saveStory();
+  const E = ENDINGS[k]; STORY.ending = k; STORY.endings[k] = 1; STORY.q = CH1;   // chapter 2 opens up next MONEY.bank += E.cash; saveMoney(); saveStory();
   if (MIS) misEnd(); enemiesClear(); $('boss').hidden = true; for (const id in CONTACTS) { CONTACTS[id].mark.visible = false; CONTACTS[id].ex.visible = false; }
   G.state = 'paused'; if (document.pointerLockElement) document.exitPointerLock(); UI.show('ending');
 }
@@ -228,19 +228,19 @@ function storyTick(dt) {
   enemyTick(dt);
   // the contacts stand still and the next mission's marker glows
   const next = MISSIONS[STORY.q], h = HERO;
-  for (const id in CONTACTS) { const p = CONTACTS[id], on = !MIS && next && next.giver === id && !STORY.ending; p.mark.visible = p.ex.visible = on; p.ex.position.y = 3.1 + Math.sin(G.t * 3) * .1;
+  for (const id in CONTACTS) { const p = CONTACTS[id], on = !MIS && next && next.giver === id && !STORY.done2; p.mark.visible = p.ex.visible = on; p.ex.position.y = 3.1 + Math.sin(G.t * 3) * .1;
     animChar(p.c, dt, 0);
     if (on && !h.car && Math.hypot(h.pos.x - p.mx, h.pos.z - p.mz) < 3) {
       if (h.stars > 0) showPrompt('🚨 Lose the police first', 'story');
       else { showPrompt(`📖 Mission: ${next.n}${TOUCH ? '' : ' (E)'}`, 'story'); if (pressed('KeyE')) { hidePrompt('story'); misStart(next); } }
     } else hidePrompt('story'); }
   if (MIS) MIS.d.tick(MIS, dt);
-  else if (!STORY.ending && next) { const c = CONTACTS[next.giver]; if (c && G.t > 3) { const o = $('obj'); o.hidden = false; const t = `Next mission: see ${next.giver} (yellow ! on the map)`; if (o.dataset.t !== t) { o.dataset.t = t; o.innerHTML = '<small>STORY ' + (STORY.q + 1) + '/' + MISSIONS.length + '</small>' + esc(t); } } }
+  else if (!STORY.done2 && next) { const c = CONTACTS[next.giver]; if (c && G.t > 3) { const o = $('obj'); o.hidden = false; const t = `Next mission: see ${next.giver} (yellow ! on the map)`; if (o.dataset.t !== t) { o.dataset.t = t; o.innerHTML = '<small>STORY ' + (STORY.q + 1) + '/' + MISSIONS.length + '</small>' + esc(t); } } }
   else $('obj').hidden = true;
   // the gun shop
   const S = WORLD.places.guns; if (S && !h.car) { if (Math.hypot(h.pos.x - S.x, h.pos.z - S.z) < 3) { showPrompt(h.stars ? '🚨 The shop won\'t serve you with the police after you' : '🔫 Gun shop' + (TOUCH ? '' : ' (E)'), 'shop'); if (!h.stars && pressed('KeyE')) { hidePrompt('shop'); openShop(); } } else hidePrompt('shop'); }
 }
-function storyReset() { STORY.q = 0; STORY.karma = 0; STORY.ending = null; saveStory(); }
+function storyReset() { STORY.q = 0; STORY.karma = 0; STORY.ending = null; STORY.done2 = null; saveStory(); }
 
 /* ---------- the gun shop ---------- */
 const SHOP = [

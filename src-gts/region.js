@@ -282,7 +282,7 @@ function buildAirport() {
 function regionTick(dt) {
   const F = REG.fly; if (!F) return; F.t = (F.t + dt) % 120; const t = F.t, R = REG.runway, m = F.m;
   // 0-20 s: sit at the end of the runway; 20-40: roll and lift off; 40-70: climb away; then hidden until next time
-  let x = R.x0 + 30, y = 3.2, pitch = 0; m.visible = t < 70;
+  let x = R.x0 + 30, y = 3.2, pitch = 0; m.visible = t < 70 && !F.down;
   if (t > 20) { const u = t - 20; x = R.x0 + 30 + .5 * 3.4 * u * u; if (x > R.x0 + 380) { const k = x - (R.x0 + 380); y = 3.2 + k * k * .0016 + k * .05; pitch = Math.min(.22, k * .002); } }
   m.position.set(x, y, R.z); m.rotation.set(0, Math.PI / 2, 0); m.rotateX(-pitch);
   if (t > 20 && t < 45 && camera.position.distanceTo(m.position) < 260) engineRoar(Math.max(0, 1 - camera.position.distanceTo(m.position) / 260));

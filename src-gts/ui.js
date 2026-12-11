@@ -23,8 +23,8 @@ const UI = {
   s_menu() { return `<div class="menu"><div class="logo"><h1>GTS</h1><small>NEON BAY · COPS &amp; ROBBERS</small></div>
     <button class="big pri" data-a="play">▶ PLAY<small>Max and Rosa in Neon Bay: heists, chases, cars, boats and helicopters</small></button>
     <div class="row"><button class="big cy" data-a="host">👥 PLAY WITH FRIENDS<small>Make a room and share the code</small></button><button class="big" data-a="join">🔑 JOIN<small>Type a friend's code</small></button></div>
-    <div class="panel"><h3>Your crew</h3><div class="stat"><span>Money in the bank</span><b>$${MONEY.bank.toLocaleString()}</b></div><div class="stat"><span>Heists done</span><b>${MONEY.heists}</b></div><div class="stat"><span>Best haul</span><b>$${(MONEY.best || 0).toLocaleString()}</b></div><div class="stat"><span>Story</span><b>${STORY.ending ? 'Finished: ' + ENDINGS[STORY.ending].t : 'Mission ' + (STORY.q + 1) + ' of ' + MISSIONS.length}</b></div><div class="stat"><span>Endings found</span><b>${Object.keys(STORY.endings).length} of 4</b></div></div>
-    ${STORY.q > 0 || STORY.ending ? '<button data-a="restory">📖 Restart the story</button>' : ''}
+    <div class="panel"><h3>Your crew</h3><div class="stat"><span>Money in the bank</span><b>$${MONEY.bank.toLocaleString()}</b></div><div class="stat"><span>Heists done</span><b>${MONEY.heists}</b></div><div class="stat"><span>Best haul</span><b>$${(MONEY.best || 0).toLocaleString()}</b></div><div class="stat"><span>Story</span><b>${STORY.done2 ? 'All done! ' + ENDINGS2[STORY.done2].t : (STORY.q >= CH1 ? 'Chapter 2 · ' : 'Chapter 1 · ') + 'mission ' + (STORY.q + 1) + ' of ' + MISSIONS.length}</b></div><div class="stat"><span>Endings found</span><b>${Object.keys(STORY.endings).length} of 6</b></div></div>
+    ${STORY.q > 0 || STORY.ending || STORY.done2 ? '<button data-a="restory">📖 Restart the story</button>' : ''}
     <div class="row"><button data-a="help">❓ How to play</button><button data-a="gfx">⚙ Graphics: ${['Fast', 'Nice', 'Best'][SET.q]}</button><a class="btn" href="/games" style="text-align:center;padding:10px;border-radius:14px;border:1px solid var(--line);color:var(--txt);text-decoration:none">🎮 Other games</a></div></div>`; },
   s_help() { return `<div class="menu"><div class="panel"><h3>How to play</h3>
     <p>💰 <b>Rob</b> the bank (green ring) or the diamond store (blue ring): stand in the ring and hold ${TOUCH ? 'the button' : '<b>E</b>'}. The alarm calls the police.</p>
@@ -55,6 +55,9 @@ const UI = {
     <div class="panel shop">${SHOP.map(i => row(i.id, i.n, i.d, i.price, i.can(), !i.can() ? 'you have it' : '')).join('')}
     ${ammo.map(k => row(k, AMMO[k].n + ' ×' + AMMO[k].amt, 'You have ' + INV.ammo[k], AMMO[k].price, true)).join('')}</div>
     <button class="big pri" data-a="resume">Done</button></div>`; },
+  s_ending2() { const E = ENDINGS2[STORY.done2]; return `<div class="menu end"><div class="panel" style="text-align:center"><small class="d" style="letter-spacing:.3em">CHAPTER 2 · THE END</small><h1 style="color:${E.c}">${esc(E.t)}</h1><p style="font-size:17px">${esc(E.s)}</p>
+    <p class="d">Reward: $${E.cash.toLocaleString()} · Endings found: ${Object.keys(STORY.endings).length} of 6 · Restart the story from the main menu to try the others.</p></div>
+    <button class="big pri" data-a="resume">▶ Keep playing Neon Bay</button></div>`; },
   s_clothes() { const h = HERO, o = heroOutfit(h), sw = (k, list) => list.map(c => `<button class="sw${o[k] === c ? ' on' : ''}" data-a="cl" data-v="${k}:${c}" style="background:#${c.toString(16).padStart(6, '0')}"></button>`).join('');
     const body = (o.b || 'm');
     return `<div class="menu"><div class="logo"><h1 style="font-size:56px">FASHION</h1><small>DRESSING ${esc(h.n.toUpperCase())} · $100 A CHANGE · BANK $${MONEY.bank.toLocaleString()}</small></div>
@@ -63,7 +66,7 @@ const UI = {
     <p><b>Hair</b></p><div class="row">${HAIRS[body].map(v => `<button data-a="cl" data-v="hair:${v}" class="${o.hair === v ? 'cy' : ''}">${v}</button>`).join('')}</div><div class="sws">${sw('hairC', CLOTHES.hairC)}</div></div>
     <p class="d">Tip: press Tab to swap heroes and dress the other one too.</p><button class="big pri" data-a="resume">Done</button></div>`; },
   s_ending() { const E = ENDINGS[STORY.ending]; return `<div class="menu end"><div class="panel" style="text-align:center"><small class="d" style="letter-spacing:.3em">THE END</small><h1 style="color:${E.c}">${esc(E.t)}</h1><p style="font-size:17px">${esc(E.s)}</p>
-    <p class="d">Reward: $${E.cash.toLocaleString()} · Endings found: ${Object.keys(STORY.endings).length} of 4 · Restart the story from the main menu to try another ending.</p></div>
+    <p class="d">Reward: $${E.cash.toLocaleString()} · Endings found: ${Object.keys(STORY.endings).length} of 6</p><p><b>But it's not over… Chapter 2 is waiting. Go and see Dex.</b></p></div>
     <button class="big pri" data-a="resume">▶ Keep playing Neon Bay</button></div>`; },
   act(a, v) {
     if (a === 'ok') { try { localStorage.setItem('gts_ok2', '1'); } catch (e) {} this.show('menu'); }
