@@ -462,7 +462,7 @@ function useUtil() {
 function weaponTick(dt) {
   const w = WEAP.cur();
   WEAP.cd = Math.max(0, WEAP.cd - dt); WEAP.swapT = Math.max(0, WEAP.swapT - dt); WEAP.meleeT = Math.max(0, WEAP.meleeT - dt); WEAP.abilT = Math.max(0, WEAP.abilT - dt); WEAP.block = Math.max(0, WEAP.block - dt);
-  if (WEAP.reloadT > 0) { WEAP.reloadT -= dt; if (WEAP.reloadT <= 0) { WEAP.reloadT = 0; WEAP.ammo[w.id] = w.mag; HUD.ammo(); } }
+  if (WEAP.reloadT > 0) { WEAP.reloadT -= dt; if (WEAP.reloadT <= 0) { WEAP.reloadT = 0; WEAP.ammo[w.id] = typeof ammoFill === 'function' ? ammoFill(w) : w.mag; HUD.ammo(); } }
   // energy weapons recharge on their own (and overheat when emptied)
   for (const id of WEAP.slots) { const x = WBY[id]; if (!x.energy) continue; if (id !== w.id || WEAP.heatT <= 0) { const was = WEAP.ammo[id]; WEAP.ammo[id] = Math.min(x.mag, (WEAP.ammo[id] || 0) + x.energy * dt); if (id === w.id && (was | 0) !== (WEAP.ammo[id] | 0)) HUD.ammo(); } }
   WEAP.heatT -= dt; if (w.energy && WEAP.ammo[w.id] < 1 && WEAP.reloadT <= 0 && WEAP.heatT > 0) { WEAP.reloadT = w.reload; WEAP.heatT = 0; sfx('click', .6); HUD.ammo(); }

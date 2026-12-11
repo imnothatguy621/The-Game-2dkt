@@ -2,8 +2,8 @@
    automatic while skydiving and gliding in Battle Royale; and a spinning 3D model in the Locker and Item Shop ================= */
 const TP = { on:false, av:null, key:'', ent:null, d:3.6 };
 function tpActive() { return G.state === 'play' && ME.alive && (TP.on || (G.rules.br && !!ME.sky)) && !WEAP.scoped(); }
-function tpToggle() { TP.on = !TP.on; try { localStorage.setItem('dp_tp', TP.on ? '1' : ''); } catch (e) {} HUD.pop(TP.on ? '👁 Third person' : '👁 First person', ''); tpBtn(); }
-try { TP.on = localStorage.getItem('dp_tp') === '1'; } catch (e) {}
+function tpToggle() { TP.on = !TP.on; try { localStorage.setItem('dp_tp2', TP.on ? '1' : '0'); } catch (e) {} HUD.pop(TP.on ? '👁 Third person' : '👁 First person', ''); tpBtn(); }
+TP.on = true; try { TP.on = localStorage.getItem('dp_tp2') !== '0'; } catch (e) {}   // third person unless you switched it off
 addEventListener('keydown', e => { if (e.code === 'KeyO' && !e.repeat && G.state === 'play' && !(e.target && /INPUT|TEXTAREA/.test(e.target.tagName))) tpToggle(); });
 // your own model, rebuilt when your outfit or colour changes
 function tpAvatar() {

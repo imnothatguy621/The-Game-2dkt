@@ -99,6 +99,23 @@ input[type=checkbox]{width:22px;height:22px;min-height:0;accent-color:var(--cy)}
 body.touch #tpB{display:block} #tpB.on{background:#4ea1ff;border-color:#cfe4ff} @media (max-height:430px){body.touch #tpB{top:calc(138px + env(safe-area-inset-top))}}
 .spinStage{display:flex;align-items:center;gap:18px;margin:4px 0 14px;padding:10px 16px;border-radius:16px;background:radial-gradient(ellipse at 30% 60%,rgba(78,161,255,.22),rgba(255,255,255,.04) 70%);border:1px solid rgba(255,255,255,.1)}
 .spinHold{width:min(220px,42vw);flex:none} .spinCv{display:block;touch-action:none;cursor:grab;max-width:100%} .spinTxt b{display:block;font:900 22px system-ui;margin-bottom:6px} .spinTxt small{opacity:.7}
+#vehPrompt{position:absolute;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:6;pointer-events:auto;background:rgba(10,16,30,.78);color:#fff;border:2px solid #4ea1ff;border-radius:999px;padding:9px 20px;font:800 15px system-ui}
+#vehPrompt small{opacity:.7} body.driving #vehPrompt,body.riding #vehPrompt{bottom:auto;top:calc(96px + env(safe-area-inset-top))}
+#vehHud[hidden],#vehPrompt[hidden]{display:none!important}
+#vehHud{position:absolute;left:50%;bottom:calc(132px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:12px;background:rgba(8,12,24,.72);border-radius:14px;padding:8px 14px;color:#fff;font:700 12px system-ui;pointer-events:none;z-index:5}
+#vehHud .vsp b{font:900 26px system-ui} #vehHud .vsp small{margin-left:3px;opacity:.7} #vehHud .vbar{display:flex;align-items:center;gap:5px} #vehHud .vbar i{display:block;width:70px;height:8px;border-radius:5px;background:rgba(255,255,255,.15);overflow:hidden} #vehHud .vbar b{display:block;height:100%}
+#vehPad{display:none} body.touch.driving #vehPad,body.touch.riding #vehPad{display:block}
+body.touch.driving #touch,body.touch.driving #brInv,body.touch.driving #brPickB,body.touch.driving #brBuildB,body.touch.driving #brMatB,body.touch.driving #brEditB,body.touch.driving #brHealB,body.touch.driving #wBox{display:none!important}
+body.touch.riding #vehPad .vpL,body.touch.riding #vehPad .vpR{display:none}
+#vehPad button{pointer-events:auto;position:absolute;border-radius:50%;border:2px solid rgba(255,255,255,.4);background:rgba(8,12,24,.55);color:#fff;font:900 15px system-ui;display:flex;flex-direction:column;align-items:center;justify-content:center;-webkit-user-select:none;user-select:none;touch-action:none}
+#vehPad button small{font-size:9px;opacity:.8} #vehPad button.on{background:rgba(78,161,255,.75)}
+#vehPad .vpL button{width:92px;height:92px;bottom:calc(36px + env(safe-area-inset-bottom));font-size:30px} #vehPad .vpL button[data-v=left]{left:calc(28px + env(safe-area-inset-left))} #vehPad .vpL button[data-v=right]{left:calc(134px + env(safe-area-inset-left))}
+#vehPad .vg{width:104px;height:104px;right:calc(28px + env(safe-area-inset-right));bottom:calc(40px + env(safe-area-inset-bottom));background:rgba(61,220,132,.6)!important}
+#vehPad .vbr{width:82px;height:82px;right:calc(146px + env(safe-area-inset-right));bottom:calc(30px + env(safe-area-inset-bottom));background:rgba(255,90,77,.5)!important}
+#vehPad .vb{width:70px;height:70px;right:calc(44px + env(safe-area-inset-right));bottom:calc(160px + env(safe-area-inset-bottom))} #vehPad .vh{width:70px;height:70px;right:calc(150px + env(safe-area-inset-right));bottom:calc(128px + env(safe-area-inset-bottom))}
+#vehPad .vpT button{width:58px;height:58px;top:calc(240px + env(safe-area-inset-top))} #vehPad .vpT button[data-x=seat]{right:calc(84px + env(safe-area-inset-right))} #vehPad .vpT button[data-x=exit]{right:calc(16px + env(safe-area-inset-right))}
+@media (max-height:430px){#vehPad .vpT button{top:calc(150px + env(safe-area-inset-top))}}
+/* above the touch look area (z 11) */ #vehPrompt,#vehPad button,#tpB{z-index:12!important}
 #hideTag{position:absolute;left:50%;bottom:150px;transform:translateX(-50%);background:rgba(30,90,40,.75);color:#dfffd8;font:800 14px system-ui;padding:6px 14px;border-radius:999px;pointer-events:none}
 #xh{position:absolute;left:50%;top:50%;width:56px;height:56px;transform:translate(-50%,-50%)} #xh svg,#ret svg{width:100%;height:100%}
 #hitm{position:absolute;left:50%;top:50%;width:34px;height:34px;transform:translate(-50%,-50%) rotate(45deg);opacity:0}

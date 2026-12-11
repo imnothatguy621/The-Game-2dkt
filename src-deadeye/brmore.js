@@ -72,6 +72,10 @@ function xModels() {
     xPart(g, BOX(4.05, .1, .66), st2, 0, 1.02, 0); P['x-wall'] = xFlat(g, true); }
 }
 
+// parked cars: Kenney Car Kit models when they loaded, otherwise the simple ones above
+const XCARS = ['c-sedan', 'c-taxi', 'c-hatchback-sports', 'c-police', 'c-van'];
+function xCar(i) { return ASSETS.props && ASSETS.props[XCARS[i % 5]] ? XCARS[i % 5] : 'x-car' + (i % 5); }
+function xCarS(i) { return ASSETS.props && ASSETS.props[XCARS[i % 5]] ? 1.5 : 1; }
 /* ---------- the river ---------- */
 // one river across the island, between the rows of towns, bending around them
 function brRiverPlan(towns, H) {
@@ -163,7 +167,7 @@ function brCargoYard(x, z) {
   for (let k = -9; k <= 9; k++) { const fx = x + k * 4.2; if (Math.abs(k) > 1) { prop('x-fence', fx, .06, z - 33, 0, 0, 0, 1); prop('x-fence', fx, .06, z + 33, 0, 0, 0, 1); box(fx - 2, fx + 2, 0, 1.2, z - 33.1, z - 32.9, null, { hidden:true }); box(fx - 2, fx + 2, 0, 1.2, z + 32.9, z + 33.1, null, { hidden:true }); } }
   for (let k = -7; k <= 7; k++) { const fz = z + k * 4.2; if (Math.abs(k) > 1) { prop('x-fence', x - 41, .06, fz, 0, Math.PI / 2, 0, 1); prop('x-fence', x + 41, .06, fz, 0, Math.PI / 2, 0, 1); box(x - 41.1, x - 40.9, 0, 1.2, fz - 2, fz + 2, null, { hidden:true }); box(x + 40.9, x + 41.1, 0, 1.2, fz - 2, fz + 2, null, { hidden:true }); } }
   for (const [lx, lz] of [[-38, -30], [38, -30], [-38, 30], [38, 30], [0, -30], [0, 30]]) prop('x-lamp', x + lx, .06, z + lz, 0, 0, .3, 1);
-  for (let k = 0; k < 3; k++) prop('x-car' + k, x - 32 + k * 4, .06, z, 0, 0, .95, 1);
+  for (let k = 0; k < 3; k++) prop(xCar(k), x - 32 + k * 4, .06, z, 0, 0, .9, xCarS(k));
   loot(0, 0); loot(-10, 26); loot(12, -28); loot(30, 3); chest(-34, -26);
   sp(x, 0, z);
 }
@@ -264,14 +268,14 @@ function brExtrasLate(H) {
       const nearT = q < 160 || q > L - 160, x = ax + dx * q + dz * 2.9 * side, z = az + dz * q - dx * 2.9 * side;
       if (brRiverD(x, z) < 22 || !brDoorClear(x - .5, x + .5, z - .5, z + .5)) continue;
       if (nearT && floorAt(x, z, 1) < .3) prop('x-lamp', x, 0, z, 0, a + (side > 0 ? -Math.PI / 2 : Math.PI / 2), .25, 1);
-      if (xr() < (nearT ? .3 : .08)) { const cx = ax + dx * (q + 12) + dz * 3.4 * side, cz = az + dz * (q + 12) - dx * 3.4 * side; if (brRiverD(cx, cz) > 24 && brFree(cx - 2.3, cx + 2.3, cz - 2.3, cz + 2.3)) prop('x-car' + Math.floor(xr() * 5), cx, 0, cz, 0, a, .9, 1); }
+      if (xr() < (nearT ? .3 : .08)) { const cx = ax + dx * (q + 12) + dz * 3.4 * side, cz = az + dz * (q + 12) - dx * 3.4 * side; if (brRiverD(cx, cz) > 24 && brFree(cx - 2.3, cx + 2.3, cz - 2.3, cz + 2.3)) { const q = Math.floor(xr() * 5); prop(xCar(q), cx, 0, cz, 0, a, .9, xCarS(q)); }; }
     }
   }
   // in and around each town: cars, low stone walls, fences and hiding bushes
   for (const t of towns) {
     const big = t.big;
     for (let k = 0; k < (big ? 5 : 3); k++) { const a = xr() * 6.283, r = big ? 28 + xr() * 6 : 20 + xr() * 4, x = t.x + Math.cos(a) * r, z = t.z + Math.sin(a) * r;
-      if (brFree(x - 2.4, x + 2.4, z - 2.4, z + 2.4)) prop('x-car' + Math.floor(xr() * 5), x, 0, z, 0, a + Math.PI / 2, .9, 1); }
+      if (brFree(x - 2.4, x + 2.4, z - 2.4, z + 2.4)) { const q = Math.floor(xr() * 5); prop(xCar(q), x, 0, z, 0, a + Math.PI / 2, .9, xCarS(q)); }; }
     for (let k = 0; k < (big ? 10 : 7); k++) { const a = k / (big ? 10 : 7) * 6.283 + xr() * .4, r = (big ? 52 : 38) + xr() * 8, x = t.x + Math.cos(a) * r, z = t.z + Math.sin(a) * r;
       const along = Math.abs(Math.sin(a)) > Math.abs(Math.cos(a)), w = along ? [x - 2.1, x + 2.1, z - .35, z + .35] : [x - .35, x + .35, z - 2.1, z + 2.1];
       if (!brFree(w[0] - .5, w[1] + .5, w[2] - .5, w[3] + .5) || brRiverD(x, z) < 20) continue;
