@@ -151,14 +151,8 @@ async function netHost(code, mode, rules, pub) {
   startMatch(mode, rules, true);
   return 'ok';
 }
-function hostConn(c) {
-  c._seen = performance.now();
-  c.on('data', m => {
-    if (!m || typeof m !== 'object') return;
-    c._seen = performance.now();
-    if (m.t === 'hello') {
-      const humans = [...M.ents.values()].filter(e => !e.bot).length;
-      if (humans >= (G.rules.duel ? 2 : 12) || G.state === 'over') { c.send({ t:'full' }); setTimeout(() => c.close(), 300); return; }
+function hostWelcome(c, m, adm) {
+      if (NET.conns.has(c.peer) || !c.open) return;
       NET.conns.set(c.peer, c);
       const tc = teamCounts(); const hum = [0, 0]; for (const e of M.ents.values()) if (!e.bot) hum[e.team]++;
       const team = G.rules.teams ? (hum[0] <= hum[1] ? 0 : 1) : 0;
@@ -168,8 +162,22 @@ function hostConn(c) {
       fillBots();
       c.send({ t:'welcome', you:c.peer, team, mode:G.mode, rules:G.rules, tl:G.timeLeft, hill:M.hillI, ents:[...M.ents.values()].filter(o => o !== e).map(meta), code:NET.code });
       NET.bcast({ t:'join', m:meta(e) }, c.peer);
-      UI.toast(`${name} joined`);
-      return;
+      e.admin = !!adm; UI.toast(adm ? `🛡 Admin ${name} joined` : `${name} joined`);
+}
+function hostConn(c) {
+  c._seen = performance.now();
+  c.on('data', m => {
+    if (!m || typeof m !== 'object') return;
+    c._seen = performance.now();
+    if (m.t === 'hello') {
+      if (NET.conns.has(c.peer) || c._checking) return;
+      const humans = [...M.ents.values()].filter(e => !e.bot).length, closed = humans >= (G.rules.duel ? 2 : 12) || G.state === 'over';
+      const no = () => { c.send({ t:'full' }); setTimeout(() => c.close(), 300); };
+      // full or finished: only an admin with a real pass from the server (checked there, not trusted from the message) gets in
+      if (closed && !m.adm) return no();
+      if (m.adm) { c._checking = true; const chk = typeof window.krCheckTicket === 'function' ? window.krCheckTicket(m.adm, NET.code) : Promise.resolve(false);
+        chk.then(ok => { c._checking = false; if (ok) hostWelcome(c, m, true); else if (closed) no(); else hostWelcome(c, m, false); }); return; }
+      hostWelcome(c, m, false); return;
     }
     const from = c.peer, e = M.ents.get(from); if (!e) return;
     if (m.t === 'p' && Array.isArray(m.s)) applyState(e, m.s);
@@ -200,7 +208,8 @@ function netJoin(code, quiet, wait) {
     const to = setTimeout(() => fin(full ? 'full' : 'timeout'), (wait || 9000) + (quiet ? 1000 : 3000));
     const gone = () => { if (dead + full >= total) fin(full ? 'full' : 'none'); };
     if (r.peer) r.peer.on('error', e => { if (e && e.type === 'peer-unavailable') { dead++; gone(); } }); else dead += codes.length;
-    const hello = c => c.send({ t:'hello', name:PROG.name(), w:PROG.loadout().primary, camo:PROG.camoFor(PROG.loadout().primary), sk:typeof SHOP !== 'undefined' ? SHOP.get('outfit') : '' });
+    const adm = window.KR_ADMIN && codes.length === 1 && typeof window.krAdminTicket === 'function' ? await window.krAdminTicket(codes[0]) : null;
+    const hello = c => c.send({ t:'hello', adm:adm || undefined, name:PROG.name(), w:PROG.loadout().primary, camo:PROG.camoFor(PROG.loadout().primary), sk:typeof SHOP !== 'undefined' ? SHOP.get('outfit') : '' });
     const wire = (c, cd) => {
       c.on('data', m => {
         if (!m || typeof m !== 'object') return;

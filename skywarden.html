@@ -9178,10 +9178,11 @@ async function netJoin(codeIn) {
   const c = p.connect(NET_PREFIX + code, { reliable:true, serialization:'json' });
   const to = setTimeout(() => { if (!opened) { try { c.close(); } catch (e) {} netFail(`No room called ${code}. Check the code, or ask your friend to open the room again.`); } }, 12000);
   p.on('error', e => { if (!opened && e && e.type === 'peer-unavailable') { clearTimeout(to); netFail(`No room called ${code}. Check the code with your friend.`); } });
-  c.on('open', () => {
+  c.on('open', async () => {
     opened = true; clearTimeout(to);
     NET.hostConn = c;
-    c.send({ t:'hello', name:NET.name, su:G.suitSel });
+    const adm = window.KR_ADMIN && typeof window.krAdminTicket === 'function' ? await window.krAdminTicket(code) : null;
+    c.send({ t:'hello', adm:adm || undefined, name:NET.name, su:G.suitSel });
   });
   c.on('data', d => { if (d && d.t === 'welcome' && !NET.on) { netBegin(p, false, code, p.id); } netRecv(d, NET_PREFIX + code); });
   c.on('close', () => { if (NET.on) netLeave('The host closed the room.'); });
@@ -9219,7 +9220,14 @@ function netLeave(msg) {
 function netAccept(c) {
   c.on('data', d => {
     if (d && d.t === 'hello' && !NET.conns.has(c.peer)) {
-      if (NET.players.size >= NET_MAX) { try { c.send({ t:'full' }); } catch (e) {} setTimeout(() => { try { c.close(); } catch (e) {} }, 400); return; }
+      if (c._checking) return;
+      const no = () => { try { c.send({ t:'full' }); } catch (e) {} setTimeout(() => { try { c.close(); } catch (e) {} }, 400); };
+      if (NET.players.size >= NET_MAX) {
+        // a full room: only an admin with a real one-use pass from the server gets in (the server checks it, not us)
+        if (!d.adm || typeof window.krCheckTicket !== 'function') return no();
+        c._checking = true; window.krCheckTicket(d.adm, NET.code).then(ok => { c._checking = false; if (!ok) return no(); NET.conns.set(c.peer, c); netFeed('🛡 An admin joined the room.', '#ffd23f'); netRecv(d, c.peer); });
+        return;
+      }
       NET.conns.set(c.peer, c);
     }
     if (NET.conns.get(c.peer) === c) netRecv(d, c.peer);
@@ -13286,9 +13294,9 @@ window.__SW = { SA, saPower, saEnable, CR, modPrice, PROF, STATS, profEdit, prof
 (() => {
   const A = window.SOC_ADAPTER; if (!A) return;
   const allowed = /^https?:$/.test(location.protocol) && !/claude\.ai|claudeusercontent/.test(location.host);
-  const GAME_NAMES = { kickoff:'Kickoff Rivals', skywarden:'Skywarden', deadeye:'Deadeye Protocol' };
+  const GAME_NAMES = { kickoff:'Kickoff Rivals', skywarden:'Skywarden', deadeye:'Deadeye Protocol', gts:'GTS' };
   const OTHER = A.game === 'kickoff' ? 'skywarden' : 'kickoff';
-  const URLS = { kickoff:'/', skywarden:'/skywarden', deadeye:'/deadeye' };
+  const URLS = { kickoff:'/', skywarden:'/skywarden', deadeye:'/deadeye', gts:'/gts' };
   const SOC = window.SOC = { user:null, name:'', sb:null, list:[], invites:[], seen:new Set(), tab:'friends', open:false, lastFriendsT:0 };
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 
@@ -13672,11 +13680,16 @@ window.__SW = { SA, saPower, saEnable, CR, modPrice, PROF, STATS, profEdit, prof
 (() => {
   const A = window.SOC_ADAPTER, SOC = window.SOC;
   if (!A || !SOC) return;
+  // admin room passes (see adminpass.sql): an admin's game asks the server for a one-use pass for one room code,
+  // and the host's game asks the server whether a pass it was given is real. Only the server decides who is admin.
+  const cli = async () => SOC.sb || await A.getClient();
+  window.krAdminTicket = async room => { if (!window.KR_ADMIN || !room) return null; try { const { data, error } = await (await cli()).rpc('soc_admin_ticket', { p_room:String(room).toUpperCase().slice(0, 32) }); return error ? null : data; } catch (e) { return null; } };
+  window.krCheckTicket = async (tk, room) => { if (!tk || !room) return false; try { const { data, error } = await (await cli()).rpc('soc_check_ticket', { p_tk:String(tk).slice(0, 80), p_room:String(room).toUpperCase().slice(0, 32) }); return !error && data === true; } catch (e) { return false; } };
   const host = location.hostname;
   const allowed = /^https?:$/.test(location.protocol) && !/claude\.ai|claudeusercontent/.test(host);
   const dev = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(host);           // local testing stays open
   if (!allowed || dev) return;
-  const NAMES = { kickoff:'Kickoff Rivals', skywarden:'Skywarden', deadeye:'Deadeye Protocol' };
+  const NAMES = { kickoff:'Kickoff Rivals', skywarden:'Skywarden', deadeye:'Deadeye Protocol', gts:'GTS' };
   const GAME = NAMES[A.game] || 'Kickoff Rivals';
   const OTHERS = Object.keys(NAMES).filter(k => k !== A.game).map(k => NAMES[k]).join(' and ');
 

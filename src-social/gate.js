@@ -6,6 +6,11 @@
 (() => {
   const A = window.SOC_ADAPTER, SOC = window.SOC;
   if (!A || !SOC) return;
+  // admin room passes (see adminpass.sql): an admin's game asks the server for a one-use pass for one room code,
+  // and the host's game asks the server whether a pass it was given is real. Only the server decides who is admin.
+  const cli = async () => SOC.sb || await A.getClient();
+  window.krAdminTicket = async room => { if (!window.KR_ADMIN || !room) return null; try { const { data, error } = await (await cli()).rpc('soc_admin_ticket', { p_room:String(room).toUpperCase().slice(0, 32) }); return error ? null : data; } catch (e) { return null; } };
+  window.krCheckTicket = async (tk, room) => { if (!tk || !room) return false; try { const { data, error } = await (await cli()).rpc('soc_check_ticket', { p_tk:String(tk).slice(0, 80), p_room:String(room).toUpperCase().slice(0, 32) }); return !error && data === true; } catch (e) { return false; } };
   const host = location.hostname;
   const allowed = /^https?:$/.test(location.protocol) && !/claude\.ai|claudeusercontent/.test(host);
   const dev = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(host);           // local testing stays open
