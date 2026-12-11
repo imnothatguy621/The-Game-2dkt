@@ -44,9 +44,14 @@ function gunModel(id) {
 
 /* ---------- holding a gun: arms bent with a little two-bone IK so both hands are on it ---------- */
 const _ta = new V3(), _tb = new V3(), _tc = new V3(), _td = new V3(), _te = new V3(), _tf = new V3(), _tq = new THREE.Quaternion(), _tq2 = new THREE.Quaternion(), _UPY = new V3(0, 1, 0), _M4 = new THREE.Matrix4();
-function boneAim(b, to) {   // turn bone b so it points at world point `to` (Kenney bones run along +y)
+// which way a bone runs (towards its first child): +y in most rigs, +x in Unreal-style ones
+function boneAxis(b) { if (b.userData.ax) return b.userData.ax; const ch = b.children.find(o => o.isBone); return b.userData.ax = ch && ch.position.lengthSq() > 1e-10 ? ch.position.clone().normalize() : _UPY.clone(); }
+const _tq3 = new THREE.Quaternion();
+function boneAim(b, to) {   // turn bone b so it points at world point `to`, keeping as much of its twist as possible
   b.getWorldPosition(_ta); _tb.copy(to).sub(_ta); if (_tb.lengthSq() < 1e-8) return; _tb.normalize();
-  b.parent.getWorldQuaternion(_tq).invert(); _tq2.setFromUnitVectors(_UPY, _tb); b.quaternion.copy(_tq).multiply(_tq2); b.updateMatrixWorld(true);
+  b.getWorldQuaternion(_tq3); const cur = boneAxis(b).clone().applyQuaternion(_tq3);
+  _tq2.setFromUnitVectors(cur, _tb); _tq3.premultiply(_tq2);   // the smallest turn from where it points now
+  b.parent.getWorldQuaternion(_tq).invert(); b.quaternion.copy(_tq).multiply(_tq3); b.updateMatrixWorld(true);
 }
 function twoBone(up, lo, hand, T, pole) {
   const S = up.getWorldPosition(new V3()), E0 = lo.getWorldPosition(new V3()), H0 = hand.getWorldPosition(new V3());
@@ -79,7 +84,7 @@ function holdGun(c, gun, aimDir) {
   _M4.makeBasis(dir, y, z); gun.quaternion.setFromRotationMatrix(_M4); gun.position.copy(H).addScaledVector(dir, .03).addScaledVector(y, -.02);
   if (gun.userData.kick > 0) { gun.position.addScaledVector(dir, -gun.userData.kick * .12); gun.userData.kick *= .8; }
   gun.updateMatrixWorld(true);
-  boneAim(B.RightHand, H.clone().addScaledVector(dir, 1).addScaledVector(y, .35));
+  boneAim(B.RightHand, H.clone().addScaledVector(dir, 1).addScaledVector(y, c.human ? 0 : .35));
   // the left hand: on the front grip (rifles) or cupping the right hand (pistols)
   const L = gun.userData.fore ? gun.userData.fore.clone().applyMatrix4(gun.matrixWorld) : H.clone().addScaledVector(right, .04 * k).addScaledVector(dir, .02).addScaledVector(y, -.04);
   if (aimDir || !G.one) twoBone(B.LeftArm, B.LeftForeArm, B.LeftHand, L, down.clone().addScaledVector(right, -.7));
@@ -116,10 +121,16 @@ function aimRay(spread) {
   return dir;
 }
 // how far a shot gets before a wall (steps along the line)
+const WALLN = new V3();
 function shotWall(a, dir, range) {
-  for (let t = 1; t < range; t += 1.2) { const x = a.x + dir.x * t, y = a.y + dir.y * t, z = a.z + dir.z * t; if (y < floorY(x, z) - .05) return t;
-    for (const b of colNear(x, z)) if (b.tag !== 'tree' && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && y < b.y1) return t; }
-  return range;
+  const hitAt = (t0, test) => { let lo = Math.max(0, t0 - 1.2), hi = t0; for (let k = 0; k < 7; k++) { const m = (lo + hi) / 2; if (test(m)) hi = m; else lo = m; } return hi; };
+  for (let t = 1; t < range; t += 1.2) { const x = a.x + dir.x * t, y = a.y + dir.y * t, z = a.z + dir.z * t;
+    if (y < floorY(x, z) - .05) { WALLN.set(0, 1, 0); return hitAt(t, m => a.y + dir.y * m < floorY(a.x + dir.x * m, a.z + dir.z * m)); }
+    for (const b of colNear(x, z)) if (b.tag !== 'tree' && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && y < b.y1) {
+      const th = hitAt(t, m => { const X = a.x + dir.x * m, Y = a.y + dir.y * m, Z = a.z + dir.z * m; return X > b.x0 && X < b.x1 && Z > b.z0 && Z < b.z1 && Y < b.y1; });
+      const X = a.x + dir.x * th, Y = a.y + dir.y * th, Z = a.z + dir.z * th, d = [X - b.x0, b.x1 - X, Z - b.z0, b.z1 - Z, b.y1 - Y], mi = d.indexOf(Math.min(...d));
+      WALLN.set(mi === 0 ? -1 : mi === 1 ? 1 : 0, mi === 4 ? 1 : 0, mi === 2 ? -1 : mi === 3 ? 1 : 0); return th; } }
+  WALLN.set(0, 0, 0); return range;
 }
 // everyone a shot can hit
 function targets() { const L = []; for (const p of PEOPLE) L.push(p); for (const p of COPS) L.push(p); if (typeof ENEMIES !== 'undefined') for (const p of ENEMIES) L.push(p); if (typeof MIS !== 'undefined' && MIS && MIS.lenny && !MIS.lenny.dead) L.push(MIS.lenny); return L; }
@@ -132,7 +143,7 @@ function heroShoot() {
   INV.mag[id]--; PLAYER.fireCd = G.rate; PLAYER.aimT = 1.4; CAM.shake = Math.max(CAM.shake, G.dmg > 60 ? .25 : .08); CAM.kick = (CAM.kick || 0) + (G.dmg > 60 ? .05 : .015);
   const from = camera.position.clone(), muz = PLAYER.gun ? muzzlePos(PLAYER.gun) : h.pos.clone().setY(h.pos.y + 1.4);
   if (PLAYER.gun) PLAYER.gun.userData.kick = 1;
-  SFX.gun(G); flash(muz, G.sil);
+  SFX.gun(G); flash(muz, G.sil); shellEject(PLAYER.gun, Object.assign({ id }, G));
   const spread = G.spread * (PLAYER.ads ? .45 : 1) * (Math.hypot(PLAYER.vel.x, PLAYER.vel.z) > 3 ? 1.8 : 1);
   for (let k = 0; k < (G.pellets || 1); k++) {
     const dir = aimRay(spread), wall = shotWall(from, dir, G.range);
@@ -146,8 +157,8 @@ function heroShoot() {
     const end = from.clone().addScaledVector(dir, bt);
     tracer(muz, end, G.sil);
     if (best) hitPerson(best, G.dmg * (head ? 2.2 : 1) * (G.pellets && bt > 15 ? .5 : 1), h.pos, head);
-    else if (car) { carHurt(car, G.dmg * 1.5); spark(end); }
-    else if (bt < G.range - .5) spark(end);
+    else if (car) { carHurt(car, G.dmg * 1.5); spark(end); bulletHole(end, end.clone().sub(car.pos).setY(0).normalize(), car.g); }
+    else if (bt < G.range - .5) { spark(end); if (WALLN.lengthSq() > 0) bulletHole(end, WALLN.clone()); }
   }
   // the sound: people nearby run, and anyone in earshot may call it in (a silencer keeps it quiet)
   if (G.loud > 10) { panic(h.pos.x, h.pos.z, G.loud * .6); gunHeard(h.pos, G.loud); }
@@ -163,13 +174,13 @@ function hitPerson(p, dmg, from, head, quietHit) {
   if (p.dead) return; p.hp = (p.hp == null ? 100 : p.hp) - dmg; SFX.hit(); p.hitT = .15;
   if (p.onHit) p.onHit(from);
   const crimeStars = p.cop ? 3 : p.enemy ? 0 : 2;
-  if (p.hp <= 0) { kill(p); if (crimeStars) crimeSeen(crimeStars, p.c.pos, p.cop ? 'Officer down' : 'Someone was taken out', false, quietHit || GUNS[INV.cur].sil ? 8 : 45); if (p.onDie) p.onDie(); }
-  else { if (!p.enemy) p.flee = 12; if (crimeStars) crimeSeen(Math.max(1, crimeStars - 1), p.c.pos, p.cop ? 'You attacked a cop' : 'Assault', false, quietHit || GUNS[INV.cur].sil ? 8 : 45); if (!p.cop && !p.enemy) p.c.down = Math.max(p.c.down, quietHit ? 2.5 : 0); }
+  if (p.hp <= 0) { kill(p, from); if (crimeStars) crimeSeen(crimeStars, p.c.pos, p.cop ? 'Officer down' : 'Someone was taken out', false, quietHit || GUNS[INV.cur].sil ? 8 : 45); if (p.onDie) p.onDie(); }
+  else { p.c.hitT = .35; if (!p.enemy) p.flee = 12; if (crimeStars) crimeSeen(Math.max(1, crimeStars - 1), p.c.pos, p.cop ? 'You attacked a cop' : 'Assault', false, quietHit || GUNS[INV.cur].sil ? 8 : 45); if (!p.cop && !p.enemy) p.c.down = Math.max(p.c.down, quietHit ? 2.5 : 0); }
 }
 // taken out: falls over, then fades away (no blood, nobody left lying around)
 const FADING = [];
-function kill(p) {
-  p.dead = true; p.hp = 0; const c = p.c; c.down = 999; if (c.gun) { c.gun.removeFromParent(); c.gun = null; }
+function kill(p, from) {
+  p.dead = true; p.hp = 0; const c = p.c; c.down = 999; if (from) c.yaw = Math.atan2(from.x - c.pos.x, from.z - c.pos.z);   // fall away from the shot if (c.gun) { c.gun.removeFromParent(); c.gun = null; }
   FADING.push({ p, t:2.4 }); if (p.cash) { cashDrop(c.pos, p.cash); p.cash = 0; }
 }
 function fadeTick(dt) {
@@ -218,7 +229,7 @@ function npcShoot(p, dt, acc, onHit) {
   if (!colRay(muz, tp, 1.2)) return false;
   if (c.gun) c.gun.userData.kick = 1;
   const hit = Math.random() < acc, miss = new V3(rnd(-1, 1), rnd(-.3, 1), rnd(-1, 1)).multiplyScalar(hit ? 0 : 1.6), end = tp.clone().add(miss);
-  flash(muz, G.sil); tracer(muz, end, false); if (camera.position.distanceTo(muz) < 70) SFX.gun(G, camera.position.distanceTo(muz));
+  flash(muz, G.sil); tracer(muz, end, false); if (camera.position.distanceTo(muz) < 70) SFX.gun(G, camera.position.distanceTo(muz)); if (c.gun && camera.position.distanceTo(muz) < 30) shellEject(c.gun, Object.assign({ id:p.gunId }, G));
   if (hit) onHit(G); else if (Math.random() < .5) spark(end);
   panic(c.pos.x, c.pos.z, 25);
   return true;

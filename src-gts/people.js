@@ -10,7 +10,7 @@ function charMat(skin) {
   return CHARMAT[skin] = new THREE.MeshStandardMaterial({ map:t, roughness:.7, metalness:0, skinning:true });
 }
 function makeChar(skin, opts) {
-  opts = opts || {};
+  opts = opts || {}; if (HUM.ok) return makeHuman(skin, opts);
   const root = new THREE.Group(), src = ASSETS.ppl && (ASSETS.ppl.bodies[FEM[skin] ? 'ch-fem' : 'ch-large']);
   let body, mixer = null, acts = {}, hand = null;
   if (src) {
@@ -59,9 +59,12 @@ function animChar(c, dt, speed, opts) {
   c.root.position.copy(c.pos); c.root.rotation.set(0, c.yaw, 0);
   let k;
   if (c.down > 0) { k = 'death'; c.dz.visible = true; c.dz.rotation.y += dt * 4; c.dz.position.y = .7; }
+  else if (c.human) { c.dz.visible = false;
+    k = opts.air ? 'jump' : opts.hands ? 'crouch' : c.punchT > 0 ? 'punch' : c.hitT > 0 ? 'hit' : speed < .3 ? (c.sneak ? 'sneakIdle' : c.idleK || 'idle') : c.sneak ? 'sneak' : speed < 2.7 ? 'walk' : speed < 6.6 || !c.acts.sprint ? 'run' : 'sprint'; }
   else { c.dz.visible = false; k = opts.air ? 'jump' : opts.hands ? 'crouch' : c.punchT > 0 ? 'punch' : speed < .3 ? 'idle' : speed < 4.8 ? 'walk' : 'run'; }
-  charPlay(c, k, k === 'death' ? .15 : .22);
-  if (c.mixer) { if (k === 'walk' || k === 'run') c.acts[k].timeScale = clamp(speed / (k === 'walk' ? 2.2 : 6.5), .6, 1.6);
+  if (c.hitT > 0) c.hitT -= dt;
+  charPlay(c, k, k === 'death' ? .15 : k === 'hit' ? .08 : .22);
+  if (c.mixer) { const REF = c.human ? { walk:1.45, run:3.7, sprint:6.6, sneak:1.5 } : { walk:2.2, run:6.5 }; if (REF[k]) c.acts[k].timeScale = clamp(speed / REF[k], .6, 1.6);
     // people far away animate less often (keeps iPads smooth)
     const far = camera.position.distanceToSquared(c.pos) > 60 * 60; c.lod = (c.lod || 0) + dt; if (!far || c.lod > .1) { c.mixer.update(c.lod); c.lod = 0; }
     if (c.punchT > 0) c.punchT -= dt;
@@ -87,7 +90,7 @@ const CAM = { yaw:0, pitch:-.12, dist:5.5, swap:0 };
 const PLAYER = { vel:new V3(), onGround:true, sprint:false, fireCd:0, aimT:0, gun:null };
 function heroesInit() {
   const H = WORLD.places.hideout;
-  HEROES.forEach((h, i) => { if (h.c) charRemove(h.c); h.c = makeChar(h.skin); h.pos.set(H.x + (i ? 4 : -4), floorY(H.x, H.z + 9), H.z + 9); h.c.pos.copy(h.pos); h.car = null; h.yaw = Math.PI; });
+  HEROES.forEach((h, i) => { if (h.c) charRemove(h.c); h.c = makeChar(h.skin, { hero:true }); h.pos.set(H.x + (i ? 4 : -4), floorY(H.x, H.z + 9), H.z + 9); h.c.pos.copy(h.pos); h.car = null; h.yaw = Math.PI; });
   HERO = HEROES[0];
   heroGun();
 }
@@ -100,7 +103,8 @@ function heroMove(dt) {
   const m = Math.hypot(fx, fz); if (m > 1) { fx /= m; fz /= m; }
   const s = Math.sin(CAM.yaw), co = Math.cos(CAM.yaw), wx = fx * co + fz * s, wz = -fx * s + fz * co;
   const sprint = K.ShiftLeft || K.ShiftRight || IN.tbtn.tSprint || (IN.stick && Math.hypot(IN.tx, IN.tz) > .92);
-  const sp = (sprint && !PLAYER.ads ? 8.5 : PLAYER.ads ? 3.2 : 4.6) * (h.dead ? 0 : 1) * (c.down > 0 ? 0 : 1) * (h.busted ? 0 : 1) * (isSea(h.pos.x, h.pos.z) ? .45 : 1);
+  const sneak = !!(K.ControlLeft || K.KeyC || IN.tbtn.tSneak); c.sneak = sneak;
+  const sp = (sneak ? 2 : sprint && !PLAYER.ads ? 8.5 : PLAYER.ads ? 3.2 : 4.6) * (h.dead ? 0 : 1) * (c.down > 0 ? 0 : 1) * (h.busted ? 0 : 1) * (isSea(h.pos.x, h.pos.z) ? .45 : 1);
   V.x = lerp(V.x, wx * sp, Math.min(1, dt * 10)); V.z = lerp(V.z, wz * sp, Math.min(1, dt * 10));
   if ((pressed('Space') || pressed('tJump')) && PLAYER.onGround && c.down <= 0) { V.y = 6.5; PLAYER.onGround = false; }
   V.y -= 22 * dt;

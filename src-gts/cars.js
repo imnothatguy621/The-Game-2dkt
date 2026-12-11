@@ -63,14 +63,15 @@ function carDrive(v, dt, I) {
   const sp = Math.abs(v.speed), steer = I ? I.steer : 0; v.steerV = lerp(v.steerV, steer, Math.min(1, dt * 8));
   const rate = v.steerV * Math.min(1, sp / 5) * (1.8 - Math.min(1, sp / 40)) * (I && I.hb ? 1.6 : 1) * Math.sign(v.speed || 1);
   v.yaw += rate * dt; if (I && I.hb && sp > 9) v.lat += -rate * v.speed * .35 * dt;
+  carFeel(v, dt, I, rate);
   v.lat *= Math.max(0, 1 - dt * (I && I.hb ? 1.4 : T.grip));
   v.pos.x += (fwd.x * v.speed + rt.x * v.lat) * dt; v.pos.z += (fwd.z * v.speed + rt.z * v.lat) * dt;
   // bump into buildings, lamps, palms
   let hit = false; const hl = T.hl * .62, r = T.hw * .95;
-  for (const k of [1, -1]) { const c = v.pos.clone().addScaledVector(fwd, k * hl), c0 = c.clone(); if (colPush(c, r, v.pos.y + .3)) { v.pos.x += c.x - c0.x; v.pos.z += c.z - c0.z; hit = true; } }
+  for (const k of [1, -1]) { const c = v.pos.clone().addScaledVector(fwd, k * hl), c0 = c.clone(); if (colPush(c, r, v.pos.y + .3)) { v.pos.x += c.x - c0.x; v.pos.z += c.z - c0.z; hit = true; v.hitPt = c0.clone().addScaledVector(fwd, k * T.hl * .45).setY(v.pos.y + .6); } }
   // other cars
   for (const o of CARS) { if (o === v || o.T.heli && o.alt > 1) continue; const dx = v.pos.x - o.pos.x, dz = v.pos.z - o.pos.z, d = Math.hypot(dx, dz), R = T.hl * .8 + o.T.hl * .8; if (d < R && d > .01) { const k = (R - d) / d * .5; v.pos.x += dx * k; v.pos.z += dz * k; if (!o.driver && !o.ai) { o.pos.x -= dx * k; o.pos.z -= dz * k; } else { o.pos.x -= dx * k * .5; o.pos.z -= dz * k * .5; }
-      if (sp > 6) { hit = true; o.speed *= .5; carHurt(o, sp * 3); if (v === HERO.car && o.cop) {} } } }
+      if (sp > 6) { hit = true; o.speed *= .5; const mid = v.pos.clone().add(o.pos).multiplyScalar(.5).setY(o.pos.y + .6); o.hitPt = mid; v.hitPt = mid.clone(); carHurt(o, sp * 3); if (v === HERO.car && o.cop) {} } } }
   if (hit) { const imp = Math.abs(v.speed); if (imp > 10) { carHurt(v, (imp - 9) * 9); if (v === HERO.car) { SFX.crash(); CAM.shake = .35; } } v.speed *= -.2; v.lat *= .3; }
   const f = floorY(v.pos.x, v.pos.z); v.pos.y = lerp(v.pos.y, Math.max(f, -1.2), Math.min(1, dt * 12));
   v.spin += clamp(v.speed / (.3 * T.sc), -22, 22) * dt;   // capped so fast wheels don't strobe backwards
@@ -107,6 +108,7 @@ function heliFly(v, dt, I) {
   v.pitch = lerp(v.pitch || 0, I ? -I.thr * .22 : 0, Math.min(1, dt * 3)); v.roll = lerp(v.roll || 0, I ? -I.steer * .15 : 0, Math.min(1, dt * 3));
 }
 function carHurt(v, d) {
+  if (v.hitPt && d > 14) dent(v, v.hitPt, d); v.hitPt = null;
   if (v.dead || d <= 0) return; v.hp -= d;
   if (v.hp <= 0) { v.dead = true; v.hp = 0; v.speed = 0; burst(v.pos.clone().setY(v.pos.y + 1), 0xff8a1a, 26, 8); burst(v.pos.clone().setY(v.pos.y + 1.5), 0x333333, 18, 3, 2.5);
     v.g.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.material.color.setHex(0x2b2b2b); o.material.map = null; } }); SFX.crash();

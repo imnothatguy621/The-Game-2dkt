@@ -18,7 +18,7 @@ function makeEnv() {
       const sx = w * .62, sy = h * .4, sg = g.createRadialGradient(sx, sy, 0, sx, sy, 40); sg.addColorStop(0, 'rgba(255,240,210,1)'); sg.addColorStop(1, 'rgba(255,200,140,0)'); g.fillStyle = sg; g.fillRect(sx - 40, sy - 40, 80, 80);
     }, true);
     t.mapping = THREE.EquirectangularReflectionMapping;
-    const pm = new THREE.PMREMGenerator(renderer), rt = pm.fromEquirectangular(t); scene.environment = rt.texture; pm.dispose(); t.dispose(); hemi.intensity = .28;   // the sky reflections now do most of the fill light
+    const pm = new THREE.PMREMGenerator(renderer), rt = pm.fromEquirectangular(t); scene.environment = rt.texture; pm.dispose(); t.dispose(); hemi.intensity = .2;   // the sky reflections now do most of the fill light
   } catch (e) { console.warn('env', e); scene.environment = null; }
 }
 

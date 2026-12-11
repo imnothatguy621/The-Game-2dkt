@@ -5199,18 +5199,28 @@ function saveSet() { try { localStorage.setItem('gts_set', JSON.stringify(SET));
 /* ---------- renderer ---------- */
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias:SET.q >= 2, powerPreference:'high-performance' });
-renderer.outputEncoding = THREE.sRGBEncoding; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .92;
+renderer.outputEncoding = THREE.sRGBEncoding; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .85;
 renderer.shadowMap.enabled = SET.q >= 1; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(62, 1, .3, SET.q >= 2 ? 2600 : 1100);   // a shorter view on iPads: far parts of the city fade into the haze
 // golden-hour sky: a gradient dome with a glowing sun
 const SUN = new V3(-.55, .32, .5).normalize();
-const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.ShaderMaterial({ side:THREE.BackSide, depthWrite:false, uniforms:{ uSun:{ value:SUN } },
+const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.ShaderMaterial({ side:THREE.BackSide, depthWrite:false, uniforms:{ uSun:{ value:SUN }, uT:{ value:0 } },
   vertexShader:'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
-  fragmentShader:`varying vec3 vD; uniform vec3 uSun;
+  fragmentShader:`varying vec3 vD; uniform vec3 uSun; uniform float uT;
+    float hs(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hs(i), hs(i + vec2(1, 0)), f.x), mix(hs(i + vec2(0, 1)), hs(i + vec2(1, 1)), f.x), f.y); }
+    float fbm(vec2 p){ float a = .5, r = 0.; for (int i = 0; i < 5; i++) { r += a * vn(p); p *= 2.03; a *= .5; } return r; }
     void main(){ float h = vD.y; vec3 top = vec3(.22,.32,.75), mid = vec3(1.,.55,.45), low = vec3(1.,.78,.45);
       vec3 c = mix(low, mid, smoothstep(-.02,.18,h)); c = mix(c, top, smoothstep(.15,.7,h));
-      float s = max(dot(vD, uSun), 0.); c += vec3(1.,.75,.4) * pow(s, 400.) * 3. + vec3(1.,.5,.3) * pow(s, 8.) * .45;
+      float s = max(dot(vD, uSun), 0.);
+      // drifting sunset clouds: soft layers lit orange on the sun side, purple-grey away from it
+      if (h > .015) { vec2 cp = vD.xz / (h + .12) * 1.6 + vec2(uT * .006, uT * .002); float d = fbm(cp) * .9 + fbm(cp * 3.1) * .25;
+        float cov = smoothstep(.52, .82, d) * smoothstep(.015, .12, h) * (1. - smoothstep(.55, .95, h));
+        vec3 cc = mix(vec3(.42,.32,.48), vec3(1.,.62,.42), pow(s, 3.) * .8 + .2) * (.85 + .3 * fbm(cp * 5.));
+        cc += vec3(1.,.7,.4) * pow(s, 24.) * (1. - cov) * 2.;   // bright rims near the sun
+        c = mix(c, cc, cov * .9); }
+      c += vec3(1.,.75,.4) * pow(s, 400.) * 3. + vec3(1.,.5,.3) * pow(s, 8.) * .45;
       if (h < 0.) c = mix(low, vec3(.25,.18,.3), smoothstep(0.,-.25,h));
       gl_FragColor = vec4(c,1.); }` }));
 sky.renderOrder = -10; sky.scale.setScalar(camera.far * .9); sky.frustumCulled = false; scene.add(sky);
@@ -5222,7 +5232,7 @@ if (renderer.shadowMap.enabled) { sunL.castShadow = true; const s = sunL.shadow;
 let COMP = null;
 function setupPost() {
   if (SET.q < 1 || !THREE.EffectComposer) return;
-  try { COMP = new THREE.EffectComposer(renderer); COMP.addPass(new THREE.RenderPass(scene, camera)); const b = new THREE.UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), .55, .5, .82); COMP.addPass(b); COMP.bloom = b; } catch (e) { COMP = null; }
+  try { COMP = new THREE.EffectComposer(renderer); COMP.addPass(new THREE.RenderPass(scene, camera)); const b = new THREE.UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), .55, .5, .95); COMP.addPass(b); COMP.bloom = b; } catch (e) { COMP = null; }
 }
 function resize() {
   const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio || 1, MOBILE ? 1.5 : 2) * (SET.q >= 2 ? 1 : .85);
@@ -5238,12 +5248,12 @@ async function loadAssets(progress) {
   const files = ['gts.glb', 'cars.glb', 'props.glb', 'guns.glb'];
   let n = 0; const done = () => progress && progress(++n / (files.length + 1));
   const load = f => gltf(f).then(g => { for (const c of g.scene.children) ASSETS.parts[c.name.replace(/_\d+$/, '')] = c; g.scene.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = renderer.shadowMap.enabled; if (o.material.metalness > .5) o.material.metalness = .3; } }); done(); }).catch(e => { console.warn(f, e); done(); });
-  const ch = gltf('people/people.glb').then(g => { const B = {}; for (const c of g.scene.children) { B[c.name] = c; c.traverse(o => { o.name = o.name.replace(/_\d+$/, ''); }); } const clips = {}; for (const a of g.animations) clips[a.name] = a;
-    // the animation clips move the hips forward and back: keep them in place (the game moves the person)
-    // the loader renamed the repeated bone names in the animation files (Hips_3…): point the tracks back at the real bones
-    for (const a of Object.values(clips)) for (const t of a.tracks) t.name = t.name.replace(/_\d+\./, '.');
-    for (const a of Object.values(clips)) a.tracks = a.tracks.filter(t => !/^Root\.position|^Hips\.position/.test(t.name) || a.name === 'death' || a.name === 'jump' || a.name === 'crouch');
-    ASSETS.ppl = { bodies:B, clips }; done(); }).catch(e => { console.warn('people', e); done(); });
+  // realistic people: two bodies (each with a lighter version for crowds) and their animations
+  const ch = Promise.all(['h-male', 'h-male_lo', 'h-female', 'h-female_lo', 'h-anims2'].map(f => gltf('people/' + f + '.glb'))).then(([m, mlo, f, flo, a2]) => {
+    humPrep(m, 'm'); humPrep(mlo, 'mlo'); humPrep(f, 'f'); humPrep(flo, 'flo');
+    const p2 = a2.scene.getObjectByName('pelvis');
+    humFinish(humClips(m, HUM.T.m.pelvis).concat(humClips(a2, p2 ? p2.position.length() : 0)));
+    ASSETS.ppl = true; done(); }).catch(e => { console.warn('people', e); done(); });
   await Promise.all(files.map(load).concat([ch]));
   ASSETS.ready = true;
 }
@@ -5357,11 +5367,12 @@ const SFX = {
 let NOISE = null;
 function noiseShot(vol, dur, freq, q) {
   if (!AC) return; if (!NOISE) { NOISE = AC.createBuffer(1, AC.sampleRate * .6, AC.sampleRate); const d = NOISE.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
-  const t = AC.currentTime, src = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(); src.buffer = NOISE; f.type = 'lowpass'; f.frequency.setValueAtTime(freq, t); f.frequency.exponentialRampToValueAtTime(Math.max(80, freq * .25), t + dur); f.Q.value = q || .7;
-  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur); src.connect(f); f.connect(g); g.connect(AC.destination); src.start(t); src.stop(t + dur + .02);
+  const t = AC.currentTime, src = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(); src.buffer = NOISE; f.type = 'lowpass'; f.frequency.setValueAtTime(freq, t); f.frequency.exponentialRampToValueAtTime(Math.max(80, freq * .25), t + dur); f.Q.value = typeof q === 'number' && q < 50 ? q : .7;
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur); src.connect(f); f.connect(g); g.connect(AC.destination); if (q === 'echo' || q > 50) { const e = typeof echoBus === 'function' && echoBus(); if (e) g.connect(e); } src.start(t); src.stop(t + dur + .02);
 }
 SFX.gun = (G, dist) => { const fall = dist ? Math.max(.08, 1 - dist / 90) : 1; if (G.sil) { noiseShot(.12 * fall, .07, 2400, 2); return; }
-  const big = G.dmg > 60 || G.pellets; noiseShot((big ? .5 : .32) * fall, big ? .38 : G.auto ? .12 : .2, big ? 1700 : 2600); beep(big ? 90 : 140, big ? .2 : .1, 'triangle', .12 * fall, 40); };
+  const big = G.dmg > 60 || G.pellets; noiseShot((big ? .5 : .32) * fall, big ? .38 : G.auto ? .12 : .2, big ? 1700 : 2600, 'echo'); beep(big ? 90 : 140, big ? .2 : .1, 'triangle', .12 * fall, 40); };
+let SKIDT = 0; SFX.skid = () => { if (!AC || AC.currentTime < SKIDT) return; SKIDT = AC.currentTime + .09; noiseShot(.05, .12, 900, 6); };
 SFX.reload = () => { beep(500, .04, 'square', .04); setTimeout(() => beep(320, .05, 'square', .05), 350); setTimeout(() => beep(700, .04, 'square', .05), 800); };
 // an engine hum that follows your speed
 const ENG = { o:null, g:null };
@@ -5390,7 +5401,7 @@ function makeEnv() {
       const sx = w * .62, sy = h * .4, sg = g.createRadialGradient(sx, sy, 0, sx, sy, 40); sg.addColorStop(0, 'rgba(255,240,210,1)'); sg.addColorStop(1, 'rgba(255,200,140,0)'); g.fillStyle = sg; g.fillRect(sx - 40, sy - 40, 80, 80);
     }, true);
     t.mapping = THREE.EquirectangularReflectionMapping;
-    const pm = new THREE.PMREMGenerator(renderer), rt = pm.fromEquirectangular(t); scene.environment = rt.texture; pm.dispose(); t.dispose(); hemi.intensity = .28;   // the sky reflections now do most of the fill light
+    const pm = new THREE.PMREMGenerator(renderer), rt = pm.fromEquirectangular(t); scene.environment = rt.texture; pm.dispose(); t.dispose(); hemi.intensity = .2;   // the sky reflections now do most of the fill light
   } catch (e) { console.warn('env', e); scene.environment = null; }
 }
 
@@ -5780,12 +5791,157 @@ function isSea(x, z) { const P = WORLD.places.pier; if (P && x > P.x0 && x < P.x
 /* ---------- build everything ---------- */
 function buildWorld() {
   wseed = 1234567; for (const k in BLDI) delete BLDI[k]; upgradeMaterials(); makeEnv(); buildGround(); buildStreets2(); buildBlocks(); buildBeach(); buildDocks(); buildFurniture();
+  // tone down sky reflections on the city itself (more contrast, less haze)
+  const seen = new Set(); scene.traverse(o => { const m = o.material; if (m && m.isMeshStandardMaterial && !seen.has(m)) { seen.add(m); m.envMapIntensity *= .55; } });
   for (const [n, list] of Object.entries(BLDI)) instanced(n, list, 1, 300);
   for (const [t, list] of Object.entries((WORLD.palms || []).reduce((a, p) => ((a[p.t] = a[p.t] || []).push(p), a), {}))) instanced(t, list, 10);
   if (WORLD.bushes) instanced('nt-plant_bushLarge', WORLD.bushes, 10);
   // markers at the heist spots and the hideout
   for (const k of ['bank', 'jewel']) { const P = WORLD.places[k]; if (!P) continue; P.mark = ringMark(P.col); P.mark.position.set(P.x, 0, P.z); scene.add(P.mark); }
   const H = WORLD.places.hideout; if (H) { H.mark = ringMark(0xff3fa4); H.mark.position.set(H.x, 0, H.z); scene.add(H.mark); }
+}
+
+/* ================= realistic people: Quaternius "Universal Animation Library" mannequins (CC0), real proportions and
+   motion-captured style animations, dressed with shirts, trousers, shoes, faces and hair painted on in a shader. ================= */
+const HUM = { T:{}, clips:{}, ok:false };
+// which bones count as which piece of clothing
+const REGION = b => /^(thigh|calf|pelvis)/.test(b) ? 1 : /^(foot|ball)/.test(b) ? 2 : /^(lowerarm)/.test(b) ? 3 : /^(spine|clavicle|upperarm)/.test(b) ? 0 : -1;
+// animation names in the library -> what the game calls them
+const HCLIP = { idle:'Idle_Loop', walk:'Walk_Loop', run:'Jog_Fwd_Loop', sprint:'Sprint_Loop', jump:'Jump_Loop', crouch:'Driving_Loop', sneak:'Crouch_Fwd_Loop', sneakIdle:'Crouch_Idle_Loop',
+  death:'Death01', hit:'Hit_Chest', hitHead:'Hit_Head', punch:'Punch_Jab', punch2:'Punch_Cross', reload:'Pistol_Reload', talk:'Idle_Talking_Loop', phone:'Idle_TalkingPhone_Loop', arms:'Idle_FoldArms_Loop', sit:'Sitting_Idle_Loop', dance:'Dance_Loop', knock:'Hit_Knockback', roll:'Roll' };
+const HONCE = { death:1, jump:0, punch:1, punch2:1, hit:1, hitHead:1, reload:1, knock:1, roll:1 };
+
+function humPrep(gl, key) {
+  const scn = gl.scene;
+  let main = null; const meshes = [];
+  scn.traverse(o => { if (o.isSkinnedMesh) { meshes.push(o); if (/Main/.test(o.material.name)) main = o; } });
+  for (const m of meshes) {   // clothing weights per vertex from the bones that move it
+    const g = m.geometry, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, n = si.count, cl = new Float32Array(n * 4), bones = m.skeleton.bones.map(b => REGION(b.name));
+    const wn = sw.normalized ? (sw.array instanceof Uint8Array ? 255 : 65535) : 1;
+    const gi = (A, i, k) => k === 0 ? A.getX(i) : k === 1 ? A.getY(i) : k === 2 ? A.getZ(i) : A.getW(i);
+    for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) { const r = bones[gi(si, i, k)]; const w = gi(sw, i, k) / wn; if (r >= 0) cl[i * 4 + r] += w; }
+    g.setAttribute('aCl', new THREE.BufferAttribute(cl, 4)); m.frustumCulled = false; m.castShadow = true;
+  }
+  // the head: find its middle and size in the rest pose, and remember a frame on the head bone to hang the face and hair on
+  scn.updateMatrixWorld(true); const head = scn.getObjectByName('Head'), hi = main.skeleton.bones.indexOf(head);
+  const box = new THREE.Box3(), v = new V3(), g = main.geometry, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, P = g.attributes.position;
+  const wn = sw.normalized ? (sw.array instanceof Uint8Array ? 255 : 65535) : 1;
+  // rest-pose world position of a head vertex = head bone matrix x its inverse bind x bind matrix
+  const SK = new THREE.Matrix4().multiplyMatrices(head.matrixWorld, main.skeleton.boneInverses[hi]).multiply(main.bindMatrix);
+  const gj = (A, i, k) => k === 0 ? A.getX(i) : k === 1 ? A.getY(i) : k === 2 ? A.getZ(i) : A.getW(i), pn = P.normalized ? (P.array instanceof Int16Array ? 32767 : P.array instanceof Uint16Array ? 65535 : P.array instanceof Int8Array ? 127 : 255) : 1;
+  for (let i = 0; i < P.count; i++) { let w = 0; for (let k = 0; k < 4; k++) if (gj(si, i, k) === hi) w += gj(sw, i, k) / wn; if (w < .6) continue; v.set(P.getX(i) / pn, P.getY(i) / pn, P.getZ(i) / pn).applyMatrix4(SK); box.expandByPoint(v); }
+  const size = box.getSize(new V3()), ctr = box.getCenter(new V3());
+  const anchor = new THREE.Object3D(); anchor.position.copy(ctr); scn.add(anchor); anchor.updateMatrixWorld(true); head.attach(anchor);
+  const hip = scn.getObjectByName('pelvis');
+  if (box.isEmpty()) console.warn('head not found', key);
+  HUM.T[key] = { scene:scn, headM:anchor.matrix.clone(), headS:size, pelvis:hip.position.length() }; anchor.removeFromParent();
+}
+// the clips, fitted to each body (hip movement scaled to that skeleton's size)
+function humClips(gl, srcPelvis) {
+  const out = []; for (const a of gl.animations) { const c = a.clone(); c.name = a.name.replace(/^.*\|/, '');
+    c.tracks = c.tracks.filter(t => { return !/^(root|Rig|RootNode|Armature|Mannequin)/.test(t.name) && !/\.scale$/.test(t.name) && (!/\.position$/.test(t.name) || /^pelvis\./.test(t.name)); });
+    c.srcP = srcPelvis; out.push(c); }
+  return out;
+}
+function humFinish(clipsA) {
+  for (const key of Object.keys(HUM.T)) { const T = HUM.T[key], set = {};
+    for (const c of clipsA) { const k = c.srcP ? T.pelvis / c.srcP : 1, cc = c.clone();
+      for (const t of cc.tracks) if (/\.position$/.test(t.name) && Math.abs(k - 1) > .01) { t.values = t.values.slice(); for (let i = 0; i < t.values.length; i++) t.values[i] *= k; }
+      set[c.name] = cc; }
+    HUM.clips[key] = set; }
+  HUM.ok = true;
+}
+
+/* ---------- clothes: one shader, colours per person ---------- */
+function humMat(o) {
+  const m = new THREE.MeshStandardMaterial({ color:0xffffff, roughness:.75, metalness:0, skinning:true });
+  const U = { cSkin:{ value:new THREE.Color(o.skin).convertSRGBToLinear() }, cShirt:{ value:new THREE.Color(o.shirt).convertSRGBToLinear() }, cPants:{ value:new THREE.Color(o.pants).convertSRGBToLinear() },
+    cShoes:{ value:new THREE.Color(o.shoes).convertSRGBToLinear() }, cSleeve:{ value:new THREE.Color(o.sleeve === 'short' ? o.skin : o.sleeve === 'long' || !o.sleeve ? o.shirt : o.sleeve).convertSRGBToLinear() } };
+  m.onBeforeCompile = sh => { Object.assign(sh.uniforms, U);
+    sh.vertexShader = 'attribute vec4 aCl; varying vec4 vCl; varying vec3 vOP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vCl = aCl; vOP = position;');
+    sh.fragmentShader = 'uniform vec3 cSkin, cShirt, cPants, cShoes, cSleeve; varying vec4 vCl; varying vec3 vOP;\n' + sh.fragmentShader
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        vec4 cl = clamp(vCl, 0., 1.); float sk = clamp(1. - cl.x - cl.y - cl.z - cl.w, 0., 1.);
+        // a little weave in the cloth so it isn't plastic
+        float wv = fract(sin(dot(floor(vOP * 900.), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+        vec3 cloth = cShirt * cl.x + cPants * cl.y + cShoes * cl.z + cSleeve * cl.w;
+        diffuseColor.rgb = cSkin * sk + cloth * (0.93 + wv * 0.1);
+        float gSkin = sk, gShoe = cl.z;`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(mix(.88, .5, gSkin), .35, gShoe);');
+  };
+  m.customProgramCacheKey = () => 'gtsHum'; return m;
+}
+
+/* ---------- outfits for each kind of person ---------- */
+const SKINS = [0xf1c8a8, 0xe0ac87, 0xc68a62, 0x9c6644, 0x6e4630, 0x4a2f22];
+const OUTFIT = {
+  'criminal-masculine':{ b:'m', skin:0xe0ac87, shirt:0xece6d8, pants:0x2b2b33, shoes:0x5a3a22, hair:'short', hairC:0x231710, brows:0x231710, beard:'stubble' },   // Max: white suit
+  'skater-feminine':{ b:'f', skin:0xc68a62, shirt:0x17171c, pants:0x24304a, shoes:0xd8282a, sleeve:0xc8202a, hair:'pony', hairC:0x1c120e, tie:0x2fe6ff },     // Rosa
+  'police':{ b:'m', skin:0xc68a62, shirt:0x1e2c5a, pants:0x161d38, shoes:0x111111, hair:'buzz', hairC:0x1a120c, cap:true },
+  'dex':{ b:'m', skin:0x9c6644, shirt:0x8a5a2c, pants:0x3a3a40, shoes:0x5a3a22, hair:'short', hairC:0x101010, beard:'full' },   // Dex
+};
+function randOutfit(fem, rnd2) {
+  const r = rnd2 || Math.random, P = a => a[Math.floor(r() * a.length)];
+  return { b:fem ? 'f' : 'm', skin:P(SKINS), shirt:P([0xd94a3a, 0x3a6fd9, 0xf2f0ea, 0x2a2a2e, 0x4c9a5c, 0xe8b23a, 0x8a5ac8, 0x6a7a8a, 0xe07aa0, 0x1f6f8b]), pants:P([0x24304a, 0x2b2b2e, 0x5a5048, 0x3a4a6a, 0x8a7a60, 0x1a1a22]),
+    shoes:P([0xf2f2f2, 0x1a1a1a, 0x6a4a2a, 0xc83030]), sleeve:r() < .5 ? 'short' : 'long', hair:fem ? P(['pony', 'bob', 'long', 'bun']) : P(['short', 'buzz', 'short', 'bald']), hairC:P([0x1a120c, 0x3a2418, 0x6a4a2a, 0xb08a50, 0x101010, 0x8a8a8a]), beard:!fem && r() < .25 ? P(['stubble', 'full']) : null };
+}
+
+/* ---------- face, hair and hats, built in "head space": metres, head centre at 0, +z is the face ---------- */
+const HMAT = {};
+const hmat = (c, r) => HMAT[c + ':' + (r || .6)] || (HMAT[c + ':' + (r || .6)] = new THREE.MeshStandardMaterial({ color:new THREE.Color(c).convertSRGBToLinear(), roughness:r || .6, metalness:0 }));
+function headKit(c, T, o) {
+  const A = new THREE.Object3D(); A.matrixAutoUpdate = false; A.matrix.copy(T.headM); const head = c.body.getObjectByName('Head'); head.add(A); c.headA = A;
+  const S = T.headS, hw = S.x / 2, hh = S.y / 2, hd = S.z / 2, add = (geo, mat, x, y, z, rx, sx, sy, sz) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.x = rx || 0; m.scale.set(sx || 1, sy || 1, sz || 1); A.add(m); return m; };
+  c.headS = S;
+  // eyes, eyebrows and a mouth
+  const eyeW = hmat(0xf4f0ea, .3), iris = hmat(o.eyes || 0x2a1a10, .2);
+  for (const s of [-1, 1]) { add(new THREE.SphereGeometry(hw * .14, 10, 8), eyeW, s * hw * .34, hh * .1, hd * .84, 0, 1, .62, .35); add(new THREE.SphereGeometry(hw * .075, 8, 6), iris, s * hw * .34, hh * .1, hd * .89, 0, 1, 1, .35);
+    const br = add(new THREE.BoxGeometry(hw * .36, hh * .03, hd * .05), hmat(o.brows || o.hairC || 0x2a1a10, .8), s * hw * .35, hh * .24, hd * .86); br.rotation.z = s * -.1; }
+  add(new THREE.BoxGeometry(hw * .5, hh * .035, hd * .05), hmat(o.b === 'f' ? 0xa84a4a : 0x7a4a40, .5), 0, -hh * .42, hd * .86);
+  // hair
+  const hm = new THREE.MeshStandardMaterial({ color:new THREE.Color(o.hairC || 0x2a1a10).convertSRGBToLinear(), roughness:.6, side:THREE.DoubleSide, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2 });
+  const cap = (k, lo) => add(new THREE.SphereGeometry(1, 20, 12, 0, Math.PI * 2, 0, Math.PI * (lo || .5)), hm, 0, hh * .12, -hd * .07, -.32, hw * k * 1.06, hh * .9 * k, hd * k * 1.12);
+  if (o.hair === 'buzz') cap(1.04, .47);
+  else if (o.hair === 'short') { cap(1.08, .5); add(new THREE.SphereGeometry(1, 16, 8, 0, Math.PI * 2, Math.PI * .4, Math.PI * .3), hm, 0, -hh * .05, -hd * .08, 0, hw * 1.02, hh * .9, hd); }
+  else if (o.hair && o.hair !== 'bald') { cap(1.1, .55);
+    const back = new THREE.CylinderGeometry(1, 1, 1, 18, 1, true, Math.PI * .5, Math.PI);
+    if (o.hair === 'bob') add(back, hm, 0, -hh * .2, -hd * .05, 0, hw * 1.1, hh * .9, hd * 1.08);
+    if (o.hair === 'long') add(back, hm, 0, -hh * .55, -hd * .12, .06, hw * 1.08, hh * 1.7, hd * 1.02);
+    if (o.hair === 'pony') { add(new THREE.CylinderGeometry(hw * .26, hw * .1, hh * 1.5, 10), hm, 0, -hh * .25, -hd * 1.25, -.45); add(new THREE.TorusGeometry(hw * .22, hw * .07, 6, 14), hmat(o.tie || 0x2fe6ff, .4), 0, hh * .3, -hd * 1.02, 1.1); }
+    if (o.hair === 'bun') add(new THREE.SphereGeometry(hw * .42, 12, 10), hm, 0, hh * .55, -hd * .85);
+  }
+  if (o.beard) add(new THREE.SphereGeometry(1, 16, 8, Math.PI * .1, Math.PI * .8, Math.PI * .5, Math.PI * .32), hmat(o.hairC || 0x2a1a10, .9), 0, hh * .02, 0, 0, hw * 1.03 * (o.beard === 'full' ? 1.04 : 1.01), hh * 1.02, hd * (o.beard === 'full' ? 1.06 : 1.01)).rotation.y = Math.PI;
+  // a police cap
+  if (o.cap) { const cm = hmat(0x18224f, .5); add(new THREE.CylinderGeometry(hw * 1.15, hw * 1.08, hh * .45, 20), cm, 0, hh * .78, -hd * .05);
+    add(new THREE.CylinderGeometry(hw * 1.2, hw * 1.2, hh * .04, 20, 1, false, -Math.PI / 2.4, Math.PI / 1.2), hmat(0x0d0d10, .3), 0, hh * .56, hd * .3);
+    add(new THREE.CircleGeometry(hw * .2, 12), new THREE.MeshBasicMaterial({ color:new THREE.Color(1.6, 1.3, .5), toneMapped:false }), 0, hh * .8, hd * 1.1); }
+  return A;
+}
+// the model's hand and forearm bones, for holding guns
+const HBONES = { RightArm:'upperarm_r', RightForeArm:'lowerarm_r', RightHand:'hand_r', LeftArm:'upperarm_l', LeftForeArm:'lowerarm_l', LeftHand:'hand_l' };
+
+function makeHuman(skin, opts) {
+  opts = opts || {};
+  const fem = opts.fem != null ? opts.fem : opts.cop ? Math.random() < .25 : !!(FEM[skin] || /fem/.test(skin));
+  let o = OUTFIT[skin] && !opts.random && !opts.cop ? Object.assign({}, OUTFIT[skin]) : randOutfit(fem);
+  if (opts.cop) o = Object.assign({}, OUTFIT.police, { b:fem ? 'f' : 'm', skin:o.skin, hair:fem ? 'bun' : 'buzz', hairC:o.hairC });
+  if (opts.fem != null) o.b = opts.fem ? 'f' : 'm';
+  Object.assign(o, opts.outfit || {});
+  const lo = opts.lo != null ? opts.lo : !opts.hero, key = o.b + (lo ? 'lo' : ''), T = HUM.T[key] || HUM.T[o.b];
+  const root = new THREE.Group(), body = THREE.SkeletonUtils.clone(T.scene), mat = humMat(o);
+  let hand = null; body.traverse(b => { if (b.isSkinnedMesh) { b.material = mat; b.castShadow = renderer.shadowMap.enabled && !lo; b.frustumCulled = false; } if (b.isBone && b.name === 'hand_r') hand = b; });
+  if (o.b === 'f') body.scale.setScalar(.96);
+  root.add(body);
+  const mixer = new THREE.AnimationMixer(body), acts = {}, set = HUM.clips[o.b === 'f' ? (HUM.clips.f ? 'f' : 'm') : 'm'];
+  for (const [k, n] of Object.entries(HCLIP)) { const clip = set[n]; if (!clip) continue; const a = mixer.clipAction(clip); acts[k] = a; if (HONCE[k]) { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; } }
+  acts.idle.play();
+  const c = { root, body, mixer, acts, cur:'idle', hand, P:{}, pos:new V3(), vel:new V3(), yaw:0, down:0, skin, lod:0, human:true, outfit:o, mat };
+  headKit(c, T, o);
+  const dz = new THREE.Group(); dz.visible = false; root.add(dz); c.dz = dz;
+  root.add(blobShadow(.55)); scene.add(root);
+  // bones for the gun pose
+  c.bones = {}; body.traverse(b => { if (b.isBone) for (const [k, n] of Object.entries(HBONES)) if (b.name === n) c.bones[k] = b; });
+  return c;
 }
 
 /* ================= people: the two heroes, pedestrians and police officers (Kenney Blocky Characters, CC0).
@@ -5800,7 +5956,7 @@ function charMat(skin) {
   return CHARMAT[skin] = new THREE.MeshStandardMaterial({ map:t, roughness:.7, metalness:0, skinning:true });
 }
 function makeChar(skin, opts) {
-  opts = opts || {};
+  opts = opts || {}; if (HUM.ok) return makeHuman(skin, opts);
   const root = new THREE.Group(), src = ASSETS.ppl && (ASSETS.ppl.bodies[FEM[skin] ? 'ch-fem' : 'ch-large']);
   let body, mixer = null, acts = {}, hand = null;
   if (src) {
@@ -5849,9 +6005,12 @@ function animChar(c, dt, speed, opts) {
   c.root.position.copy(c.pos); c.root.rotation.set(0, c.yaw, 0);
   let k;
   if (c.down > 0) { k = 'death'; c.dz.visible = true; c.dz.rotation.y += dt * 4; c.dz.position.y = .7; }
+  else if (c.human) { c.dz.visible = false;
+    k = opts.air ? 'jump' : opts.hands ? 'crouch' : c.punchT > 0 ? 'punch' : c.hitT > 0 ? 'hit' : speed < .3 ? (c.sneak ? 'sneakIdle' : c.idleK || 'idle') : c.sneak ? 'sneak' : speed < 2.7 ? 'walk' : speed < 6.6 || !c.acts.sprint ? 'run' : 'sprint'; }
   else { c.dz.visible = false; k = opts.air ? 'jump' : opts.hands ? 'crouch' : c.punchT > 0 ? 'punch' : speed < .3 ? 'idle' : speed < 4.8 ? 'walk' : 'run'; }
-  charPlay(c, k, k === 'death' ? .15 : .22);
-  if (c.mixer) { if (k === 'walk' || k === 'run') c.acts[k].timeScale = clamp(speed / (k === 'walk' ? 2.2 : 6.5), .6, 1.6);
+  if (c.hitT > 0) c.hitT -= dt;
+  charPlay(c, k, k === 'death' ? .15 : k === 'hit' ? .08 : .22);
+  if (c.mixer) { const REF = c.human ? { walk:1.45, run:3.7, sprint:6.6, sneak:1.5 } : { walk:2.2, run:6.5 }; if (REF[k]) c.acts[k].timeScale = clamp(speed / REF[k], .6, 1.6);
     // people far away animate less often (keeps iPads smooth)
     const far = camera.position.distanceToSquared(c.pos) > 60 * 60; c.lod = (c.lod || 0) + dt; if (!far || c.lod > .1) { c.mixer.update(c.lod); c.lod = 0; }
     if (c.punchT > 0) c.punchT -= dt;
@@ -5877,7 +6036,7 @@ const CAM = { yaw:0, pitch:-.12, dist:5.5, swap:0 };
 const PLAYER = { vel:new V3(), onGround:true, sprint:false, fireCd:0, aimT:0, gun:null };
 function heroesInit() {
   const H = WORLD.places.hideout;
-  HEROES.forEach((h, i) => { if (h.c) charRemove(h.c); h.c = makeChar(h.skin); h.pos.set(H.x + (i ? 4 : -4), floorY(H.x, H.z + 9), H.z + 9); h.c.pos.copy(h.pos); h.car = null; h.yaw = Math.PI; });
+  HEROES.forEach((h, i) => { if (h.c) charRemove(h.c); h.c = makeChar(h.skin, { hero:true }); h.pos.set(H.x + (i ? 4 : -4), floorY(H.x, H.z + 9), H.z + 9); h.c.pos.copy(h.pos); h.car = null; h.yaw = Math.PI; });
   HERO = HEROES[0];
   heroGun();
 }
@@ -5890,7 +6049,8 @@ function heroMove(dt) {
   const m = Math.hypot(fx, fz); if (m > 1) { fx /= m; fz /= m; }
   const s = Math.sin(CAM.yaw), co = Math.cos(CAM.yaw), wx = fx * co + fz * s, wz = -fx * s + fz * co;
   const sprint = K.ShiftLeft || K.ShiftRight || IN.tbtn.tSprint || (IN.stick && Math.hypot(IN.tx, IN.tz) > .92);
-  const sp = (sprint && !PLAYER.ads ? 8.5 : PLAYER.ads ? 3.2 : 4.6) * (h.dead ? 0 : 1) * (c.down > 0 ? 0 : 1) * (h.busted ? 0 : 1) * (isSea(h.pos.x, h.pos.z) ? .45 : 1);
+  const sneak = !!(K.ControlLeft || K.KeyC || IN.tbtn.tSneak); c.sneak = sneak;
+  const sp = (sneak ? 2 : sprint && !PLAYER.ads ? 8.5 : PLAYER.ads ? 3.2 : 4.6) * (h.dead ? 0 : 1) * (c.down > 0 ? 0 : 1) * (h.busted ? 0 : 1) * (isSea(h.pos.x, h.pos.z) ? .45 : 1);
   V.x = lerp(V.x, wx * sp, Math.min(1, dt * 10)); V.z = lerp(V.z, wz * sp, Math.min(1, dt * 10));
   if ((pressed('Space') || pressed('tJump')) && PLAYER.onGround && c.down <= 0) { V.y = 6.5; PLAYER.onGround = false; }
   V.y -= 22 * dt;
@@ -5977,9 +6137,14 @@ function gunModel(id) {
 
 /* ---------- holding a gun: arms bent with a little two-bone IK so both hands are on it ---------- */
 const _ta = new V3(), _tb = new V3(), _tc = new V3(), _td = new V3(), _te = new V3(), _tf = new V3(), _tq = new THREE.Quaternion(), _tq2 = new THREE.Quaternion(), _UPY = new V3(0, 1, 0), _M4 = new THREE.Matrix4();
-function boneAim(b, to) {   // turn bone b so it points at world point `to` (Kenney bones run along +y)
+// which way a bone runs (towards its first child): +y in most rigs, +x in Unreal-style ones
+function boneAxis(b) { if (b.userData.ax) return b.userData.ax; const ch = b.children.find(o => o.isBone); return b.userData.ax = ch && ch.position.lengthSq() > 1e-10 ? ch.position.clone().normalize() : _UPY.clone(); }
+const _tq3 = new THREE.Quaternion();
+function boneAim(b, to) {   // turn bone b so it points at world point `to`, keeping as much of its twist as possible
   b.getWorldPosition(_ta); _tb.copy(to).sub(_ta); if (_tb.lengthSq() < 1e-8) return; _tb.normalize();
-  b.parent.getWorldQuaternion(_tq).invert(); _tq2.setFromUnitVectors(_UPY, _tb); b.quaternion.copy(_tq).multiply(_tq2); b.updateMatrixWorld(true);
+  b.getWorldQuaternion(_tq3); const cur = boneAxis(b).clone().applyQuaternion(_tq3);
+  _tq2.setFromUnitVectors(cur, _tb); _tq3.premultiply(_tq2);   // the smallest turn from where it points now
+  b.parent.getWorldQuaternion(_tq).invert(); b.quaternion.copy(_tq).multiply(_tq3); b.updateMatrixWorld(true);
 }
 function twoBone(up, lo, hand, T, pole) {
   const S = up.getWorldPosition(new V3()), E0 = lo.getWorldPosition(new V3()), H0 = hand.getWorldPosition(new V3());
@@ -6012,7 +6177,7 @@ function holdGun(c, gun, aimDir) {
   _M4.makeBasis(dir, y, z); gun.quaternion.setFromRotationMatrix(_M4); gun.position.copy(H).addScaledVector(dir, .03).addScaledVector(y, -.02);
   if (gun.userData.kick > 0) { gun.position.addScaledVector(dir, -gun.userData.kick * .12); gun.userData.kick *= .8; }
   gun.updateMatrixWorld(true);
-  boneAim(B.RightHand, H.clone().addScaledVector(dir, 1).addScaledVector(y, .35));
+  boneAim(B.RightHand, H.clone().addScaledVector(dir, 1).addScaledVector(y, c.human ? 0 : .35));
   // the left hand: on the front grip (rifles) or cupping the right hand (pistols)
   const L = gun.userData.fore ? gun.userData.fore.clone().applyMatrix4(gun.matrixWorld) : H.clone().addScaledVector(right, .04 * k).addScaledVector(dir, .02).addScaledVector(y, -.04);
   if (aimDir || !G.one) twoBone(B.LeftArm, B.LeftForeArm, B.LeftHand, L, down.clone().addScaledVector(right, -.7));
@@ -6049,10 +6214,16 @@ function aimRay(spread) {
   return dir;
 }
 // how far a shot gets before a wall (steps along the line)
+const WALLN = new V3();
 function shotWall(a, dir, range) {
-  for (let t = 1; t < range; t += 1.2) { const x = a.x + dir.x * t, y = a.y + dir.y * t, z = a.z + dir.z * t; if (y < floorY(x, z) - .05) return t;
-    for (const b of colNear(x, z)) if (b.tag !== 'tree' && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && y < b.y1) return t; }
-  return range;
+  const hitAt = (t0, test) => { let lo = Math.max(0, t0 - 1.2), hi = t0; for (let k = 0; k < 7; k++) { const m = (lo + hi) / 2; if (test(m)) hi = m; else lo = m; } return hi; };
+  for (let t = 1; t < range; t += 1.2) { const x = a.x + dir.x * t, y = a.y + dir.y * t, z = a.z + dir.z * t;
+    if (y < floorY(x, z) - .05) { WALLN.set(0, 1, 0); return hitAt(t, m => a.y + dir.y * m < floorY(a.x + dir.x * m, a.z + dir.z * m)); }
+    for (const b of colNear(x, z)) if (b.tag !== 'tree' && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && y < b.y1) {
+      const th = hitAt(t, m => { const X = a.x + dir.x * m, Y = a.y + dir.y * m, Z = a.z + dir.z * m; return X > b.x0 && X < b.x1 && Z > b.z0 && Z < b.z1 && Y < b.y1; });
+      const X = a.x + dir.x * th, Y = a.y + dir.y * th, Z = a.z + dir.z * th, d = [X - b.x0, b.x1 - X, Z - b.z0, b.z1 - Z, b.y1 - Y], mi = d.indexOf(Math.min(...d));
+      WALLN.set(mi === 0 ? -1 : mi === 1 ? 1 : 0, mi === 4 ? 1 : 0, mi === 2 ? -1 : mi === 3 ? 1 : 0); return th; } }
+  WALLN.set(0, 0, 0); return range;
 }
 // everyone a shot can hit
 function targets() { const L = []; for (const p of PEOPLE) L.push(p); for (const p of COPS) L.push(p); if (typeof ENEMIES !== 'undefined') for (const p of ENEMIES) L.push(p); if (typeof MIS !== 'undefined' && MIS && MIS.lenny && !MIS.lenny.dead) L.push(MIS.lenny); return L; }
@@ -6065,7 +6236,7 @@ function heroShoot() {
   INV.mag[id]--; PLAYER.fireCd = G.rate; PLAYER.aimT = 1.4; CAM.shake = Math.max(CAM.shake, G.dmg > 60 ? .25 : .08); CAM.kick = (CAM.kick || 0) + (G.dmg > 60 ? .05 : .015);
   const from = camera.position.clone(), muz = PLAYER.gun ? muzzlePos(PLAYER.gun) : h.pos.clone().setY(h.pos.y + 1.4);
   if (PLAYER.gun) PLAYER.gun.userData.kick = 1;
-  SFX.gun(G); flash(muz, G.sil);
+  SFX.gun(G); flash(muz, G.sil); shellEject(PLAYER.gun, Object.assign({ id }, G));
   const spread = G.spread * (PLAYER.ads ? .45 : 1) * (Math.hypot(PLAYER.vel.x, PLAYER.vel.z) > 3 ? 1.8 : 1);
   for (let k = 0; k < (G.pellets || 1); k++) {
     const dir = aimRay(spread), wall = shotWall(from, dir, G.range);
@@ -6079,8 +6250,8 @@ function heroShoot() {
     const end = from.clone().addScaledVector(dir, bt);
     tracer(muz, end, G.sil);
     if (best) hitPerson(best, G.dmg * (head ? 2.2 : 1) * (G.pellets && bt > 15 ? .5 : 1), h.pos, head);
-    else if (car) { carHurt(car, G.dmg * 1.5); spark(end); }
-    else if (bt < G.range - .5) spark(end);
+    else if (car) { carHurt(car, G.dmg * 1.5); spark(end); bulletHole(end, end.clone().sub(car.pos).setY(0).normalize(), car.g); }
+    else if (bt < G.range - .5) { spark(end); if (WALLN.lengthSq() > 0) bulletHole(end, WALLN.clone()); }
   }
   // the sound: people nearby run, and anyone in earshot may call it in (a silencer keeps it quiet)
   if (G.loud > 10) { panic(h.pos.x, h.pos.z, G.loud * .6); gunHeard(h.pos, G.loud); }
@@ -6096,13 +6267,13 @@ function hitPerson(p, dmg, from, head, quietHit) {
   if (p.dead) return; p.hp = (p.hp == null ? 100 : p.hp) - dmg; SFX.hit(); p.hitT = .15;
   if (p.onHit) p.onHit(from);
   const crimeStars = p.cop ? 3 : p.enemy ? 0 : 2;
-  if (p.hp <= 0) { kill(p); if (crimeStars) crimeSeen(crimeStars, p.c.pos, p.cop ? 'Officer down' : 'Someone was taken out', false, quietHit || GUNS[INV.cur].sil ? 8 : 45); if (p.onDie) p.onDie(); }
-  else { if (!p.enemy) p.flee = 12; if (crimeStars) crimeSeen(Math.max(1, crimeStars - 1), p.c.pos, p.cop ? 'You attacked a cop' : 'Assault', false, quietHit || GUNS[INV.cur].sil ? 8 : 45); if (!p.cop && !p.enemy) p.c.down = Math.max(p.c.down, quietHit ? 2.5 : 0); }
+  if (p.hp <= 0) { kill(p, from); if (crimeStars) crimeSeen(crimeStars, p.c.pos, p.cop ? 'Officer down' : 'Someone was taken out', false, quietHit || GUNS[INV.cur].sil ? 8 : 45); if (p.onDie) p.onDie(); }
+  else { p.c.hitT = .35; if (!p.enemy) p.flee = 12; if (crimeStars) crimeSeen(Math.max(1, crimeStars - 1), p.c.pos, p.cop ? 'You attacked a cop' : 'Assault', false, quietHit || GUNS[INV.cur].sil ? 8 : 45); if (!p.cop && !p.enemy) p.c.down = Math.max(p.c.down, quietHit ? 2.5 : 0); }
 }
 // taken out: falls over, then fades away (no blood, nobody left lying around)
 const FADING = [];
-function kill(p) {
-  p.dead = true; p.hp = 0; const c = p.c; c.down = 999; if (c.gun) { c.gun.removeFromParent(); c.gun = null; }
+function kill(p, from) {
+  p.dead = true; p.hp = 0; const c = p.c; c.down = 999; if (from) c.yaw = Math.atan2(from.x - c.pos.x, from.z - c.pos.z);   // fall away from the shot if (c.gun) { c.gun.removeFromParent(); c.gun = null; }
   FADING.push({ p, t:2.4 }); if (p.cash) { cashDrop(c.pos, p.cash); p.cash = 0; }
 }
 function fadeTick(dt) {
@@ -6151,7 +6322,7 @@ function npcShoot(p, dt, acc, onHit) {
   if (!colRay(muz, tp, 1.2)) return false;
   if (c.gun) c.gun.userData.kick = 1;
   const hit = Math.random() < acc, miss = new V3(rnd(-1, 1), rnd(-.3, 1), rnd(-1, 1)).multiplyScalar(hit ? 0 : 1.6), end = tp.clone().add(miss);
-  flash(muz, G.sil); tracer(muz, end, false); if (camera.position.distanceTo(muz) < 70) SFX.gun(G, camera.position.distanceTo(muz));
+  flash(muz, G.sil); tracer(muz, end, false); if (camera.position.distanceTo(muz) < 70) SFX.gun(G, camera.position.distanceTo(muz)); if (c.gun && camera.position.distanceTo(muz) < 30) shellEject(c.gun, Object.assign({ id:p.gunId }, G));
   if (hit) onHit(G); else if (Math.random() < .5) spark(end);
   panic(c.pos.x, c.pos.z, 25);
   return true;
@@ -6173,6 +6344,93 @@ function heroDie() {
     const fee = Math.min(MONEY.bank, 200); if (fee) { MONEY.bank -= fee; saveMoney(); } hint('You woke up at the hospital' + (fee ? ' (bill: $' + fee + ')' : '') + '.'); } });
 }
 function heroHeal(dt) { const h = HERO; if (h.dead) return; if (G.t - (h.hurtT || -99) > 6 && h.hp < 100) h.hp = Math.min(100, h.hp + dt * (h.stars ? 2 : 6)); }
+
+/* ================= the realistic touches: bullet holes, flying shells, echoing gunshots,
+   cars that lean and dip, skid marks, tyre smoke and dents. ================= */
+
+/* ---------- bullet holes (a ring of 80, the oldest disappears) ---------- */
+const HOLES = { list:[], mat:null, geo:null };
+function bulletHole(p, n, parent) {
+  if (!HOLES.mat) { HOLES.geo = new THREE.PlaneGeometry(.16, .16);
+    HOLES.mat = new THREE.MeshStandardMaterial({ map:canvasTex(64, 64, (g) => { const r = g.createRadialGradient(32, 32, 2, 32, 32, 30); r.addColorStop(0, 'rgba(10,8,8,1)'); r.addColorStop(.25, 'rgba(30,26,24,.95)'); r.addColorStop(.5, 'rgba(70,64,60,.5)'); r.addColorStop(1, 'rgba(90,86,80,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64);
+      g.strokeStyle = 'rgba(20,18,18,.6)'; g.lineWidth = 1.5; for (let k = 0; k < 6; k++) { const a = Math.random() * 6.28, l = 12 + Math.random() * 16; g.beginPath(); g.moveTo(32, 32); g.lineTo(32 + Math.cos(a) * l, 32 + Math.sin(a) * l); g.stroke(); } }), transparent:true, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-4, roughness:.9 }); }
+  const m = new THREE.Mesh(HOLES.geo, HOLES.mat); m.position.copy(p).addScaledVector(n, .01); m.lookAt(p.clone().add(n)); m.rotateZ(Math.random() * 6.28); m.scale.setScalar(rnd(.7, 1.2));
+  if (parent) parent.attach(m); else scene.add(m);
+  HOLES.list.push(m); if (HOLES.list.length > 80) HOLES.list.shift().removeFromParent();
+  // a little puff of dust
+  burst(p.clone().addScaledVector(n, .05), 0xb8a890, 3, 1.2, .3);
+}
+
+/* ---------- empty cartridges flying out of the gun ---------- */
+const SHELLS = [];
+let SHELLM = null, SHELLG = null;
+function shellEject(gun, G) {
+  if (!gun || G.melee || G.id === 'revolver' || SHELLS.length > 40) return;
+  if (!SHELLM) { SHELLM = { b:new THREE.MeshStandardMaterial({ color:0xc8a040, metalness:.9, roughness:.3 }), r:new THREE.MeshStandardMaterial({ color:0xb02a20, roughness:.5 }) }; SHELLG = new THREE.CylinderGeometry(.006, .006, .024, 6); SHELLG.rotateZ(Math.PI / 2); }
+  const m = new THREE.Mesh(SHELLG, G.pellets ? SHELLM.r : SHELLM.b); if (G.pellets) m.scale.setScalar(1.8);
+  gun.updateMatrixWorld(true); m.position.set(.4, .5, 0).applyMatrix4(gun.matrixWorld); scene.add(m);
+  const side = new V3(0, 0, -1).transformDirection(gun.matrixWorld), up = new V3(0, 1, 0);
+  SHELLS.push({ m, v:side.multiplyScalar(rnd(1.6, 2.6)).addScaledVector(up, rnd(1.5, 2.5)), s:new V3(rnd(-20, 20), rnd(-20, 20), rnd(-20, 20)), t:2.5, b:0 });
+}
+function shellTick(dt) {
+  for (let i = SHELLS.length - 1; i >= 0; i--) { const s = SHELLS[i]; s.t -= dt; s.v.y -= 9.8 * dt; s.m.position.addScaledVector(s.v, dt); s.m.rotation.x += s.s.x * dt; s.m.rotation.y += s.s.y * dt;
+    const f = floorY(s.m.position.x, s.m.position.z) + .01; if (s.m.position.y < f) { s.m.position.y = f; s.v.y *= -.35; s.v.x *= .5; s.v.z *= .5; s.s.multiplyScalar(.5); if (s.b++ === 0 && camera.position.distanceTo(s.m.position) < 8) SFX.tink(); }
+    if (s.t <= 0) { s.m.removeFromParent(); SHELLS.splice(i, 1); } }
+}
+
+/* ---------- gunshots echo off the buildings ---------- */
+let ECHO = null;
+function echoBus() {
+  if (ECHO || !AC) return ECHO; const d = AC.createDelay(1), fb = AC.createGain(), lp = AC.createBiquadFilter(), out = AC.createGain();
+  d.delayTime.value = .21; fb.gain.value = .32; lp.type = 'lowpass'; lp.frequency.value = 1400; out.gain.value = .5;
+  d.connect(lp); lp.connect(fb); fb.connect(d); lp.connect(out); out.connect(AC.destination); return ECHO = d;
+}
+SFX.tink = () => { beep(3200, .03, 'sine', .03); setTimeout(() => beep(2900, .025, 'sine', .02), 70); };
+
+/* ---------- cars: lean in corners, dip when braking, skid marks and smoke, dents ---------- */
+function carFeel(v, dt, I, rate) {
+  const T = v.T; if (T.heli || T.boat) return;
+  const acc = (v.speed - (v.lastSp == null ? v.speed : v.lastSp)) / Math.max(dt, .001); v.lastSp = v.speed;
+  v.pitch = lerp(v.pitch || 0, clamp(acc * .0045, -.055, .04), Math.min(1, dt * 5));
+  v.roll = lerp(v.roll || 0, T.bike ? 0 : clamp(-rate * v.speed * .011 - v.lat * .006, -.075, .075), Math.min(1, dt * 4));
+  // sliding: handbrake, big sideways slip or hard braking at speed
+  const sp = Math.abs(v.speed), skid = v.pos.y > -.5 && (I && I.hb && sp > 7 || Math.abs(v.lat) > 3.2 || I && I.thr < 0 && v.speed > 13 || I && I.thr > 0 && v.speed < 6 && v.speed > 0 && T.acc > 9 && I.boost);
+  if (skid) { skidMark(v); if (Math.random() < dt * 22 && camera.position.distanceTo(v.pos) < 70) tyreSmoke(v); if (v === HERO.car) SFX.skid(); } else v.skidP = null;
+}
+// skid marks: dark strips laid behind the back wheels (one mesh for the whole city)
+const SKID = { n:0, max:900, im:null };
+function skidMark(v) {
+  if (!SKID.im) { const g = new THREE.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2);
+    SKID.im = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color:0x0c0b0d, transparent:true, opacity:.55, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-3 }), SKID.max); SKID.im.count = 0; SKID.im.frustumCulled = false; scene.add(SKID.im); }
+  const f = carFwd(v), r = carRight(v), T = v.T, pts = (T.bike ? [0] : [-1, 1]).map(s => v.pos.clone().addScaledVector(f, -T.hl * .7).addScaledVector(r, s * T.hw * .78));
+  if (v.skidP) { const M = new THREE.Matrix4();
+    pts.forEach((p, k) => { const a = v.skidP[k], d = p.clone().sub(a), L = Math.hypot(d.x, d.z); if (L < .05 || L > 4) return;
+      M.makeRotationY(Math.atan2(d.x, d.z)); M.scale(new V3(.24, 1, L + .05)); M.setPosition((p.x + a.x) / 2, floorY(p.x, p.z) + .025, (p.z + a.z) / 2);
+      SKID.im.setMatrixAt(SKID.n % SKID.max, M); SKID.n++; SKID.im.count = Math.min(SKID.max, SKID.n); SKID.im.instanceMatrix.needsUpdate = true; }); }
+  v.skidP = pts;
+}
+const SMOKE = [];
+let SMOKEM = null;
+function tyreSmoke(v) {
+  if (SMOKE.length > 60) return;
+  if (!SMOKEM) SMOKEM = new THREE.SpriteMaterial({ map:canvasTex(64, 64, (g) => { const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(235,230,228,.55)'); r.addColorStop(1, 'rgba(235,230,228,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); }), transparent:true, depthWrite:false });
+  const f = carFwd(v), s = new THREE.Sprite(SMOKEM.clone()); s.position.copy(v.pos).addScaledVector(f, -v.T.hl * .7).addScaledVector(carRight(v), rnd(-1, 1) * v.T.hw * .7); s.position.y = floorY(s.position.x, s.position.z) + .35; s.scale.setScalar(.6); scene.add(s);
+  SMOKE.push({ s, t:1.6, v:new V3(rnd(-.5, .5), rnd(.4, .9), rnd(-.5, .5)) });
+}
+function smokeTick(dt) { for (let i = SMOKE.length - 1; i >= 0; i--) { const k = SMOKE[i]; k.t -= dt; k.s.position.addScaledVector(k.v, dt); k.s.scale.multiplyScalar(1 + dt * 1.6); k.s.material.opacity = Math.max(0, k.t / 1.6) * .9; if (k.t <= 0) { k.s.removeFromParent(); k.s.material.dispose(); SMOKE.splice(i, 1); } } }
+// dents: push the body in around where it was hit (each car gets its own copy of the shape the first time)
+function dent(v, wp, force) {
+  if (v.T.heli || v.T.boat) return; const amt = clamp(force * .004, .03, .22), R = .9 + amt * 2;
+  v.g.updateMatrixWorld(true); const ctr = v.pos.clone().setY(v.pos.y + .6);
+  v.g.traverse(m => { if (!m.isMesh || v.wheels.some(w => { let o = m; while (o) { if (o === w.o) return true; o = o.parent; } return false; })) return;
+    if (!m.userData.own) { m.geometry = m.geometry.clone(); m.userData.own = true; const A = m.geometry.attributes.position;
+      if (A && !A.isInterleavedBufferAttribute && !(A.array instanceof Float32Array)) { const dv = A.normalized ? (A.array instanceof Int16Array ? 32767 : A.array instanceof Uint16Array ? 65535 : A.array instanceof Int8Array ? 127 : 255) : 1, F = new Float32Array(A.count * 3);
+        for (let i = 0; i < A.count; i++) { F[i * 3] = A.getX(i) / dv; F[i * 3 + 1] = A.getY(i) / dv; F[i * 3 + 2] = A.getZ(i) / dv; } m.geometry.setAttribute('position', new THREE.BufferAttribute(F, 3)); } }
+    const inv = new THREE.Matrix4().copy(m.matrixWorld).invert(), lp = wp.clone().applyMatrix4(inv), lc = ctr.clone().applyMatrix4(inv), P = m.geometry.attributes.position; if (!P || P.isInterleavedBufferAttribute) return;
+    const sc = new V3(); m.getWorldScale(sc); const k = 1 / Math.max(sc.x, .001); let moved = false; const p = new V3();
+    for (let i = 0; i < P.count; i++) { p.fromBufferAttribute(P, i); const d = p.distanceTo(lp) / k; if (d > R) continue; const fall = 1 - d / R, dir = lc.clone().sub(p).normalize(); p.addScaledVector(dir, amt * k * fall * fall); P.setXYZ(i, p.x, p.y, p.z); moved = true; }
+    if (moved) { P.needsUpdate = true; m.geometry.computeVertexNormals(); } });
+}
 
 /* ================= vehicles: cars (Kenney Car Kit), the dirt bike, speedboats and helicopters.
    Traffic drives round the grid in lanes; any car can be taken (that's car theft: the police care). ================= */
@@ -6239,14 +6497,15 @@ function carDrive(v, dt, I) {
   const sp = Math.abs(v.speed), steer = I ? I.steer : 0; v.steerV = lerp(v.steerV, steer, Math.min(1, dt * 8));
   const rate = v.steerV * Math.min(1, sp / 5) * (1.8 - Math.min(1, sp / 40)) * (I && I.hb ? 1.6 : 1) * Math.sign(v.speed || 1);
   v.yaw += rate * dt; if (I && I.hb && sp > 9) v.lat += -rate * v.speed * .35 * dt;
+  carFeel(v, dt, I, rate);
   v.lat *= Math.max(0, 1 - dt * (I && I.hb ? 1.4 : T.grip));
   v.pos.x += (fwd.x * v.speed + rt.x * v.lat) * dt; v.pos.z += (fwd.z * v.speed + rt.z * v.lat) * dt;
   // bump into buildings, lamps, palms
   let hit = false; const hl = T.hl * .62, r = T.hw * .95;
-  for (const k of [1, -1]) { const c = v.pos.clone().addScaledVector(fwd, k * hl), c0 = c.clone(); if (colPush(c, r, v.pos.y + .3)) { v.pos.x += c.x - c0.x; v.pos.z += c.z - c0.z; hit = true; } }
+  for (const k of [1, -1]) { const c = v.pos.clone().addScaledVector(fwd, k * hl), c0 = c.clone(); if (colPush(c, r, v.pos.y + .3)) { v.pos.x += c.x - c0.x; v.pos.z += c.z - c0.z; hit = true; v.hitPt = c0.clone().addScaledVector(fwd, k * T.hl * .45).setY(v.pos.y + .6); } }
   // other cars
   for (const o of CARS) { if (o === v || o.T.heli && o.alt > 1) continue; const dx = v.pos.x - o.pos.x, dz = v.pos.z - o.pos.z, d = Math.hypot(dx, dz), R = T.hl * .8 + o.T.hl * .8; if (d < R && d > .01) { const k = (R - d) / d * .5; v.pos.x += dx * k; v.pos.z += dz * k; if (!o.driver && !o.ai) { o.pos.x -= dx * k; o.pos.z -= dz * k; } else { o.pos.x -= dx * k * .5; o.pos.z -= dz * k * .5; }
-      if (sp > 6) { hit = true; o.speed *= .5; carHurt(o, sp * 3); if (v === HERO.car && o.cop) {} } } }
+      if (sp > 6) { hit = true; o.speed *= .5; const mid = v.pos.clone().add(o.pos).multiplyScalar(.5).setY(o.pos.y + .6); o.hitPt = mid; v.hitPt = mid.clone(); carHurt(o, sp * 3); if (v === HERO.car && o.cop) {} } } }
   if (hit) { const imp = Math.abs(v.speed); if (imp > 10) { carHurt(v, (imp - 9) * 9); if (v === HERO.car) { SFX.crash(); CAM.shake = .35; } } v.speed *= -.2; v.lat *= .3; }
   const f = floorY(v.pos.x, v.pos.z); v.pos.y = lerp(v.pos.y, Math.max(f, -1.2), Math.min(1, dt * 12));
   v.spin += clamp(v.speed / (.3 * T.sc), -22, 22) * dt;   // capped so fast wheels don't strobe backwards
@@ -6283,6 +6542,7 @@ function heliFly(v, dt, I) {
   v.pitch = lerp(v.pitch || 0, I ? -I.thr * .22 : 0, Math.min(1, dt * 3)); v.roll = lerp(v.roll || 0, I ? -I.steer * .15 : 0, Math.min(1, dt * 3));
 }
 function carHurt(v, d) {
+  if (v.hitPt && d > 14) dent(v, v.hitPt, d); v.hitPt = null;
   if (v.dead || d <= 0) return; v.hp -= d;
   if (v.hp <= 0) { v.dead = true; v.hp = 0; v.speed = 0; burst(v.pos.clone().setY(v.pos.y + 1), 0xff8a1a, 26, 8); burst(v.pos.clone().setY(v.pos.y + 1.5), 0x333333, 18, 3, 2.5);
     v.g.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.material.color.setHex(0x2b2b2b); o.material.map = null; } }); SFX.crash();
@@ -6558,6 +6818,12 @@ function setTag(p, text, col) { if (p.tagT === text) return; p.tagT = text; if (
 /* ---------- the Vipers ---------- */
 const BANDM = new THREE.MeshStandardMaterial({ color:0x2fbf4f, roughness:.5 });
 function viperLook(c, boss) {
+  if (c.headA) { const S = c.headS, hw = S.x / 2, hh = S.y / 2, hd = S.z / 2, A = c.headA;
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 20, 1, true), BANDM); band.scale.set(hw * 1.12, hh * .22, hd * 1.12); band.position.y = hh * .42; A.add(band);
+    const knot = new THREE.Mesh(new THREE.SphereGeometry(hw * .2, 8, 6), BANDM); knot.position.set(0, hh * .38, -hd * 1.12); A.add(knot);
+    for (const sx of [-1, 1]) { const t = new THREE.Mesh(new THREE.BoxGeometry(hw * .14, hh * .5, hd * .05), BANDM); t.position.set(sx * hw * .12, hh * .1, -hd * 1.15); t.rotation.z = sx * .3; A.add(t); }
+    if (boss) { const gold = new THREE.MeshStandardMaterial({ color:0xf0c040, metalness:.9, roughness:.25 }), ch = new THREE.Mesh(new THREE.TorusGeometry(hw * 1.1, hw * .07, 6, 20), gold); ch.position.y = -hh * 1.45; ch.rotation.x = Math.PI / 2 - .3; A.add(ch); }
+    BANDM.side = THREE.DoubleSide; return; }
   const head = c.body && c.body.getObjectByName('Head'); if (!head) return; const g = new THREE.Group();
   const band = new THREE.Mesh(new THREE.CylinderGeometry(.41, .41, .12, 4, 1, true), BANDM); band.rotation.y = Math.PI / 4; band.scale.set(1, 1, 1); band.position.y = .52; g.add(band);
   const knot = new THREE.Mesh(new THREE.BoxGeometry(.14, .14, .14), BANDM); knot.position.set(0, .5, -.42); g.add(knot);
@@ -6567,7 +6833,7 @@ function viperLook(c, boss) {
 }
 function spawnViper(x, z, o) {
   o = o || {}; const skin = o.skin || pick(['ped-a', 'ped-c', 'ped-d', 'skater-masculine', 'adventurer']);
-  const c = makeChar(skin); viperLook(c, o.boss); if (o.boss) c.body.scale.multiplyScalar(1.15);
+  const c = makeChar(skin, { random:true, fem:o.boss ? false : Math.random() < .2, outfit:o.boss ? { shirt:0x3a1d4a, pants:0x1a1a1a, shoes:0x101010, sleeve:'long', hair:'short', hairC:0x101010, beard:'full' } : { shirt:pick([0x1b1b1f, 0x1d3a24, 0x2a2a2a, 0x24402c]), pants:pick([0x1a1a1a, 0x24304a]), shoes:0x101010 } }); viperLook(c, o.boss); if (o.boss) c.body.scale.multiplyScalar(1.08);
   c.pos.set(x, floorY(x, z), z); c.yaw = o.yaw != null ? o.yaw : Math.random() * 6.28;
   const p = { c, enemy:true, hp:o.hp || 80, gunId:o.gun || pick(['pistol', 'pistol', 'smg']), grp:o.grp || 'a', home:new V3(x, 0, z), patrol:o.patrol || null, pi:0, alert:false, sus:0, boss:!!o.boss, name:o.name };
   c.gun = gunModel(p.gunId);
@@ -6617,15 +6883,15 @@ const left = grp => ENEMIES.filter(e => e.grp === grp && !e.dead).length;
 
 /* ---------- the people who give you missions ---------- */
 function contactMake(id, skin, x, z, yaw, o) {
-  const c = makeChar(skin, o); c.pos.set(x, floorY(x, z), z); c.yaw = yaw; const p = { c, id }; setTag(p, id, (WHO[id] || [])[1]); CONTACTS[id] = p;
+  const c = makeChar(skin, Object.assign({ hero:true }, o)); c.pos.set(x, floorY(x, z), z); c.yaw = yaw; const p = { c, id }; setTag(p, id, (WHO[id] || [])[1]); CONTACTS[id] = p;
   const m = ringMark(0xffd23f); m.position.set(x + Math.sin(yaw) * 2.2, 0, z + Math.cos(yaw) * 2.2); scene.add(m); p.mark = m; p.mx = m.position.x; p.mz = m.position.z;
   const ex = label('!', '#ffd23f', 1.4); ex.position.set(0, 3.1, 0); c.root.add(ex); p.ex = ex; return p;
 }
 function storyStart() {
   storyStop(); if (NETG.room) return;   // the story is for playing on your own
   const H = WORLD.places.hideout, P = WORLD.places.police;
-  contactMake('Dex', 'adventurer', H.x + 6, H.z - 1, Math.atan2(H.b.x - H.x, H.b.z - H.z) + Math.PI);
-  contactMake('Reyes', 'police', P.x + 6, P.z, Math.atan2(P.b.x - P.x, P.b.z - P.z) + Math.PI, { cop:true, hair:true, hairCol:0x1a1210, hairStyle:'bob' });
+  contactMake('Dex', 'dex', H.x + 6, H.z - 1, Math.atan2(H.b.x - H.x, H.b.z - H.z) + Math.PI);
+  contactMake('Reyes', 'police', P.x + 6, P.z, Math.atan2(P.b.x - P.x, P.b.z - P.z) + Math.PI, { cop:true, fem:true, hero:true, outfit:{ cap:false, hair:'pony', hairC:0x1a1210, tie:0x1a1a1a, shirt:0x2a2a30, sleeve:'long', pants:0x22222a } });
 }
 function storyStop() { if (MIS) misEnd(); for (const k in CONTACTS) { const p = CONTACTS[k]; charRemove(p.c); p.mark.removeFromParent(); delete CONTACTS[k]; } enemiesClear(); $('obj').hidden = true; $('boss').hidden = true; }
 
@@ -6650,7 +6916,7 @@ const MISSIONS = [
 
   { n:'The Rat', giver:'Dex',
     intro:() => [sayDex('A guy called Lenny sells secrets to the Vipers. He\'s fishing at the end of the pier.'), sayDex('Catch him and make him talk. Don\'t let him get away, and don\'t take him out, we need him talking!')],
-    start(M) { const P = WORLD.places.pier; const x = P.x1 - 6, z = (P.z0 + P.z1) / 2; const c = makeChar('ped-d'); c.pos.set(x, floorY(x, z), z); M.lenny = { c, hp:60, grp:'lenny' }; setTag(M.lenny, 'Lenny', '#b8b0a0'); M.lenny.onHit = () => {}; M.lenny.onDie = () => LATER.push({ t:G.t + .1, f:() => storyFail('Lenny can\'t talk now') }); },
+    start(M) { const P = WORLD.places.pier; const x = P.x1 - 6, z = (P.z0 + P.z1) / 2; const c = makeChar('ped-d', { random:true, fem:false, outfit:{ shirt:0xe8a23a, sleeve:'short', pants:0x8a7a60, hair:'bald', beard:'stubble' } }); c.pos.set(x, floorY(x, z), z); M.lenny = { c, hp:60, grp:'lenny' }; setTag(M.lenny, 'Lenny', '#b8b0a0'); M.lenny.onHit = () => {}; M.lenny.onDie = () => LATER.push({ t:G.t + .1, f:() => storyFail('Lenny can\'t talk now') }); },
     tick(M, dt) { const L = M.lenny, c = L.c, h = HERO, d = Math.hypot(c.pos.x - h.pos.x, c.pos.z - h.pos.z);
       obj(M.run ? 'Catch Lenny! (run into him)' : 'Find Lenny at the end of the pier'); M.tgt = c.pos;
       if (!M.run || L.dead || c.down > 0) { if (c.down > 0) c.down -= dt; animChar(c, dt, 0); }
@@ -7040,7 +7306,7 @@ function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   try { step(dt); } catch (e) { console.error(e); }
   if (SEA.mat) SEA.mat.uniforms.uT.value = now / 1000;
-  sky.position.copy(camera.position);
+  sky.position.copy(camera.position); sky.material.uniforms.uT.value = G.t;
   if (window.__noRender) return;
   if (COMP) COMP.render(); else renderer.render(scene, camera);
 }
@@ -7070,7 +7336,7 @@ function step(dt) {
   }
   // the other hero waits where you left them
   for (const o of HEROES) if (o !== h && !o.car) { o.c.pos.copy(o.pos); animChar(o.c, dt, 0); } else if (o !== h && o.car) { o.c.root.visible = false; carPose(o.car); }
-  laterTick(); trafficTick(dt); pedTick(dt); copTick(dt); heistTick(dt); fxTick(dt); trcTick(dt); fadeTick(dt); pickupTick(dt); heroHeal(dt); if (typeof storyTick === 'function') storyTick(dt); netTick(dt);
+  laterTick(); trafficTick(dt); pedTick(dt); copTick(dt); heistTick(dt); fxTick(dt); trcTick(dt); shellTick(dt); smokeTick(dt); fadeTick(dt); pickupTick(dt); heroHeal(dt); if (typeof storyTick === 'function') storyTick(dt); netTick(dt);
   for (const v of CARS) if (!v.ai && !COPCARS.includes(v) && v !== h.car && (v.dead || (v.T.heli && v.alt > .1))) { if (v.T.heli && !v.dead) heliFly(v, dt, null); carPose(v); }
   touchMode(); camTick(dt); hudTick(dt);
   IN.press.KeyE = false; IN.press.Space = false; IN.press.tJump = false; IN.press.fire = false;

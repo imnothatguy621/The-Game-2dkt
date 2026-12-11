@@ -206,6 +206,8 @@ function isSea(x, z) { const P = WORLD.places.pier; if (P && x > P.x0 && x < P.x
 /* ---------- build everything ---------- */
 function buildWorld() {
   wseed = 1234567; for (const k in BLDI) delete BLDI[k]; upgradeMaterials(); makeEnv(); buildGround(); buildStreets2(); buildBlocks(); buildBeach(); buildDocks(); buildFurniture();
+  // tone down sky reflections on the city itself (more contrast, less haze)
+  const seen = new Set(); scene.traverse(o => { const m = o.material; if (m && m.isMeshStandardMaterial && !seen.has(m)) { seen.add(m); m.envMapIntensity *= .55; } });
   for (const [n, list] of Object.entries(BLDI)) instanced(n, list, 1, 300);
   for (const [t, list] of Object.entries((WORLD.palms || []).reduce((a, p) => ((a[p.t] = a[p.t] || []).push(p), a), {}))) instanced(t, list, 10);
   if (WORLD.bushes) instanced('nt-plant_bushLarge', WORLD.bushes, 10);

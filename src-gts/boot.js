@@ -30,7 +30,7 @@ function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   try { step(dt); } catch (e) { console.error(e); }
   if (SEA.mat) SEA.mat.uniforms.uT.value = now / 1000;
-  sky.position.copy(camera.position);
+  sky.position.copy(camera.position); sky.material.uniforms.uT.value = G.t;
   if (window.__noRender) return;
   if (COMP) COMP.render(); else renderer.render(scene, camera);
 }
@@ -60,7 +60,7 @@ function step(dt) {
   }
   // the other hero waits where you left them
   for (const o of HEROES) if (o !== h && !o.car) { o.c.pos.copy(o.pos); animChar(o.c, dt, 0); } else if (o !== h && o.car) { o.c.root.visible = false; carPose(o.car); }
-  laterTick(); trafficTick(dt); pedTick(dt); copTick(dt); heistTick(dt); fxTick(dt); trcTick(dt); fadeTick(dt); pickupTick(dt); heroHeal(dt); if (typeof storyTick === 'function') storyTick(dt); netTick(dt);
+  laterTick(); trafficTick(dt); pedTick(dt); copTick(dt); heistTick(dt); fxTick(dt); trcTick(dt); shellTick(dt); smokeTick(dt); fadeTick(dt); pickupTick(dt); heroHeal(dt); if (typeof storyTick === 'function') storyTick(dt); netTick(dt);
   for (const v of CARS) if (!v.ai && !COPCARS.includes(v) && v !== h.car && (v.dead || (v.T.heli && v.alt > .1))) { if (v.T.heli && !v.dead) heliFly(v, dt, null); carPose(v); }
   touchMode(); camTick(dt); hudTick(dt);
   IN.press.KeyE = false; IN.press.Space = false; IN.press.tJump = false; IN.press.fire = false;

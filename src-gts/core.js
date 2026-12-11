@@ -13,18 +13,28 @@ function saveSet() { try { localStorage.setItem('gts_set', JSON.stringify(SET));
 /* ---------- renderer ---------- */
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias:SET.q >= 2, powerPreference:'high-performance' });
-renderer.outputEncoding = THREE.sRGBEncoding; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .92;
+renderer.outputEncoding = THREE.sRGBEncoding; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .85;
 renderer.shadowMap.enabled = SET.q >= 1; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(62, 1, .3, SET.q >= 2 ? 2600 : 1100);   // a shorter view on iPads: far parts of the city fade into the haze
 // golden-hour sky: a gradient dome with a glowing sun
 const SUN = new V3(-.55, .32, .5).normalize();
-const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.ShaderMaterial({ side:THREE.BackSide, depthWrite:false, uniforms:{ uSun:{ value:SUN } },
+const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.ShaderMaterial({ side:THREE.BackSide, depthWrite:false, uniforms:{ uSun:{ value:SUN }, uT:{ value:0 } },
   vertexShader:'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
-  fragmentShader:`varying vec3 vD; uniform vec3 uSun;
+  fragmentShader:`varying vec3 vD; uniform vec3 uSun; uniform float uT;
+    float hs(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hs(i), hs(i + vec2(1, 0)), f.x), mix(hs(i + vec2(0, 1)), hs(i + vec2(1, 1)), f.x), f.y); }
+    float fbm(vec2 p){ float a = .5, r = 0.; for (int i = 0; i < 5; i++) { r += a * vn(p); p *= 2.03; a *= .5; } return r; }
     void main(){ float h = vD.y; vec3 top = vec3(.22,.32,.75), mid = vec3(1.,.55,.45), low = vec3(1.,.78,.45);
       vec3 c = mix(low, mid, smoothstep(-.02,.18,h)); c = mix(c, top, smoothstep(.15,.7,h));
-      float s = max(dot(vD, uSun), 0.); c += vec3(1.,.75,.4) * pow(s, 400.) * 3. + vec3(1.,.5,.3) * pow(s, 8.) * .45;
+      float s = max(dot(vD, uSun), 0.);
+      // drifting sunset clouds: soft layers lit orange on the sun side, purple-grey away from it
+      if (h > .015) { vec2 cp = vD.xz / (h + .12) * 1.6 + vec2(uT * .006, uT * .002); float d = fbm(cp) * .9 + fbm(cp * 3.1) * .25;
+        float cov = smoothstep(.52, .82, d) * smoothstep(.015, .12, h) * (1. - smoothstep(.55, .95, h));
+        vec3 cc = mix(vec3(.42,.32,.48), vec3(1.,.62,.42), pow(s, 3.) * .8 + .2) * (.85 + .3 * fbm(cp * 5.));
+        cc += vec3(1.,.7,.4) * pow(s, 24.) * (1. - cov) * 2.;   // bright rims near the sun
+        c = mix(c, cc, cov * .9); }
+      c += vec3(1.,.75,.4) * pow(s, 400.) * 3. + vec3(1.,.5,.3) * pow(s, 8.) * .45;
       if (h < 0.) c = mix(low, vec3(.25,.18,.3), smoothstep(0.,-.25,h));
       gl_FragColor = vec4(c,1.); }` }));
 sky.renderOrder = -10; sky.scale.setScalar(camera.far * .9); sky.frustumCulled = false; scene.add(sky);
@@ -36,7 +46,7 @@ if (renderer.shadowMap.enabled) { sunL.castShadow = true; const s = sunL.shadow;
 let COMP = null;
 function setupPost() {
   if (SET.q < 1 || !THREE.EffectComposer) return;
-  try { COMP = new THREE.EffectComposer(renderer); COMP.addPass(new THREE.RenderPass(scene, camera)); const b = new THREE.UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), .55, .5, .82); COMP.addPass(b); COMP.bloom = b; } catch (e) { COMP = null; }
+  try { COMP = new THREE.EffectComposer(renderer); COMP.addPass(new THREE.RenderPass(scene, camera)); const b = new THREE.UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), .55, .5, .95); COMP.addPass(b); COMP.bloom = b; } catch (e) { COMP = null; }
 }
 function resize() {
   const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio || 1, MOBILE ? 1.5 : 2) * (SET.q >= 2 ? 1 : .85);
@@ -52,12 +62,12 @@ async function loadAssets(progress) {
   const files = ['gts.glb', 'cars.glb', 'props.glb', 'guns.glb'];
   let n = 0; const done = () => progress && progress(++n / (files.length + 1));
   const load = f => gltf(f).then(g => { for (const c of g.scene.children) ASSETS.parts[c.name.replace(/_\d+$/, '')] = c; g.scene.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = renderer.shadowMap.enabled; if (o.material.metalness > .5) o.material.metalness = .3; } }); done(); }).catch(e => { console.warn(f, e); done(); });
-  const ch = gltf('people/people.glb').then(g => { const B = {}; for (const c of g.scene.children) { B[c.name] = c; c.traverse(o => { o.name = o.name.replace(/_\d+$/, ''); }); } const clips = {}; for (const a of g.animations) clips[a.name] = a;
-    // the animation clips move the hips forward and back: keep them in place (the game moves the person)
-    // the loader renamed the repeated bone names in the animation files (Hips_3…): point the tracks back at the real bones
-    for (const a of Object.values(clips)) for (const t of a.tracks) t.name = t.name.replace(/_\d+\./, '.');
-    for (const a of Object.values(clips)) a.tracks = a.tracks.filter(t => !/^Root\.position|^Hips\.position/.test(t.name) || a.name === 'death' || a.name === 'jump' || a.name === 'crouch');
-    ASSETS.ppl = { bodies:B, clips }; done(); }).catch(e => { console.warn('people', e); done(); });
+  // realistic people: two bodies (each with a lighter version for crowds) and their animations
+  const ch = Promise.all(['h-male', 'h-male_lo', 'h-female', 'h-female_lo', 'h-anims2'].map(f => gltf('people/' + f + '.glb'))).then(([m, mlo, f, flo, a2]) => {
+    humPrep(m, 'm'); humPrep(mlo, 'mlo'); humPrep(f, 'f'); humPrep(flo, 'flo');
+    const p2 = a2.scene.getObjectByName('pelvis');
+    humFinish(humClips(m, HUM.T.m.pelvis).concat(humClips(a2, p2 ? p2.position.length() : 0)));
+    ASSETS.ppl = true; done(); }).catch(e => { console.warn('people', e); done(); });
   await Promise.all(files.map(load).concat([ch]));
   ASSETS.ready = true;
 }
@@ -171,11 +181,12 @@ const SFX = {
 let NOISE = null;
 function noiseShot(vol, dur, freq, q) {
   if (!AC) return; if (!NOISE) { NOISE = AC.createBuffer(1, AC.sampleRate * .6, AC.sampleRate); const d = NOISE.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
-  const t = AC.currentTime, src = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(); src.buffer = NOISE; f.type = 'lowpass'; f.frequency.setValueAtTime(freq, t); f.frequency.exponentialRampToValueAtTime(Math.max(80, freq * .25), t + dur); f.Q.value = q || .7;
-  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur); src.connect(f); f.connect(g); g.connect(AC.destination); src.start(t); src.stop(t + dur + .02);
+  const t = AC.currentTime, src = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(); src.buffer = NOISE; f.type = 'lowpass'; f.frequency.setValueAtTime(freq, t); f.frequency.exponentialRampToValueAtTime(Math.max(80, freq * .25), t + dur); f.Q.value = typeof q === 'number' && q < 50 ? q : .7;
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur); src.connect(f); f.connect(g); g.connect(AC.destination); if (q === 'echo' || q > 50) { const e = typeof echoBus === 'function' && echoBus(); if (e) g.connect(e); } src.start(t); src.stop(t + dur + .02);
 }
 SFX.gun = (G, dist) => { const fall = dist ? Math.max(.08, 1 - dist / 90) : 1; if (G.sil) { noiseShot(.12 * fall, .07, 2400, 2); return; }
-  const big = G.dmg > 60 || G.pellets; noiseShot((big ? .5 : .32) * fall, big ? .38 : G.auto ? .12 : .2, big ? 1700 : 2600); beep(big ? 90 : 140, big ? .2 : .1, 'triangle', .12 * fall, 40); };
+  const big = G.dmg > 60 || G.pellets; noiseShot((big ? .5 : .32) * fall, big ? .38 : G.auto ? .12 : .2, big ? 1700 : 2600, 'echo'); beep(big ? 90 : 140, big ? .2 : .1, 'triangle', .12 * fall, 40); };
+let SKIDT = 0; SFX.skid = () => { if (!AC || AC.currentTime < SKIDT) return; SKIDT = AC.currentTime + .09; noiseShot(.05, .12, 900, 6); };
 SFX.reload = () => { beep(500, .04, 'square', .04); setTimeout(() => beep(320, .05, 'square', .05), 350); setTimeout(() => beep(700, .04, 'square', .05), 800); };
 // an engine hum that follows your speed
 const ENG = { o:null, g:null };

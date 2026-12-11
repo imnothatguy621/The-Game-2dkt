@@ -33,6 +33,12 @@ function setTag(p, text, col) { if (p.tagT === text) return; p.tagT = text; if (
 /* ---------- the Vipers ---------- */
 const BANDM = new THREE.MeshStandardMaterial({ color:0x2fbf4f, roughness:.5 });
 function viperLook(c, boss) {
+  if (c.headA) { const S = c.headS, hw = S.x / 2, hh = S.y / 2, hd = S.z / 2, A = c.headA;
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 20, 1, true), BANDM); band.scale.set(hw * 1.12, hh * .22, hd * 1.12); band.position.y = hh * .42; A.add(band);
+    const knot = new THREE.Mesh(new THREE.SphereGeometry(hw * .2, 8, 6), BANDM); knot.position.set(0, hh * .38, -hd * 1.12); A.add(knot);
+    for (const sx of [-1, 1]) { const t = new THREE.Mesh(new THREE.BoxGeometry(hw * .14, hh * .5, hd * .05), BANDM); t.position.set(sx * hw * .12, hh * .1, -hd * 1.15); t.rotation.z = sx * .3; A.add(t); }
+    if (boss) { const gold = new THREE.MeshStandardMaterial({ color:0xf0c040, metalness:.9, roughness:.25 }), ch = new THREE.Mesh(new THREE.TorusGeometry(hw * 1.1, hw * .07, 6, 20), gold); ch.position.y = -hh * 1.45; ch.rotation.x = Math.PI / 2 - .3; A.add(ch); }
+    BANDM.side = THREE.DoubleSide; return; }
   const head = c.body && c.body.getObjectByName('Head'); if (!head) return; const g = new THREE.Group();
   const band = new THREE.Mesh(new THREE.CylinderGeometry(.41, .41, .12, 4, 1, true), BANDM); band.rotation.y = Math.PI / 4; band.scale.set(1, 1, 1); band.position.y = .52; g.add(band);
   const knot = new THREE.Mesh(new THREE.BoxGeometry(.14, .14, .14), BANDM); knot.position.set(0, .5, -.42); g.add(knot);
@@ -42,7 +48,7 @@ function viperLook(c, boss) {
 }
 function spawnViper(x, z, o) {
   o = o || {}; const skin = o.skin || pick(['ped-a', 'ped-c', 'ped-d', 'skater-masculine', 'adventurer']);
-  const c = makeChar(skin); viperLook(c, o.boss); if (o.boss) c.body.scale.multiplyScalar(1.15);
+  const c = makeChar(skin, { random:true, fem:o.boss ? false : Math.random() < .2, outfit:o.boss ? { shirt:0x3a1d4a, pants:0x1a1a1a, shoes:0x101010, sleeve:'long', hair:'short', hairC:0x101010, beard:'full' } : { shirt:pick([0x1b1b1f, 0x1d3a24, 0x2a2a2a, 0x24402c]), pants:pick([0x1a1a1a, 0x24304a]), shoes:0x101010 } }); viperLook(c, o.boss); if (o.boss) c.body.scale.multiplyScalar(1.08);
   c.pos.set(x, floorY(x, z), z); c.yaw = o.yaw != null ? o.yaw : Math.random() * 6.28;
   const p = { c, enemy:true, hp:o.hp || 80, gunId:o.gun || pick(['pistol', 'pistol', 'smg']), grp:o.grp || 'a', home:new V3(x, 0, z), patrol:o.patrol || null, pi:0, alert:false, sus:0, boss:!!o.boss, name:o.name };
   c.gun = gunModel(p.gunId);
@@ -92,15 +98,15 @@ const left = grp => ENEMIES.filter(e => e.grp === grp && !e.dead).length;
 
 /* ---------- the people who give you missions ---------- */
 function contactMake(id, skin, x, z, yaw, o) {
-  const c = makeChar(skin, o); c.pos.set(x, floorY(x, z), z); c.yaw = yaw; const p = { c, id }; setTag(p, id, (WHO[id] || [])[1]); CONTACTS[id] = p;
+  const c = makeChar(skin, Object.assign({ hero:true }, o)); c.pos.set(x, floorY(x, z), z); c.yaw = yaw; const p = { c, id }; setTag(p, id, (WHO[id] || [])[1]); CONTACTS[id] = p;
   const m = ringMark(0xffd23f); m.position.set(x + Math.sin(yaw) * 2.2, 0, z + Math.cos(yaw) * 2.2); scene.add(m); p.mark = m; p.mx = m.position.x; p.mz = m.position.z;
   const ex = label('!', '#ffd23f', 1.4); ex.position.set(0, 3.1, 0); c.root.add(ex); p.ex = ex; return p;
 }
 function storyStart() {
   storyStop(); if (NETG.room) return;   // the story is for playing on your own
   const H = WORLD.places.hideout, P = WORLD.places.police;
-  contactMake('Dex', 'adventurer', H.x + 6, H.z - 1, Math.atan2(H.b.x - H.x, H.b.z - H.z) + Math.PI);
-  contactMake('Reyes', 'police', P.x + 6, P.z, Math.atan2(P.b.x - P.x, P.b.z - P.z) + Math.PI, { cop:true, hair:true, hairCol:0x1a1210, hairStyle:'bob' });
+  contactMake('Dex', 'dex', H.x + 6, H.z - 1, Math.atan2(H.b.x - H.x, H.b.z - H.z) + Math.PI);
+  contactMake('Reyes', 'police', P.x + 6, P.z, Math.atan2(P.b.x - P.x, P.b.z - P.z) + Math.PI, { cop:true, fem:true, hero:true, outfit:{ cap:false, hair:'pony', hairC:0x1a1210, tie:0x1a1a1a, shirt:0x2a2a30, sleeve:'long', pants:0x22222a } });
 }
 function storyStop() { if (MIS) misEnd(); for (const k in CONTACTS) { const p = CONTACTS[k]; charRemove(p.c); p.mark.removeFromParent(); delete CONTACTS[k]; } enemiesClear(); $('obj').hidden = true; $('boss').hidden = true; }
 
@@ -125,7 +131,7 @@ const MISSIONS = [
 
   { n:'The Rat', giver:'Dex',
     intro:() => [sayDex('A guy called Lenny sells secrets to the Vipers. He\'s fishing at the end of the pier.'), sayDex('Catch him and make him talk. Don\'t let him get away, and don\'t take him out, we need him talking!')],
-    start(M) { const P = WORLD.places.pier; const x = P.x1 - 6, z = (P.z0 + P.z1) / 2; const c = makeChar('ped-d'); c.pos.set(x, floorY(x, z), z); M.lenny = { c, hp:60, grp:'lenny' }; setTag(M.lenny, 'Lenny', '#b8b0a0'); M.lenny.onHit = () => {}; M.lenny.onDie = () => LATER.push({ t:G.t + .1, f:() => storyFail('Lenny can\'t talk now') }); },
+    start(M) { const P = WORLD.places.pier; const x = P.x1 - 6, z = (P.z0 + P.z1) / 2; const c = makeChar('ped-d', { random:true, fem:false, outfit:{ shirt:0xe8a23a, sleeve:'short', pants:0x8a7a60, hair:'bald', beard:'stubble' } }); c.pos.set(x, floorY(x, z), z); M.lenny = { c, hp:60, grp:'lenny' }; setTag(M.lenny, 'Lenny', '#b8b0a0'); M.lenny.onHit = () => {}; M.lenny.onDie = () => LATER.push({ t:G.t + .1, f:() => storyFail('Lenny can\'t talk now') }); },
     tick(M, dt) { const L = M.lenny, c = L.c, h = HERO, d = Math.hypot(c.pos.x - h.pos.x, c.pos.z - h.pos.z);
       obj(M.run ? 'Catch Lenny! (run into him)' : 'Find Lenny at the end of the pier'); M.tgt = c.pos;
       if (!M.run || L.dead || c.down > 0) { if (c.down > 0) c.down -= dt; animChar(c, dt, 0); }
