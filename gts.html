@@ -62,7 +62,6 @@
 </script>
 <!--LITE-END-->
 
-
 <meta charset="utf-8">
 <script>
 (function(){ function mem(){ var d={}; return { getItem:function(k){ return k in d ? d[k] : null; }, setItem:function(k,v){ d[k]=String(v); }, removeItem:function(k){ delete d[k]; }, clear:function(){ d={}; } }; }
@@ -8766,6 +8765,129 @@ async function cloudLoad() { try { const sb = await window.SOC_ADAPTER.getClient
       R.render = function (sc, cam) { if (!g.hidden) return; return r0.call(this, sc, cam); };
     }
   } catch (e) {}
+})();
+
+/* ================= Admin commands, bans and anti-cheat (all games) =================
+   Every minute the game asks the server (soc_my_status) whether this account is banned and whether the admin
+   sent anything: gifts, set values, unlock-everything, boosts, messages or a kick. Only the admin can create those
+   (checked on the server). Saved progress is also signed when the game writes it, so a save edited by hand
+   gets flagged on the admin dashboard. */
+(() => {
+  const A = window.SOC_ADAPTER, SOC = window.SOC; if (!A || !SOC) return;
+  const GAME = A.game, cli = async () => SOC.sb || await A.getClient();
+  const ls = localStorage, J = (k, d) => { try { return JSON.parse(ls.getItem(k)) || d; } catch (e) { return d; } };
+  const toast = (t, ms) => { try { SOC.toast(t, null, ms || 6000); } catch (e) {} };
+  const css = document.createElement('style');
+  css.textContent = `#krBan{position:fixed;inset:0;z-index:100001;display:grid;place-items:center;background:radial-gradient(circle at 50% 30%,#3a0d16,#0b0306 70%);color:#ffe9ec;font:16px/1.5 system-ui,sans-serif;text-align:center;padding:20px}
+  #krBan .b{max-width:440px;background:rgba(40,8,14,.9);border:1px solid #7a2232;border-radius:18px;padding:26px}
+  #krBan h1{margin:0 0 6px;font:900 28px system-ui} #krBan p{margin:6px 0;color:#f3b9c2}
+  #krMsg{position:fixed;left:50%;top:18%;transform:translateX(-50%);z-index:100000;background:linear-gradient(135deg,#2f7cff,#8a3dff);color:#fff;font:700 18px/1.4 system-ui,sans-serif;padding:16px 22px;border-radius:16px;box-shadow:0 10px 40px rgba(0,0,0,.5);max-width:90vw;text-align:center}
+  #krMsg small{display:block;font-weight:600;opacity:.8;font-size:12px;letter-spacing:.1em}
+  #krBoost{position:fixed;right:10px;top:60px;z-index:9000;background:rgba(255,200,40,.92);color:#2a1a00;font:800 13px system-ui,sans-serif;padding:6px 10px;border-radius:10px;pointer-events:none}`;
+  document.head.appendChild(css);
+
+  /* ---------- the game's wallet: what gifts, "set" and boosts can change ---------- */
+  const has = n => { try { return eval('typeof ' + n) !== 'undefined'; } catch (e) { return false; } };
+  const W = {
+    deadeye:() => has('PROG') && has('SHOP') && {
+      cur:{ dbucks:{ n:'D-Bucks', get:() => SHOP.d().dbucks, set:v => { SHOP.d().dbucks = v; } }, credits:{ n:'credits', get:() => PROG.data.credits, set:v => { PROG.data.credits = v; } } },
+      save:() => { PROG.save(); try { if (window.UI && UI.refresh) UI.refresh(); } catch (e) {} },
+      unlock:() => { const D = SHOP.d(); for (const w of WDEF) if (!D.owned.includes(w.id)) D.owned.push(w.id); for (const k in COS) for (const it of COS[k]) { const id = k + ':' + it.id; if (!D.cos.owned.includes(id)) D.cos.owned.push(id); } } },
+    gts:() => has('MONEY') && {
+      cur:{ money:{ n:'money', get:() => MONEY.bank, set:v => { MONEY.bank = v; } } },
+      save:() => { saveMoney(); if (has('saveInv')) saveInv(); },
+      unlock:() => { for (const id in GUNS) giveGun(id); if (has('heroGun')) try { heroGun(); } catch (e) {} } },
+    kickoff:() => has('PROFILE') && {
+      cur:{ coins:{ n:'coins', get:() => PROFILE.coins, set:v => { PROFILE.coins = v; } }, xp:{ n:'XP', get:() => PROFILE.xp || 0, set:v => { PROFILE.xp = v; } } },
+      save:() => saveProfile() },
+    skywarden:() => window.__SW && window.__SW.CR && {
+      cur:{ credits:{ n:'credits', get:() => __SW.CR.bal, set:v => { __SW.CR.bal = v; } } },
+      save:() => { try { ls.setItem('sw_credits', JSON.stringify({ bal:__SW.CR.bal, bought:__SW.CR.bought })); } catch (e) {} } },
+  };
+  const wallet = () => { try { return W[GAME] && W[GAME](); } catch (e) { return null; } };
+  window.KR_WALLET = wallet;
+
+  /* ---------- boosts: while one is on, everything you earn in that currency counts double (or triple) ---------- */
+  const BOOST = { list:[] };
+  const boostNow = () => { const now = Date.now(); BOOST.list = BOOST.list.filter(b => b.until > now); return BOOST.list; };
+  let last = {};
+  setInterval(() => {
+    const w = wallet(), bs = boostNow(), tag = document.getElementById('krBoost');
+    if (!w) return;
+    let changed = false;
+    for (const k in w.cur) {
+      const c = w.cur[k], v = +c.get() || 0, b = bs.filter(x => x.cur === k || x.cur === 'all').reduce((m, x) => Math.max(m, x.x), 1);
+      if (last[k] != null && v > last[k] && b > 1) { const extra = Math.round((v - last[k]) * (b - 1)); c.set(v + extra); changed = true; }
+      last[k] = +c.get() || 0;
+    }
+    if (changed) w.save();
+    if (bs.length) {
+      let el = tag; if (!el) { el = document.createElement('div'); el.id = 'krBoost'; document.body.appendChild(el); }
+      const b = bs[0], m = Math.ceil((b.until - Date.now()) / 60000);
+      el.textContent = `⚡ ${b.x}× ${b.cur === 'all' ? 'rewards' : (w.cur[b.cur] || {}).n || b.cur} · ${m} min`;
+    } else if (tag) tag.remove();
+  }, 1000);
+
+  /* ---------- running commands from the admin ---------- */
+  const say = (t, from) => { const o = document.getElementById('krMsg'); if (o) o.remove(); const d = document.createElement('div'); d.id = 'krMsg'; d.innerHTML = `<small>${from || '🛡 ADMIN'}</small>`; d.appendChild(document.createTextNode(t)); document.body.appendChild(d); setTimeout(() => d.remove(), 9000); };
+  function run(c) {
+    const d = c.data || {}, w = wallet();
+    if (c.kind === 'msg') { say(String(d.text || '').slice(0, 200)); return true; }
+    if (c.kind === 'kick') { if (d.why === 'ban') return true; say('An admin removed you from the game.' + (d.text ? ' ' + d.text : '')); setTimeout(() => location.reload(), 3500); return true; }
+    if (c.kind === 'boost') { if (!BOOST.list.some(b => b.id === c.id)) { BOOST.list.push({ id:c.id, cur:d.cur || 'all', x:Math.max(1, Math.min(10, +d.x || 2)), until:new Date(c.expires).getTime() }); say(`⚡ ${d.x || 2}× ${d.cur === 'all' || !d.cur ? 'rewards' : d.cur} boost is on!`, '🎉 ADMIN EVENT'); } return false; }
+    if (!w) return null;   // the game hasn't finished loading: try again next time
+    if (c.kind === 'gift' || c.kind === 'set') {
+      const cur = w.cur[d.cur]; if (!cur) return true;   // that currency is in another game
+      const n = Math.max(0, Math.round(+d.n || 0));
+      cur.set(c.kind === 'gift' ? (+cur.get() || 0) + n : n); last[d.cur] = +cur.get(); w.save();
+      say(c.kind === 'gift' ? `🎁 You got ${n.toLocaleString()} ${cur.n}!` : `Your ${cur.n} were set to ${n.toLocaleString()}.`);
+      return true;
+    }
+    if (c.kind === 'unlock') { if (!w.unlock) return true; w.unlock(); w.save(); say('🔓 Everything is unlocked!'); return true; }
+    return true;
+  }
+  function banScreen(b) {
+    let el = document.getElementById('krBan');
+    if (!b) { if (el) { el.remove(); location.reload(); } return; }
+    if (el) return;
+    el = document.createElement('div'); el.id = 'krBan';
+    const until = b.until ? 'until ' + new Date(b.until).toLocaleString() : 'for good';
+    el.innerHTML = `<div class="b"><h1>🚫 You're banned</h1><p>This account can't play ${until}.</p>${b.reason ? '<p><b>Reason:</b> </p>' : ''}<p style="font-size:13px;opacity:.7">If you think this is a mistake, talk to the game's owner.</p></div>`;
+    if (b.reason) el.querySelectorAll('p')[1].appendChild(document.createTextNode(b.reason));
+    for (const ev of ['keydown', 'keyup', 'pointerdown', 'touchstart', 'click']) el.addEventListener(ev, e => { e.stopPropagation(); e.preventDefault(); }, true);
+    document.body.appendChild(el);
+    try { for (const a of document.querySelectorAll('audio')) a.pause(); } catch (e) {}
+  }
+  let busy = false;
+  async function poll() {
+    if (busy) return new Promise(r => setTimeout(() => r(poll()), 800));
+    if (!SOC.user || navigator.onLine === false) return; busy = true;
+    try {
+      const c = await cli(); const { data, error } = await c.rpc('soc_my_status', { p_game:GAME });
+      if (error || !data) return;
+      banScreen(data.ban);
+      for (const cmd of data.cmds || []) { const r = run(cmd); if (r === true) c.rpc('soc_cmd_done', { p_id:cmd.id }).then(() => {}, () => {}); }
+    } catch (e) {} finally { busy = false; }
+  }
+  let uid = null;
+  setInterval(() => { const u = SOC.user && SOC.user.id; if (u && u !== uid) { uid = u; poll(); } }, 1000);
+  setInterval(poll, 45000);
+  window.KR_POLL = poll;
+
+  /* ---------- anti-cheat: was a save changed outside the game? ---------- */
+  const KEYS = { deadeye:['dp_prog'], gts:['gts_money', 'gts_inv', 'gts_story', 'gts_jobs'], kickoff:['kr_profile', 'kr_career', 'kr_rts', 'kr_mc', 'kr_pc'], skywarden:['sw_credits'] }[GAME] || [];
+  const SALT = 'kr·sig·7f3a';
+  const sig = s => { let h = 2166136261; s = SALT + s; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
+  const SIGS = J('kr_sig', {}), bad = [];
+  for (const k of KEYS) { const v = ls.getItem(k); if (v == null) continue; if (SIGS[k] && SIGS[k] !== sig(v)) bad.push(k); }
+  const setItem0 = Storage.prototype.setItem;
+  const resign = (k, v) => { if (!KEYS.includes(k)) return; SIGS[k] = sig(String(v)); try { setItem0.call(ls, 'kr_sig', JSON.stringify(SIGS)); } catch (e) {} };
+  Storage.prototype.setItem = function (k, v) { const r = setItem0.apply(this, arguments); if (this === ls) resign(k, v); return r; };
+  for (const k of KEYS) { const v = ls.getItem(k); if (v != null) resign(k, v); }   // sign what's there now (first time, or after a flag)
+  if (bad.length) {
+    const report = async () => { if (!SOC.user) return setTimeout(report, 5000); try { await (await cli()).rpc('soc_flag', { p_game:GAME, p_kind:'edited save', p_detail:'changed outside the game: ' + bad.join(', ') }); } catch (e) {} };
+    setTimeout(report, 3000);
+  }
 })();
 
 </script>

@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Admin · Kabir's Games</title>
+<style>
+:root{--bg:#070c16;--card:#0f1a2e;--line:#22324f;--tx:#e8f0ff;--mut:#8fa3c4;--acc:#2f7cff;--red:#ff4d6a;--grn:#3ddc84;--gold:#ffc83d}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(circle at 20% 0,#13284d 0,var(--bg) 55%);color:var(--tx);font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;padding:12px 16px;background:rgba(7,12,22,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);flex-wrap:wrap}
+h1{margin:0;font:900 italic 22px system-ui}h1 em{color:var(--gold);font-style:inherit}
+nav{display:flex;gap:6px;flex-wrap:wrap}
+nav button,.btn{font:inherit;font-weight:700;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:#14223c;color:var(--tx);padding:8px 13px}
+nav button.on{background:var(--acc);border-color:var(--acc)}
+.btn.pri{background:var(--acc);border-color:var(--acc)} .btn.red{background:#5a1424;border-color:var(--red)} .btn.grn{background:#0f4a2c;border-color:var(--grn)} .btn.sm{padding:5px 9px;font-size:13px}
+main{padding:16px;max-width:1200px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}.stat b{display:block;font-size:26px}.stat span{color:var(--mut);font-size:13px}
+input,select,textarea{font:inherit;background:#0a1324;color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:9px 8px;border-bottom:1px solid #1a2842;vertical-align:top}th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.05em}
+tr.p{cursor:pointer}tr.p:hover td{background:#13213b}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#45526b;margin-right:6px}.dot.on{background:var(--grn);box-shadow:0 0 8px var(--grn)}
+.tag{display:inline-block;font-size:12px;font-weight:800;padding:2px 7px;border-radius:7px;background:#1d2c49;margin:1px}.tag.red{background:#5a1424;color:#ffc2cc}.tag.gold{background:#4a3a08;color:#ffe08a}
+.mut{color:var(--mut)} .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:14px}.kv span{color:var(--mut)}
+#modal{position:fixed;inset:0;z-index:10;background:rgba(0,0,0,.6);display:grid;place-items:center;padding:12px}#modal[hidden]{display:none}
+#modal .card{width:min(560px,96vw);max-height:92vh;overflow:auto;margin:0}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#111d33;border:1px solid var(--line);padding:10px 16px;border-radius:12px;z-index:20;font-weight:700}#toast[hidden]{display:none}
+.center{text-align:center;padding:60px 20px}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
+.seg{display:flex;gap:6px;flex-wrap:wrap}.seg button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:#14223c;color:var(--tx);padding:7px 11px}.seg button.on{background:var(--acc);border-color:var(--acc)}
+pre{white-space:pre-wrap;word-break:break-word;background:#0a1324;border-radius:10px;padding:10px;font-size:12px;max-height:260px;overflow:auto}
+</style>
+</head>
+<body>
+<header><h1>ADMIN <em>PANEL</em></h1><nav id="tabs"></nav><span style="flex:1"></span><span class="mut" id="me"></span></header>
+<main id="app"><div class="center mut">Loading…</div></main>
+<div id="modal" hidden><div class="card" id="mbox"></div></div>
+<div id="toast" hidden></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+/* Admin dashboard for every game. It only works for accounts on the server's admin list: every action here is
+   a server function that checks that first, so this page has no special powers on its own. */
+const SB = window.supabase.createClient('https://drfazxushjlsmumphpkb.supabase.co', 'sb_publishable_pX_ztQJ49PakWIihig4m1g_exzN71Ie', { auth:{ persistSession:true, autoRefreshToken:true } });
+const $ = s => document.querySelector(s), app = $('#app');
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[c]);
+const ago = t => { if (!t) return '—'; const s = (Date.now() - new Date(t)) / 1000; return s < 60 ? 'just now' : s < 3600 ? Math.round(s / 60) + ' min ago' : s < 86400 ? Math.round(s / 3600) + ' h ago' : Math.round(s / 86400) + ' d ago'; };
+const num = n => n == null || n === '' ? '—' : Number(n).toLocaleString();
+const toast = t => { const e = $('#toast'); e.textContent = t; e.hidden = false; clearTimeout(e._t); e._t = setTimeout(() => e.hidden = true, 3000); };
+const GAMES = { all:'All games', deadeye:'Deadeye', gts:'GTS', kickoff:'Kickoff Rivals', skywarden:'Skywarden' };
+const CURS = { deadeye:{ dbucks:'D-Bucks', credits:'Credits' }, gts:{ money:'Money ($)' }, kickoff:{ coins:'Coins', xp:'XP' }, skywarden:{ credits:'Credits' } };
+const S = { tab:'players', players:[], ov:null, me:null, q:'' };
+async function rpc(fn, args) { const { data, error } = await SB.rpc(fn, args || {}); if (error) { toast('⚠ ' + error.message); throw error; } return data; }
+
+async function boot() {
+  const { data } = await SB.auth.getSession(); const u = data.session && data.session.user;
+  if (!u) { app.innerHTML = `<div class="center"><h2>Sign in first</h2><p class="mut">Open any game, sign in with your admin account, then come back to this page.</p><p><a class="btn pri" href="/games" style="text-decoration:none">Go to the games</a></p></div>`; return; }
+  S.me = u.id;
+  let ok = false; try { ok = await rpc('soc_is_admin'); } catch (e) {}
+  if (!ok) { app.innerHTML = `<div class="center"><h2>🚫 Admins only</h2><p class="mut">This account isn't an admin.</p></div>`; return; }
+  $('#me').textContent = '🛡 signed in as admin';
+  $('#tabs').innerHTML = [['players', '👥 Players'], ['flags', '🚩 Anti-cheat'], ['bans', '🚫 Bans'], ['send', '😈 Admin abuse'], ['log', '📜 Sent']].map(([k, n]) => `<button data-t="${k}">${n}</button>`).join('');
+  $('#tabs').onclick = e => { const b = e.target.closest('[data-t]'); if (b) { S.tab = b.dataset.t; draw(); } };
+  await load(); setInterval(async () => { if ($('#modal').hidden) { await load(true); } }, 30000);
+}
+async function load(quiet) {
+  try { const [p, o] = await Promise.all([rpc('soc_admin_players'), rpc('soc_admin_overview')]); S.players = p || []; S.ov = o; draw(); } catch (e) { if (!quiet) app.innerHTML = '<div class="center">Could not load. Try again.</div>'; }
+}
+const flagsOf = id => (S.ov.flags || []).filter(f => f.user_id === id);
+const banOf = id => (S.ov.bans || []).find(b => b.user_id === id);
+function draw() {
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === S.tab));
+  const P = S.players, on = P.filter(p => p.online).length;
+  const top = `<div class="stats"><div class="stat"><b>${P.length}</b><span>players</span></div><div class="stat"><b style="color:var(--grn)">${on}</b><span>online now</span></div>
+    <div class="stat"><b style="color:var(--red)">${new Set((S.ov.flags || []).map(f => f.user_id)).size}</b><span>flagged</span></div><div class="stat"><b>${(S.ov.bans || []).length}</b><span>banned</span></div></div>`;
+  if (S.tab === 'players') {
+    const q = S.q.toLowerCase(), list = P.filter(p => !q || (p.username || '').toLowerCase().includes(q));
+    app.innerHTML = top + `<div class="card"><div class="row" style="margin-bottom:8px"><input id="q" placeholder="Search players…" value="${esc(S.q)}" style="flex:1;min-width:180px"><button class="btn" id="rf">↻ Refresh</button></div>
+      <table><tr><th>Player</th><th>Playing</th><th>Last seen</th><th>Kickoff</th><th></th></tr>${list.map(p => `<tr class="p" data-u="${p.user_id}">
+      <td><span class="dot ${p.online ? 'on' : ''}"></span><b>${esc(p.username)}</b>${p.user_id === S.me ? ' <span class="tag gold">you</span>' : ''}<br><span class="mut" style="font-size:12px">${esc(p.email || '')}</span></td>
+      <td>${p.online ? esc(GAMES[p.game] || p.game || '—') : '<span class="mut">—</span>'}</td><td>${ago(p.last_seen || p.last_sign_in)}</td>
+      <td>${p.coins != null ? '🪙 ' + num(p.coins) : '<span class="mut">—</span>'}</td>
+      <td>${banOf(p.user_id) ? '<span class="tag red">BANNED</span>' : ''}${flagsOf(p.user_id).length ? `<span class="tag red">🚩 ${flagsOf(p.user_id).length}</span>` : ''}</td></tr>`).join('')}</table></div>`;
+    $('#q').oninput = e => { S.q = e.target.value; const pos = e.target.selectionStart; draw(); const i = $('#q'); i.focus(); i.setSelectionRange(pos, pos); };
+    $('#rf').onclick = () => load();
+    app.querySelectorAll('tr.p').forEach(r => r.onclick = () => player(r.dataset.u));
+  } else if (S.tab === 'flags') {
+    const F = S.ov.flags || [];
+    app.innerHTML = top + `<div class="card"><h3 style="margin-top:0">🚩 Suspicious players</h3><p class="mut">Nobody is banned automatically. "Impossible stats" are checked live from saves; "edited save" means a save was changed outside the game. Look, then decide.</p>
+      ${F.length ? `<table><tr><th>Player</th><th>Game</th><th>What</th><th>When</th><th></th></tr>${F.map(f => `<tr><td><a href="#" data-u="${f.user_id}" style="color:var(--tx)"><b>${esc(f.username)}</b></a></td><td>${esc(GAMES[f.game] || f.game)}</td>
+        <td><span class="tag red">${esc(f.kind)}</span><br><span class="mut">${esc(f.detail)}</span></td><td>${ago(f.at)}</td>
+        <td class="row">${f.id ? `<button class="btn sm" data-clr="${f.id}">Dismiss</button>` : ''}<button class="btn sm red" data-ban="${f.user_id}">Ban</button></td></tr>`).join('')}</table>` : '<p>✅ Nothing suspicious right now.</p>'}</div>`;
+  } else if (S.tab === 'bans') {
+    const B = S.ov.bans || [];
+    app.innerHTML = top + `<div class="card"><h3 style="margin-top:0">🚫 Banned players</h3>${B.length ? `<table><tr><th>Player</th><th>Until</th><th>Reason</th><th></th></tr>${B.map(b => `<tr><td><b>${esc(b.username)}</b></td>
+      <td>${b.until ? new Date(b.until).toLocaleString() : '<span class="tag red">forever</span>'}</td><td>${esc(b.reason) || '<span class="mut">—</span>'}</td><td><button class="btn sm grn" data-unban="${b.user_id}">Unban</button></td></tr>`).join('')}</table>` : '<p class="mut">Nobody is banned.</p>'}</div>`;
+  } else if (S.tab === 'send') {
+    app.innerHTML = top + `<div class="card"><h3 style="margin-top:0">😈 Admin abuse</h3><p class="mut">Gifts, boosts and messages, for you, one player, or everyone. Players get them within a minute (or the next time they open the game).</p><div id="form"></div></div>`;
+    cmdForm($('#form'), null);
+  } else if (S.tab === 'log') {
+    const C = S.ov.cmds || [];
+    app.innerHTML = top + `<div class="card"><h3 style="margin-top:0">📜 Recently sent</h3>${C.length ? `<table><tr><th>What</th><th>To</th><th>Game</th><th>Got it</th><th>Ends</th><th></th></tr>${C.map(c => `<tr><td>${cmdText(c)}</td><td>${esc(c.username)}</td><td>${esc(GAMES[c.game] || c.game)}</td><td>${c.done}</td>
+      <td>${new Date(c.expires) > new Date() ? ago(c.expires).replace(' ago', '') + (new Date(c.expires) > new Date() ? '' : '') : '<span class="mut">ended</span>'}</td><td>${new Date(c.expires) > new Date() ? `<button class="btn sm" data-cancel="${c.id}">Stop</button>` : ''}</td></tr>`).join('')}</table>` : '<p class="mut">Nothing sent yet.</p>'}</div>`;
+    app.querySelectorAll('td:nth-child(5)').forEach((td, i) => { const c = C[i]; if (c && new Date(c.expires) > new Date()) td.textContent = 'in ' + Math.max(1, Math.round((new Date(c.expires) - Date.now()) / 60000)) + ' min'; });
+  }
+  app.querySelectorAll('[data-u]').forEach(a => { if (a.tagName === 'A') a.onclick = e => { e.preventDefault(); player(a.dataset.u); }; });
+  app.querySelectorAll('[data-clr]').forEach(b => b.onclick = async () => { await rpc('soc_admin_flag_clear', { p_id:+b.dataset.clr, p_user:null }); toast('Dismissed'); load(); });
+  app.querySelectorAll('[data-ban]').forEach(b => b.onclick = () => banBox(b.dataset.ban));
+  app.querySelectorAll('[data-unban]').forEach(b => b.onclick = async () => { if (!confirm('Unban this player?')) return; await rpc('soc_admin_unban', { p_user:b.dataset.unban }); toast('Unbanned'); load(); });
+  app.querySelectorAll('[data-cancel]').forEach(b => b.onclick = async () => { await rpc('soc_admin_cmd_cancel', { p_id:+b.dataset.cancel }); toast('Stopped'); load(); });
+}
+function cmdText(c) {
+  const d = c.data || {}, cn = (CURS[c.game] || {})[d.cur] || d.cur || 'rewards';
+  return { gift:`🎁 Gift ${num(d.n)} ${esc(cn)}`, set:`✏️ Set ${esc(cn)} to ${num(d.n)}`, unlock:'🔓 Unlock everything', kick:'👢 Kick' + (d.why === 'ban' ? ' (ban)' : ''), msg:`💬 “${esc(d.text)}”`, boost:`⚡ ${d.x}× ${esc(d.cur === 'all' ? 'rewards' : cn)}` }[c.kind] || esc(c.kind);
+}
+/* ---------- the "send something" form: pick who, which game, what ---------- */
+function cmdForm(el, uid) {
+  const F = { to:uid ? 'one' : 'me', user:uid, game:'deadeye', kind:'gift', cur:'dbucks', n:1000, x:2, mins:30, text:'' };
+  const seg = (k, opts) => `<div class="seg" data-k="${k}">${opts.map(([v, n]) => `<button data-v="${v}" class="${String(F[k]) === String(v) ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+  const render = () => {
+    const curs = CURS[F.game] || {}; if (F.game !== 'all' && !curs[F.cur] && ['gift', 'set', 'boost'].includes(F.kind)) F.cur = Object.keys(curs)[0];
+    const kinds = [['gift', '🎁 Gift'], ['set', '✏️ Set value'], ['boost', '⚡ Boost'], ['unlock', '🔓 Unlock all'], ['msg', '💬 Message'], ['kick', '👢 Kick']].filter(([k]) => !(F.game === 'all' && ['gift', 'set'].includes(k)) && !(k === 'unlock' && !['deadeye', 'gts', 'all'].includes(F.game)));
+    if (!kinds.some(k => k[0] === F.kind)) F.kind = kinds[0][0];
+    el.innerHTML = `${uid ? '' : `<label>Who</label>${seg('to', [['me', '🛡 Me'], ['one', '👤 One player'], ['all', '🌍 Everyone']])}${F.to === 'one' ? `<select id="fu" style="margin-top:6px;width:100%">${S.players.map(p => `<option value="${p.user_id}" ${p.user_id === F.user ? 'selected' : ''}>${esc(p.username)}${p.online ? ' (online)' : ''}</option>`).join('')}</select>` : ''}`}
+      <label>Game</label>${seg('game', Object.entries(GAMES).filter(([k]) => k !== 'all' || F.kind !== 'gift'))}
+      <label>What</label>${seg('kind', kinds)}
+      ${['gift', 'set'].includes(F.kind) ? `<label>${F.kind === 'gift' ? 'Give' : 'Set to'}</label><div class="row"><input id="fn" type="number" min="0" value="${F.n}" style="width:140px">${seg('cur', Object.entries(curs))}</div>
+        <div class="row" style="margin-top:6px">${[500, 1000, 5000, 25000, 100000].map(v => `<button class="btn sm" data-n="${v}">${num(v)}</button>`).join('')}</div>` : ''}
+      ${F.kind === 'boost' ? `<label>Boost</label>${seg('x', [[2, '2×'], [3, '3×'], [5, '5×']])}<label>On</label>${seg('cur', [['all', 'Everything']].concat(F.game === 'all' ? [] : Object.entries(curs)))}<label>For</label>${seg('mins', [[10, '10 min'], [30, '30 min'], [60, '1 hour'], [1440, '1 day']])}` : ''}
+      ${['msg', 'kick'].includes(F.kind) ? `<label>${F.kind === 'msg' ? 'Message' : 'Note (optional)'}</label><input id="ft" maxlength="200" style="width:100%" value="${esc(F.text)}" placeholder="${F.kind === 'msg' ? 'GG everyone! Double coins tonight 🎉' : ''}">` : ''}
+      ${F.kind === 'unlock' ? '<p class="mut">Deadeye: every weapon and Locker item. GTS: every gun.</p>' : ''}
+      <div class="row" style="margin-top:14px"><button class="btn pri" id="go">Send</button><span class="mut" id="fsum"></span></div>`;
+    el.querySelectorAll('.seg').forEach(s => s.onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; F[s.dataset.k] = isNaN(+b.dataset.v) || s.dataset.k === 'cur' ? b.dataset.v : +b.dataset.v; save(); render(); });
+    el.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { F.n = +b.dataset.n; render(); });
+    const fu = el.querySelector('#fu'); if (fu) { if (!F.user) F.user = fu.value; fu.onchange = () => F.user = fu.value; }
+    const fs = el.querySelector('#fsum'); const who = uid || F.to === 'one' ? 'this player' : F.to === 'all' ? 'EVERYONE' : 'you';
+    fs.textContent = '→ ' + who + ', ' + GAMES[F.game];
+    el.querySelector('#go').onclick = send;
+  };
+  const save = () => { const n = el.querySelector('#fn'), t = el.querySelector('#ft'); if (n) F.n = +n.value; if (t) F.text = t.value; };
+  async function send() {
+    save();
+    const target = uid || (F.to === 'me' ? S.me : F.to === 'one' ? F.user : null);
+    if (F.to === 'all' && !uid && ['kick', 'set'].includes(F.kind) && !confirm(F.kind === 'kick' ? 'Kick EVERYONE who is playing?' : 'Set this for EVERY player?')) return;
+    if (F.kind === 'set' && !confirm(`Set ${(CURS[F.game] || {})[F.cur]} to ${num(F.n)}?`)) return;
+    const data = F.kind === 'gift' || F.kind === 'set' ? { cur:F.cur, n:Math.max(0, Math.round(F.n)) } : F.kind === 'boost' ? { cur:F.cur, x:F.x } : F.kind === 'msg' || F.kind === 'kick' ? { text:F.text } : {};
+    if (F.kind === 'msg' && !F.text.trim()) return toast('Write a message first');
+    await rpc('soc_admin_cmd', { p_target:target, p_game:F.game, p_kind:F.kind, p_data:data, p_minutes:F.kind === 'boost' ? F.mins : F.kind === 'kick' ? 10 : 10080 });
+    toast('✅ Sent! They get it within a minute.'); if (uid) closeModal(); load(true);
+  }
+  render();
+}
+/* ---------- one player ---------- */
+async function player(id) {
+  const p = S.players.find(x => x.user_id === id) || {}; openModal('<p class="mut">Loading…</p>');
+  let d = {}; try { d = await rpc('soc_admin_player', { p_user:id }) || {}; } catch (e) {}
+  const de = d.deadeye || {}, T = de.tot || {}, gts = d.gts || {}, ko = {}; try { Object.assign(ko, JSON.parse((d.kickoff || {}).kr_profile || '{}')); } catch (e) {}
+  const R = d.ranked || {}, sk = (d.sky || {}).progress || {}, ban = banOf(id), fl = flagsOf(id);
+  $('#mbox').innerHTML = `<div class="row"><h2 style="margin:0;flex:1">${esc(p.username || d.username)}</h2><button class="btn" id="mx">✕</button></div>
+    <p class="mut" style="margin-top:4px"><span class="dot ${p.online ? 'on' : ''}"></span>${p.online ? 'Online in ' + esc(GAMES[p.game] || p.game) : 'Last seen ' + ago(p.last_seen || p.last_sign_in)} · joined ${ago(p.joined)}</p>
+    ${ban ? `<p><span class="tag red">BANNED ${ban.until ? 'until ' + new Date(ban.until).toLocaleString() : 'forever'}</span> ${esc(ban.reason)}</p>` : ''}
+    ${fl.length ? `<p>${fl.map(f => `<span class="tag red">🚩 ${esc(f.kind)}: ${esc(f.detail)}</span>`).join(' ')}</p>` : ''}
+    <div class="grid2">
+      <div><h4 style="margin:8px 0">🎯 Deadeye</h4><div class="kv"><span>D-Bucks</span><b>${num(de.dbucks)}</b><span>Credits</span><b>${num(de.credits)}</b><span>Matches</span><b>${num(T.matches)}</b><span>Wins</span><b>${num(T.wins)}</b><span>Kills / deaths</span><b>${num(T.kills)} / ${num(T.deaths)}</b><span>Headshots</span><b>${num(T.hs)}</b><span>Weapons owned</span><b>${(de.owned || []).length || '—'}</b><span>Ranked kills</span><b>${num(R.kills)}</b></div></div>
+      <div><h4 style="margin:8px 0">🚓 GTS</h4><div class="kv"><span>Money</span><b>$${num(gts.bank)}</b><span>Heists</span><b>${num(gts.heists)}</b><span>Best heist</span><b>$${num(gts.best)}</b></div>
+        <h4 style="margin:12px 0 8px">⚽ Kickoff</h4><div class="kv"><span>Coins</span><b>${num(ko.coins != null ? ko.coins : p.coins)}</b><span>XP</span><b>${num(ko.xp != null ? ko.xp : p.xp)}</b></div>
+        <h4 style="margin:12px 0 8px">🛰 Skywarden</h4><div class="kv"><span>Credits</span><b>${num(sk.credits && sk.credits.bal)}</b><span>Quests done</span><b>${num(p.sky && p.sky.quests)}</b></div></div>
+    </div>
+    <div class="row" style="margin-top:14px">${ban ? `<button class="btn grn" id="ub">Unban</button>` : `<button class="btn red" id="bb">🚫 Ban</button>`}<button class="btn" id="kk">👢 Kick now</button>${R.kills != null ? '<button class="btn" id="rr">Reset ranked stats</button>' : ''}${fl.length ? '<button class="btn" id="cf">Dismiss flags</button>' : ''}<button class="btn" id="raw">Raw save</button></div>
+    <h4 style="margin:16px 0 4px">Send to ${esc(p.username || 'player')}</h4><div id="pform"></div><div id="rawb"></div>`;
+  $('#mx').onclick = closeModal;
+  cmdForm($('#pform'), id);
+  if ($('#bb')) $('#bb').onclick = () => banBox(id);
+  if ($('#ub')) $('#ub').onclick = async () => { await rpc('soc_admin_unban', { p_user:id }); toast('Unbanned'); await load(true); player(id); };
+  $('#kk').onclick = async () => { await rpc('soc_admin_cmd', { p_target:id, p_game:'all', p_kind:'kick', p_data:{}, p_minutes:10 }); toast('👢 They will be kicked within a minute'); };
+  if ($('#rr')) $('#rr').onclick = async () => { if (!confirm('Reset their Deadeye leaderboard stats to zero? This can\'t be undone.')) return; await rpc('soc_admin_reset_ranked', { p_user:id }); toast('Ranked stats reset'); player(id); };
+  if ($('#cf')) $('#cf').onclick = async () => { await rpc('soc_admin_flag_clear', { p_id:null, p_user:id }); toast('Flags dismissed'); await load(true); player(id); };
+  $('#raw').onclick = () => { $('#rawb').innerHTML = `<pre>${esc(JSON.stringify(d, null, 1))}</pre>`; };
+}
+function banBox(id) {
+  const p = S.players.find(x => x.user_id === id) || {};
+  openModal(`<h2 style="margin-top:0">🚫 Ban ${esc(p.username || 'player')}</h2><label>How long</label>
+    <div class="seg" id="bd">${[[60, '1 hour'], [1440, '1 day'], [10080, '7 days'], [43200, '30 days'], [0, 'Forever']].map(([v, n], i) => `<button data-v="${v}" class="${i === 1 ? 'on' : ''}">${n}</button>`).join('')}</div>
+    <label>Reason (they will see it)</label><input id="br" maxlength="200" style="width:100%" placeholder="Cheating / being mean / …">
+    <div class="row" style="margin-top:14px"><button class="btn red" id="bgo">Ban</button><button class="btn" id="bno">Cancel</button></div>`);
+  let mins = 1440;
+  $('#bd').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; mins = +b.dataset.v; $('#bd').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); };
+  $('#bno').onclick = closeModal;
+  $('#bgo').onclick = async () => { if (id === S.me) return toast("You can't ban yourself"); await rpc('soc_admin_ban', { p_user:id, p_minutes:mins, p_reason:$('#br').value }); toast('🚫 Banned and kicked'); closeModal(); load(); };
+}
+function openModal(h) { $('#mbox').innerHTML = h; $('#modal').hidden = false; }
+function closeModal() { $('#modal').hidden = true; }
+$('#modal').onclick = e => { if (e.target.id === 'modal') closeModal(); };
+boot();
+</script>
+</body>
+</html>

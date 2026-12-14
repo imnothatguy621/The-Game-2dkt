@@ -186,7 +186,7 @@ function hostConn(c) {
     else if (m.t === 'dmg') { const to = M.lid(m.to); if (M.owns(to)) applyDamage(M.ents.get(to), from, clamp(+m.dmg || 0, 0, 250), m.i || {}); else { const tc = NET.conns.get(m.to); if (tc && tc.open) tc.send(Object.assign(m, { from })); } }
     else if (m.t === 'ko') { if (M.lid(m.v) !== from) return; onKO(m); NET.bcast(m, from); }
     else if (m.t === 'spawn') { e.alive = true; e.hp = 100; e.prot = 1.2; NET.bcast({ t:'spawn', id:from }, from); }
-    else if (NETX[m.t]) NETX[m.t](m, from);
+    else if (NETX[m.t]) NETX[m.t](m, from, e);
   });
   const gone = () => { if (!NET.conns.has(c.peer)) return; NET.conns.delete(c.peer); const e = M.ents.get(c.peer); if (e) UI.toast(`${e.name} left`); removeEnt(c.peer); NET.bcast({ t:'leave', id:c.peer }); if (G.state === 'play') fillBots(); };
   c._gone = gone; c.on('close', gone); c.on('error', gone);

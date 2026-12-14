@@ -11,7 +11,8 @@ const MOD = (() => {
   return {
     S, save, admin,
     on(k) { return admin() && !!S[k]; },
-    fight(k) { return admin() && !!S[k] && offline(); },       // combat hacks: matches with only bots
+    // combat hacks: matches with only bots, or online with Admin abuse on (everyone in the match is told)
+    fight(k) { return admin() && !!S[k] && (offline() || !!S.abuse); },
     alone:offline,
   };
 })();
@@ -27,6 +28,7 @@ const MOD_LIST = [
   ['moon', 'Moon gravity', 'Float through the air', true, '🌙', 'Movement'],
   ['walls', 'See through walls', 'Players show through walls', true, '👁', 'Vision'],
   ['freeze', 'Freeze bots', 'Bots stand still', true, '🧊', 'Match'],
+  ['abuse', 'Admin abuse (online)', 'Your combat mods work in online matches too. Everyone in the match sees that you turned it on', false, '😈', 'Admin abuse'],
   ['unlock', 'Unlock everything', 'Every gun, camo, reticle and shop item', false, '🔓', 'Unlocks'],
 ];
 
@@ -81,7 +83,7 @@ function modPanel(open) {
       ${act('tower', '⛰', 'Teleport up high', live && !br)}${act('bot', '🤖', 'Add a bot', live && alone && M.authority)}${act('win', '🏆', 'Win this match', live && alone && M.authority)}
       ${act('mats', '🪵', 'Max building materials', br)}${act('leg', '🟨', 'Legendary loot here', br)}${act('storm', '⛈', 'Pause the storm', br && alone)}${act('spr', '✨', 'Get every Sprite', br)}
     </div></div>`;
-  p.querySelectorAll('[data-mod]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); const k = b.dataset.mod; MOD.S[k] = !MOD.S[k]; MOD.save(); b.classList.toggle('on', !!MOD.S[k]); if (k === 'unlock' && UI.cur) UI.refresh(); sfx('click', .6); }));
+  p.querySelectorAll('[data-mod]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); const k = b.dataset.mod; MOD.S[k] = !MOD.S[k]; MOD.save(); if (k === 'abuse') abuseAnnounce(); b.classList.toggle('on', !!MOD.S[k]); if (k === 'unlock' && UI.cur) UI.refresh(); sfx('click', .6); }));
   p.querySelectorAll('[data-m]').forEach(b => b.addEventListener('click', e => {
     e.stopPropagation(); const a = b.dataset.m;
     if (a === 'x') modPanel(false);
@@ -109,3 +111,15 @@ function modPanel(open) {
   addEventListener('kr-admin', show); setInterval(show, 1000); show();
   addEventListener('keydown', e => { if (e.code === 'KeyN' && MOD.admin() && !/INPUT|SELECT|TEXTAREA/.test((document.activeElement || {}).tagName || '')) { if (document.getElementById('modp')) modPanel(false); else { if (document.pointerLockElement) document.exitPointerLock(); modPanel(true); } } });
 }
+
+/* ---------- Admin abuse is never secret: the whole match is told when it goes on or off ---------- */
+function abuseAnnounce() {
+  const on = !!MOD.S.abuse, name = PROG.name();
+  const txt = on ? `😈 ADMIN ABUSE: ${name} turned on admin powers!` : `🛡 ${name} turned admin abuse off`;
+  UI.toast(txt);
+  if (NET.role !== 'off') NET.send({ t:'abuse', on, name });
+}
+NETX.abuse = (m, from, e) => { UI.toast(m.on ? `😈 ADMIN ABUSE: ${String(m.name).slice(0, 20)} turned on admin powers!` : `🛡 ${String(m.name).slice(0, 20)} turned admin abuse off`); if (from != null) NET.bcast(m, from); };
+// joining a match with it already on: say so
+let abuseRoom = '';
+setInterval(() => { const r = NET.role !== 'off' && NET.code ? NET.role + NET.code + NET.conns.size : ''; if (MOD.admin() && MOD.S.abuse && r && r !== abuseRoom) { abuseRoom = r; abuseAnnounce(); } if (!MOD.S.abuse) abuseRoom = ''; }, 3000);
