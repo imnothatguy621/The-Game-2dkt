@@ -31,6 +31,7 @@ window.__DP = { G, M, ME, NET, UI, PROG, WEAP, startMatch, leaveMatch, SET };
     },
     visible:() => G.state === 'menu' && UI.cur === 'menu',
     myRoom:() => NET.role !== 'off' && !NET.pub ? NET.code : '',
+    specRoom:() => NET.role !== 'off' ? NET.code : '',   // public rooms too: the admin can spectate any match
     roomPlayers:() => [...M.ents.values()].filter(e => e !== ME && !e.bot && !e.isBot).map(e => e.name),
     async host() {
       if (NET.role === 'host' && !NET.pub) return NET.code;

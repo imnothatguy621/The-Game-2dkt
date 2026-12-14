@@ -101,7 +101,7 @@ async function boot() {
   await load(); setInterval(async () => { if ($('#modal').hidden) await load(true); }, 20000);
 }
 async function load(quiet) {
-  try { const [p, o] = await Promise.all([rpc('soc_admin_players'), rpc('soc_admin_overview')]); S.players = p || []; S.ov = o; draw(); loadDetails(); }
+  try { const [p, o, r] = await Promise.all([rpc('soc_admin_players'), rpc('soc_admin_overview'), SB.rpc('soc_admin_rooms').then(x => x.data || [], () => [])]); S.players = p || []; S.ov = o; S.rooms = r; draw(); loadDetails(); }
   catch (e) { if (!quiet) app.innerHTML = '<div class="center">Could not load. Try again.</div>'; }
 }
 // every player's saved stats (for the leaderboards), refreshed every few minutes
@@ -111,6 +111,9 @@ async function loadDetails() {
   list.forEach((p, i) => { if (res[i]) S.det[p.user_id] = res[i]; });
   if (S.tab === 'boards' || S.tab === 'home') draw();
 }
+// a 👁 Spectate button for anyone in a Deadeye match right now
+const roomOf = id => (S.rooms || []).find(r => r.user_id === id && r.game === 'deadeye' && r.room);
+const specBtn = id => { const r = roomOf(id); return r && id !== S.me ? `<a class="btn sm pri" style="text-decoration:none;margin-left:6px" href="/deadeye?spec=${encodeURIComponent(r.room)}" target="_blank" onclick="event.stopPropagation()">👁 Spectate</a>` : ''; };
 const flagsOf = id => (S.ov.flags || []).filter(f => f.user_id === id);
 const banOf = id => (S.ov.bans || []).find(b => b.user_id === id);
 const nameOf = id => (S.players.find(p => p.user_id === id) || {}).username || '?';
@@ -154,7 +157,7 @@ function draw() {
         <div class="card"><h3>📈 Players active (last 14 days)</h3><div class="bars">${seenPer.map(v => `<div style="height:${Math.max(2, v / mx * 100)}%"><span>${v || ''}</span></div>`).join('')}</div>
           <div class="bars-x">${days.map((d, i) => `<span>${i % 2 ? '' : d.getDate()}</span>`).join('')}</div><p class="mut" style="margin:10px 0 0;font-size:12.5px">New accounts in that time: <b style="color:var(--tx)">${joinsPer.reduce((a, b) => a + b, 0)}</b></p></div>
         <div class="card"><h3>🎮 Playing right now</h3>${per.map(([g, n]) => `<div class="gamebar"><b>${GICON[g]} ${GAMES[g]}</b><div class="tr"><i style="width:${n / mg * 100}%;background:${GCOL[g]}"></i></div><span style="width:22px;text-align:right;font-weight:900">${n}</span></div>`).join('')}
-          <h3 style="margin-top:16px">🟢 Online</h3><div class="feed">${on.length ? on.map(p => `<div>${av(p.username, true)}<b>${esc(p.username)}</b> <span class="mut">in ${GICON[p.game] || ''} ${esc(GAMES[p.game] || p.game || '?')}</span></div>`).join('') : '<p class="mut">Nobody right now.</p>'}</div></div>
+          <h3 style="margin-top:16px">🟢 Online</h3><div class="feed">${on.length ? on.map(p => `<div>${av(p.username, true)}<b>${esc(p.username)}</b> <span class="mut">in ${GICON[p.game] || ''} ${esc(GAMES[p.game] || p.game || '?')}</span>${specBtn(p.user_id)}</div>`).join('') : '<p class="mut">Nobody right now.</p>'}</div></div>
       </div>
       <div class="card"><h3>🏆 Top players</h3>${boardsHTML(3)}</div>`;
     app.querySelectorAll('[data-q]').forEach(b => b.onclick = () => QUICK[+b.dataset.q][4]());
@@ -164,7 +167,7 @@ function draw() {
       <table><tr><th>Player</th><th>Playing</th><th>Last seen</th><th>Joined</th><th></th></tr>${list.map(p => `<tr class="p" data-u="${p.user_id}">
       <td>${av(p.username, p.online)}<b>${esc(p.username)}</b>${p.user_id === S.me ? ' <span class="tag gold">you</span>' : ''}</td>
       <td>${p.online ? `<span class="tag grn">${GICON[p.game] || ''} ${esc(GAMES[p.game] || p.game || '?')}</span>` : '<span class="mut">—</span>'}</td><td>${ago(p.last_seen || p.last_sign_in)}</td><td class="mut">${ago(p.joined)}</td>
-      <td>${banOf(p.user_id) ? '<span class="tag red">BANNED</span>' : ''}${flagsOf(p.user_id).length ? `<span class="tag red">🚩 ${flagsOf(p.user_id).length}</span>` : ''}</td></tr>`).join('')}</table></div>`;
+      <td>${specBtn(p.user_id)}${banOf(p.user_id) ? '<span class="tag red">BANNED</span>' : ''}${flagsOf(p.user_id).length ? `<span class="tag red">🚩 ${flagsOf(p.user_id).length}</span>` : ''}</td></tr>`).join('')}</table></div>`;
     $('#q').oninput = e => { S.q = e.target.value; const pos = e.target.selectionStart; draw(); const i = $('#q'); i.focus(); i.setSelectionRange(pos, pos); };
     $('#rf').onclick = () => { S.detT = 0; load(); };
   } else if (S.tab === 'boards') {
@@ -257,7 +260,7 @@ async function player(id) {
   const R = d.ranked || {}, sk = (d.sky || {}).progress || {}, ban = banOf(id), fl = flagsOf(id);
   const box = (ic, t, c, kv) => `<div style="background:rgba(255,255,255,.04);border:1px solid var(--line);border-left:4px solid ${c};border-radius:14px;padding:12px"><h4 style="margin:0 0 8px">${ic} ${t}</h4><div class="kv">${kv.map(([k, v]) => `<span>${k}</span><b>${v}</b>`).join('')}</div></div>`;
   $('#mbox').innerHTML = `<div class="row">${av(p.username || d.username, p.online)}<h2 style="margin:0;flex:1">${esc(p.username || d.username)}</h2><button class="btn" id="mx">✕</button></div>
-    <p class="mut" style="margin:6px 0 10px">${p.online ? `🟢 Online in ${GICON[p.game] || ''} ${esc(GAMES[p.game] || p.game)}` : 'Last seen ' + ago(p.last_seen || p.last_sign_in)} · joined ${ago(p.joined)}</p>
+    <p class="mut" style="margin:6px 0 10px">${specBtn(id)} ${p.online ? `🟢 Online in ${GICON[p.game] || ''} ${esc(GAMES[p.game] || p.game)}` : 'Last seen ' + ago(p.last_seen || p.last_sign_in)} · joined ${ago(p.joined)}</p>
     ${ban ? `<p><span class="tag red">BANNED ${ban.until ? 'until ' + new Date(ban.until).toLocaleString() : 'forever'}</span> ${esc(ban.reason)}</p>` : ''}
     ${fl.length ? `<p>${fl.map(f => `<span class="tag red">🚩 ${esc(f.kind)}: ${esc(f.detail)}</span>`).join(' ')}</p>` : ''}
     <div class="grid2" style="gap:10px">

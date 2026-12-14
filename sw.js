@@ -3,7 +3,7 @@
 // - when a game page opens online, every file that game needs (models, textures, people...) is saved in the background
 //   from offline.json, so modes and maps you haven't opened yet still work offline later
 // - files are kept between updates (they refresh in the background), so a new version doesn't wipe your offline games
-const VERSION = 'sw-2026-12-14o';
+const VERSION = 'sw-2026-12-14p';
 const PAGES = 'gs-pages', FILES = 'gs-files';
 const CORE = ['/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/offline.json'];
 const CDN = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js';
@@ -46,8 +46,9 @@ self.addEventListener('fetch', e => {
     const game = GAME_OF(u.pathname);
     e.respondWith(new Promise(res => {
       let done = false; const fall = () => caches.match(r, { ignoreSearch:true, cacheName:PAGES }).then(m => m || caches.match(u.pathname.replace(/\.html$/, ''), { cacheName:PAGES })).then(m => { if (m && !done) { done = true; res(m); } });
+      // slow WiFi: after 8 s show the saved copy, but when the new version arrives, tell the page so it can reload into it
       const t = setTimeout(fall, 8000);
-      fetch(r).then(net => { clearTimeout(t); if (net && net.ok) { const cp = net.clone(); caches.open(PAGES).then(async c => c.put(r, await clean(cp))); } if (!done) { done = true; res(net); } })
+      fetch(r).then(net => { clearTimeout(t); if (net && net.ok) { const cp = net.clone(); caches.open(PAGES).then(async c => { await c.put(r, await clean(cp)); if (done) { const cl = await self.clients.matchAll({ type:'window' }); for (const w of cl) if (new URL(w.url).pathname === u.pathname) w.postMessage({ t:'kr-updated' }); } }); } if (!done) { done = true; res(net); } })
         .catch(() => { clearTimeout(t); fall().then(() => { if (!done) { done = true; res(Response.error()); } }); });
     }));
     // (offline files are saved only when the page asks, 30 s after it has loaded, so they never slow the first load)

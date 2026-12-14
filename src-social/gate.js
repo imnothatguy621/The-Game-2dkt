@@ -221,6 +221,14 @@
   setInterval(() => { const u = SOC.user && SOC.user.id; if (u && u !== uid) { uid = u; poll(); } }, 1000);
   setInterval(poll, 45000);
   window.KR_POLL = poll;
+  // tell the server which room you're in, so the admin can come and spectate
+  let roomSent = null, roomT = 0;
+  setInterval(async () => {
+    if (!SOC.user || navigator.onLine === false) return;
+    let r = ''; try { r = ((A.specRoom || A.myRoom) && (A.specRoom || A.myRoom)()) || ''; } catch (e) {}
+    if (r === roomSent && Date.now() - roomT < 60000) return; roomSent = r; roomT = Date.now();
+    try { await (await cli()).rpc('soc_set_room', { p_room:r }); } catch (e) {}
+  }, 5000);
 
   /* ---------- anti-cheat: was a save changed outside the game? ---------- */
   const KEYS = { deadeye:['dp_prog'], gts:['gts_money', 'gts_inv', 'gts_story', 'gts_jobs'], kickoff:['kr_profile', 'kr_career', 'kr_rts', 'kr_mc', 'kr_pc'], skywarden:['sw_credits'] }[GAME] || [];

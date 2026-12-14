@@ -130,7 +130,7 @@ setInterval(abuseCheck, 3000);
 
 /* ---------- Spectate: the admin leaves the fight (counted as out, so not drawn and can't be hit) and the camera follows players ---------- */
 const SPEC = { on:false, i:0, el:null, t:0 };
-function specList() { return [...M.ents.values()].filter(e => e !== ME && e.alive && !e.inBus); }
+function specList() { const all = [...M.ents.values()].filter(e => e !== ME && !e.inBus), live = all.filter(e => e.alive); return live.length ? live : all; }
 function specToggle(on) {
   SPEC.on = on;
   if (on) { ME.alive = false; ME.out = true; ME.hp = 0; SPEC.i = 0; if (document.pointerLockElement) document.exitPointerLock();
@@ -165,4 +165,21 @@ function specToggle(on) {
   const _pr = present;
   present = function () { if (SPEC.on && SPEC.cam) { camera.position.copy(SPEC.cam); camera.lookAt(SPEC.look); } vmScene.visible = !SPEC.on; return _pr.apply(this, arguments); };
   addEventListener('pointerdown', e => { if (SPEC.on && G.state === 'play' && e.target.tagName === 'CANVAS') SPEC.i++; });
+}
+
+/* ---------- /deadeye?spec=CODE: the admin page's Spectate button. Join that room and watch straight away ---------- */
+{
+  const want = (/[?&]spec=([A-Za-z0-9_-]{2,32})/.exec(location.search) || [])[1];
+  if (want) {
+    const t0 = Date.now(); let joined = false;
+    const tick = setInterval(() => {
+      if (Date.now() - t0 > 60000) { clearInterval(tick); UI.toast('Could not join that match to spectate.'); return; }
+      if (!window.KR_ADMIN || typeof ASSETS === 'undefined' || !ASSETS.ready) return;
+      if (!joined) { joined = true; UI.toast('👁 Joining the match to spectate…'); try { netJoin(want); } catch (e) { joined = false; } return; }
+      if (NET.role === 'guest' && (G.state === 'play' || G.state === 'paused')) {
+        clearInterval(tick); setTimeout(() => { MOD.S.spec = true; specToggle(true); }, 1200);
+        try { history.replaceState(null, '', location.pathname); } catch (e) {}
+      }
+    }, 700);
+  }
 }

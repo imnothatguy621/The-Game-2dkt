@@ -27,7 +27,7 @@ const SHOP = {
   bucks() { return SHOP.d().dbucks; },
   owns(kind, id) { if (!COS[kind]) return false; const it = COS[kind].find(x => x.id === id); return !!it && (it.p === 0 || SHOP.d().cos.owned.includes(kind + ':' + id) || (window.MOD && MOD.on('unlock'))); },
   buy(kind, id) {
-    const D = SHOP.d(), it = COS[kind].find(x => x.id === id); if (!it || SHOP.owns(kind, id)) return false;
+    const D = SHOP.d(), it = (COS[kind] || []).find(x => x.id === id); if (!it || SHOP.owns(kind, id)) return false;
     if (D.dbucks < it.p) { UI.toast(`You need ${it.p - D.dbucks} more D-Bucks. Play matches to earn them!`); return false; }
     D.dbucks -= it.p; D.cos.owned.push(kind + ':' + id); PROG.save(); sfx('power', .8); UI.toast(`${it.n} is yours! Find it in your Locker.`); return true;
   },

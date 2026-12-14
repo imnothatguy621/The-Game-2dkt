@@ -72,3 +72,15 @@
     addEventListener('load', function () { setTimeout(check, 1500); });
   } catch (e) {}
 })();
+/* the offline helper says a newer version just finished downloading: offer to switch to it */
+(function () {
+  try { if (!navigator.serviceWorker) return;
+    navigator.serviceWorker.addEventListener('message', function (e) {
+      if (!e.data || e.data.t !== 'kr-updated' || document.getElementById('krUpd')) return;
+      var d = document.createElement('div'); d.id = 'krUpd';
+      d.style.cssText = 'position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:100004;background:#2f7cff;color:#fff;font:800 15px system-ui,sans-serif;padding:10px 16px;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.4);cursor:pointer';
+      d.textContent = '✨ A new version is ready. Tap to update'; d.onclick = function () { location.reload(); };
+      (document.body || document.documentElement).appendChild(d);
+    });
+  } catch (e) {}
+})();
