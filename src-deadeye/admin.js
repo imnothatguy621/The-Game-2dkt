@@ -28,6 +28,7 @@ const MOD_LIST = [
   ['moon', 'Moon gravity', 'Float through the air', true, '🌙', 'Movement'],
   ['walls', 'See through walls', 'Players show through walls', true, '👁', 'Vision'],
   ['freeze', 'Freeze bots', 'Bots stand still', true, '🧊', 'Match'],
+  ['spec', 'Spectate', 'Leave the fight and watch: you are hidden and can\'t be hit. Tap the screen (or click) to switch player. Everyone is told an admin is watching', false, '👁', 'Admin abuse'],
   ['abuse', 'Admin abuse (online)', 'Your combat mods work in online matches too. Everyone in the match sees that you turned it on', false, '😈', 'Admin abuse'],
   ['unlock', 'Unlock everything', 'Every gun, camo, reticle and shop item', false, '🔓', 'Unlocks'],
 ];
@@ -83,7 +84,7 @@ function modPanel(open) {
       ${act('tower', '⛰', 'Teleport up high', live && !br)}${act('bot', '🤖', 'Add a bot', live && alone && M.authority)}${act('win', '🏆', 'Win this match', live && alone && M.authority)}
       ${act('mats', '🪵', 'Max building materials', br)}${act('leg', '🟨', 'Legendary loot here', br)}${act('storm', '⛈', 'Pause the storm', br && alone)}${act('spr', '✨', 'Get every Sprite', br)}
     </div></div>`;
-  p.querySelectorAll('[data-mod]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); const k = b.dataset.mod; MOD.S[k] = !MOD.S[k]; MOD.save(); if (k === 'abuse') abuseAnnounce(); b.classList.toggle('on', !!MOD.S[k]); if (k === 'unlock' && UI.cur) UI.refresh(); sfx('click', .6); }));
+  p.querySelectorAll('[data-mod]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); const k = b.dataset.mod; MOD.S[k] = !MOD.S[k]; MOD.save(); if (k === 'abuse') abuseAnnounce(); if (k === 'spec') specToggle(!!MOD.S.spec); b.classList.toggle('on', !!MOD.S[k]); if (k === 'unlock' && UI.cur) UI.refresh(); sfx('click', .6); }));
   p.querySelectorAll('[data-m]').forEach(b => b.addEventListener('click', e => {
     e.stopPropagation(); const a = b.dataset.m;
     if (a === 'x') modPanel(false);
@@ -119,7 +120,46 @@ function abuseAnnounce() {
   UI.toast(txt);
   if (NET.role !== 'off') NET.send({ t:'abuse', on, name });
 }
-NETX.abuse = (m, from, e) => { UI.toast(m.on ? `😈 ADMIN ABUSE: ${String(m.name).slice(0, 20)} turned on admin powers!` : `🛡 ${String(m.name).slice(0, 20)} turned admin abuse off`); if (from != null) NET.bcast(m, from); };
+NETX.abuse = (m, from, e) => { if (m.spec) { UI.toast(`👁 Admin ${String(m.name).slice(0, 20)} is spectating`); if (from != null) NET.bcast(m, from); return; } UI.toast(m.on ? `😈 ADMIN ABUSE: ${String(m.name).slice(0, 20)} turned on admin powers!` : `🛡 ${String(m.name).slice(0, 20)} turned admin abuse off`); if (from != null) NET.bcast(m, from); };
 // joining a match with it already on: say so
 let abuseRoom = '';
 setInterval(() => { const r = NET.role !== 'off' && NET.code ? NET.role + NET.code + NET.conns.size : ''; if (MOD.admin() && MOD.S.abuse && r && r !== abuseRoom) { abuseRoom = r; abuseAnnounce(); } if (!MOD.S.abuse) abuseRoom = ''; }, 3000);
+
+/* ---------- Spectate: the admin leaves the fight (counted as out, so not drawn and can't be hit) and the camera follows players ---------- */
+const SPEC = { on:false, i:0, el:null, t:0 };
+function specList() { return [...M.ents.values()].filter(e => e !== ME && e.alive && !e.inBus); }
+function specToggle(on) {
+  SPEC.on = on;
+  if (on) { ME.alive = false; ME.out = true; ME.hp = 0; SPEC.i = 0; if (document.pointerLockElement) document.exitPointerLock();
+    if (!SPEC.el) { const d = document.createElement('div'); d.id = 'specBar'; d.style.cssText = 'position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:60;display:flex;gap:8px;align-items:center;background:rgba(10,14,24,.85);color:#fff;font:700 15px system-ui,sans-serif;padding:8px 10px;border-radius:14px;border:1px solid #ffd23f';
+      d.innerHTML = '<button data-s="-1" style="font:inherit;padding:8px 12px;border-radius:10px;border:0;background:#2f7cff;color:#fff">◀</button><span id="specName" style="min-width:150px;text-align:center"></span><button data-s="1" style="font:inherit;padding:8px 12px;border-radius:10px;border:0;background:#2f7cff;color:#fff">▶</button><button data-s="x" style="font:inherit;padding:8px 12px;border-radius:10px;border:0;background:#5a1424;color:#fff">Stop</button>';
+      d.addEventListener('pointerdown', e => { e.stopPropagation(); const b = e.target.closest('[data-s]'); if (!b) return; if (b.dataset.s === 'x') { MOD.S.spec = false; specToggle(false); modPanel(false); } else SPEC.i += +b.dataset.s; });
+      document.body.appendChild(d); SPEC.el = d; }
+    SPEC.el.hidden = false; UI.toast('👁 Spectating. ◀ ▶ to switch player');
+    if (NET.role !== 'off') NET.send({ t:'abuse', on:true, name:PROG.name(), spec:true });
+  } else {
+    if (SPEC.el) SPEC.el.hidden = true;
+    ME.out = false; if (G.state !== 'over' && G.state !== 'menu' && !G.rules.br) { spawnEnt(ME); NET.send({ t:'spawn', id:M.gid('me') }); }
+    else if (G.rules.br) UI.toast('Spectate off. In Battle Royale you stay out until the next match.');
+  }
+}
+{
+  const _st = simStep;
+  simStep = function (dt, now) {
+    _st(dt, now);
+    if (!SPEC.on) return;
+    if (!MOD.admin()) { specToggle(false); return; }
+    ME.alive = false; ME.out = true;
+    const L = specList(); if (!L.length) { $('specName') && ($('specName').textContent = 'Nobody to watch'); return; }
+    const e = L[((SPEC.i % L.length) + L.length) % L.length];
+    const n = (e.bot ? '🤖 ' : '👤 ') + e.name + ' · ' + Math.max(0, Math.round(e.hp)) + ' HP'; if ($('specName').textContent !== n) $('specName').textContent = n;
+    // over the shoulder, a little behind and above
+    const yaw = e.yaw || 0, back = new V3(Math.sin(yaw), 0, Math.cos(yaw)), want = e.pos.clone().addScaledVector(back, 3.6).add(new V3(0, 2.3, 0));
+    SPEC.cam = SPEC.cam || want.clone(); SPEC.cam.lerp(want, Math.min(1, dt * 6));
+    SPEC.look = e.pos.clone().add(new V3(0, 1.4, 0)).addScaledVector(back, -4);
+  };
+  // the camera is set right before each picture is drawn, after the game has put it where the (hidden) admin is
+  const _pr = present;
+  present = function () { if (SPEC.on && SPEC.cam) { camera.position.copy(SPEC.cam); camera.lookAt(SPEC.look); } vmScene.visible = !SPEC.on; return _pr.apply(this, arguments); };
+  addEventListener('pointerdown', e => { if (SPEC.on && G.state === 'play' && e.target.tagName === 'CANVAS') SPEC.i++; });
+}
