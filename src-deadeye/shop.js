@@ -25,7 +25,7 @@ const GLIDER_HEX = { orange:0xff8a3d, ocean:0x2f8fff, lime:0x7ad13a, candy:0xff6
 const SHOP = {
   d() { const D = PROG.data; if (D.dbucks == null) D.dbucks = 1000; if (!D.cos) D.cos = { owned:[], outfit:'', pick:'k-tool-pickaxe', glider:'orange' }; return D; },
   bucks() { return SHOP.d().dbucks; },
-  owns(kind, id) { const it = COS[kind].find(x => x.id === id); return !!it && (it.p === 0 || SHOP.d().cos.owned.includes(kind + ':' + id) || (window.MOD && MOD.on('unlock'))); },
+  owns(kind, id) { if (!COS[kind]) return false; const it = COS[kind].find(x => x.id === id); return !!it && (it.p === 0 || SHOP.d().cos.owned.includes(kind + ':' + id) || (window.MOD && MOD.on('unlock'))); },
   buy(kind, id) {
     const D = SHOP.d(), it = COS[kind].find(x => x.id === id); if (!it || SHOP.owns(kind, id)) return false;
     if (D.dbucks < it.p) { UI.toast(`You need ${it.p - D.dbucks} more D-Bucks. Play matches to earn them!`); return false; }
@@ -90,7 +90,7 @@ Object.assign(UI, {
       <p class="shopn">How to earn D-Bucks: Battle Royale win +300, top 10 +100, any match +30, every KO +10, daily challenges +50.</p></div>`;
   },
   s_locker(tab) {
-    tab = tab || UI.lockTab || 'outfit'; UI.lockTab = tab;
+    tab = tab || UI.lockTab || 'outfit'; if (!COS[tab]) tab = 'outfit'; UI.lockTab = tab;
     const list = COS[tab].filter(it => SHOP.owns(tab, it.id)), cur = SHOP.get(tab);
     const rows = (tab === 'outfit' ? [{ id:'', n:'Random (default)', r:0, p:0 }] : []).concat(list).map(it => { const R = COS_RAR[it.r];
       return `<div class="shopc ${cur === it.id ? 'cur' : ''} ${it.ltd ? 'ltdc' : ''}" style="--rc:${R.c}">${it.ltd ? '<em class="ltdtag">LIMITED</em>' : ''}<div class="pic">${it.id || tab !== 'outfit' ? ((u => u ? `<img src="${u}" alt="">` : '<span style="font-size:44px">👕</span>')(cosPic(tab, it.id))) : '<span style="font-size:44px">🎲</span>'}</div><b>${esc(it.n)}</b><small>${R.n}</small>
