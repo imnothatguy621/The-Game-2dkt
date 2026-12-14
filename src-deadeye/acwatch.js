@@ -87,7 +87,7 @@ const acwInVeh = e => typeof VEH !== 'undefined' && VEH.list.some(v => v.seats &
 /* what the admin's live feed shows for Deadeye */
 window.KR_LIVE = () => {
   const r2 = v => Math.round(v * 10) / 10, s = M.score('me');
-  const o = { screen:G.state, mode:MODES[G.mode] ? MODES[G.mode].n : G.mode, online:NET.role !== 'off', map:WORLD.id, half:WORLD.hx || 60 };
+  const o = { screen:G.state, mode:MODES[G.mode] ? MODES[G.mode].n : G.mode, online:NET.role !== 'off', room:NET.role !== 'off' ? NET.code : '', name:ME.name || PROG.name(), map:WORLD.id, half:WORLD.hx || 60 };
   if (G.state === 'play' || G.state === 'paused' || G.state === 'over') Object.assign(o, {
     x:r2(ME.pos.x), z:r2(ME.pos.z), yaw:r2(ME.yaw), hp:Math.round(ME.hp), alive:ME.alive, w:(WBY[WEAP.slots[WEAP.slot]] || {}).n || '', veh:!!ME.veh,
     k:s.k || 0, d:s.d || 0, hs:s.hs || 0, left:G.rules.br ? [...M.ents.values()].filter(e => !e.out && (e.alive || e.inBus || e.sky)).length : null,

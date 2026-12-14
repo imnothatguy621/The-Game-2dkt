@@ -135,8 +135,8 @@ function specToggle(on) {
   SPEC.on = on;
   if (on) { ME.alive = false; ME.out = true; ME.hp = 0; SPEC.i = 0; if (document.pointerLockElement) document.exitPointerLock();
     if (!SPEC.el) { const d = document.createElement('div'); d.id = 'specBar'; d.style.cssText = 'position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:60;display:flex;gap:8px;align-items:center;background:rgba(10,14,24,.85);color:#fff;font:700 15px system-ui,sans-serif;padding:8px 10px;border-radius:14px;border:1px solid #ffd23f';
-      d.innerHTML = '<button data-s="-1" style="font:inherit;padding:8px 12px;border-radius:10px;border:0;background:#2f7cff;color:#fff">◀</button><span id="specName" style="min-width:150px;text-align:center"></span><button data-s="1" style="font:inherit;padding:8px 12px;border-radius:10px;border:0;background:#2f7cff;color:#fff">▶</button><button data-s="x" style="font:inherit;padding:8px 12px;border-radius:10px;border:0;background:#5a1424;color:#fff">Stop</button>';
-      d.addEventListener('pointerdown', e => { e.stopPropagation(); const b = e.target.closest('[data-s]'); if (!b) return; if (b.dataset.s === 'x') { MOD.S.spec = false; specToggle(false); modPanel(false); } else SPEC.i += +b.dataset.s; });
+      d.innerHTML = '<button data-s="-1" style="font:inherit;padding:8px 12px;border-radius:10px;border:0;background:#2f7cff;color:#fff">◀</button><span id="specName" style="min-width:150px;text-align:center"></span><button data-s="1" style="font:inherit;padding:8px 12px;border-radius:10px;border:0;background:#2f7cff;color:#fff">▶</button><button data-s="fp" style="font:inherit;padding:8px 12px;border-radius:10px;border:0;background:#6c5cff;color:#fff" id="specFp">🎥 Their eyes</button><button data-s="x" style="font:inherit;padding:8px 12px;border-radius:10px;border:0;background:#5a1424;color:#fff">Stop</button>';
+      d.addEventListener('pointerdown', e => { e.stopPropagation(); const b = e.target.closest('[data-s]'); if (!b) return; if (b.dataset.s === 'x') { MOD.S.spec = false; specToggle(false); modPanel(false); } else if (b.dataset.s === 'fp') { SPEC.fp = !SPEC.fp; $('specFp').textContent = SPEC.fp ? '🎥 Behind them' : '🎥 Their eyes'; } else { SPEC.i += +b.dataset.s; SPEC.follow = null; } });
       document.body.appendChild(d); SPEC.el = d; }
     SPEC.el.hidden = false; UI.toast('👁 Spectating. ◀ ▶ to switch player');
     if (NET.role !== 'off') NET.send({ t:'abuse', on:true, name:PROG.name(), spec:true });
@@ -147,29 +147,34 @@ function specToggle(on) {
   }
 }
 {
-  const _st = simStep;
-  simStep = function (dt, now) {
-    _st(dt, now);
+  // the spectate camera runs every frame, even while the game is paused (freeing the mouse to use the buttons pauses it on a computer)
+  let specT = performance.now();
+  function specFrame() {
+    const now = performance.now(), dt = Math.min(.1, (now - specT) / 1000); specT = now;
     if (!SPEC.on) return;
     if (!MOD.admin()) { specToggle(false); return; }
     ME.alive = false; ME.out = true;
     const L = specList(); if (!L.length) { $('specName') && ($('specName').textContent = 'Nobody to watch'); return; }
-    const e = L[((SPEC.i % L.length) + L.length) % L.length];
+    let e = L[((SPEC.i % L.length) + L.length) % L.length];
+    if (SPEC.follow) { const f = L.find(x => x.name && x.name.toLowerCase() === SPEC.follow.toLowerCase()); if (f) { e = f; SPEC.i = L.indexOf(f); } }
     const n = (e.bot ? '🤖 ' : '👤 ') + e.name + ' · ' + Math.max(0, Math.round(e.hp)) + ' HP'; if ($('specName').textContent !== n) $('specName').textContent = n;
     // over the shoulder, a little behind and above
     const yaw = e.yaw || 0, back = new V3(Math.sin(yaw), 0, Math.cos(yaw)), want = e.pos.clone().addScaledVector(back, 3.6).add(new V3(0, 2.3, 0));
     SPEC.cam = SPEC.cam || want.clone(); SPEC.cam.lerp(want, Math.min(1, dt * 6));
     SPEC.look = e.pos.clone().add(new V3(0, 1.4, 0)).addScaledVector(back, -4);
-  };
+    // first person: sit in their head and look where they look (their aim is part of the match data)
+    SPEC.fpOn = !!SPEC.fp; if (SPEC.fp) { const eye = e.pos.clone().add(new V3(0, e.crouch ? 1.15 : 1.6, 0)), p = e.pitch || 0, dir = new V3(-Math.sin(yaw) * Math.cos(p), Math.sin(p), -Math.cos(yaw) * Math.cos(p)); SPEC.cam.copy(eye); SPEC.look = eye.clone().add(dir); SPEC.fpEnt = e; } else SPEC.fpEnt = null;
+  }
   // the camera is set right before each picture is drawn, after the game has put it where the (hidden) admin is
   const _pr = present;
-  present = function () { if (SPEC.on && SPEC.cam) { camera.position.copy(SPEC.cam); camera.lookAt(SPEC.look); } vmScene.visible = !SPEC.on; return _pr.apply(this, arguments); };
+  present = function () { try { specFrame(); } catch (e) {} if (SPEC.on && SPEC.cam) { camera.position.copy(SPEC.cam); camera.lookAt(SPEC.look); } const fe = SPEC.on && SPEC.fpOn && SPEC.fpEnt && SPEC.fpEnt.av; if (fe) fe.root.visible = false; vmScene.visible = !SPEC.on; return _pr.apply(this, arguments); };
   addEventListener('pointerdown', e => { if (SPEC.on && G.state === 'play' && e.target.tagName === 'CANVAS') SPEC.i++; });
 }
 
 /* ---------- /deadeye?spec=CODE: the admin page's Spectate button. Join that room and watch straight away ---------- */
 {
   const want = (/[?&]spec=([A-Za-z0-9_-]{2,32})/.exec(location.search) || [])[1];
+  const followQ = ((/[?&]follow=([^&]+)/.exec(location.search) || [])[1] || ''), fpQ = /[?&]fp=1/.test(location.search);   // read now: the address is cleaned up once we join
   if (want) {
     const t0 = Date.now(); let joined = false;
     const tick = setInterval(() => {
@@ -177,7 +182,7 @@ function specToggle(on) {
       if (!window.KR_ADMIN || typeof ASSETS === 'undefined' || !ASSETS.ready) return;
       if (!joined) { joined = true; UI.toast('👁 Joining the match to spectate…'); try { netJoin(want); } catch (e) { joined = false; } return; }
       if (NET.role === 'guest' && (G.state === 'play' || G.state === 'paused')) {
-        clearInterval(tick); setTimeout(() => { MOD.S.spec = true; specToggle(true); }, 1200);
+        clearInterval(tick); setTimeout(() => { MOD.S.spec = true; specToggle(true); const fl = followQ; if (fl) { SPEC.follow = decodeURIComponent(fl); if (fpQ) { SPEC.fp = true; const b = $('specFp'); if (b) b.textContent = '🎥 Behind them'; } UI.toast('👁 Watching ' + SPEC.follow); } }, 1200);
         try { history.replaceState(null, '', location.pathname); } catch (e) {}
       }
     }, 700);

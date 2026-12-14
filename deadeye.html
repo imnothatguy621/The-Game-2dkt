@@ -1,6 +1,98 @@
 <!doctype html>
 <html lang="en">
 <head>
+<!--LITE-START-->
+<script>
+/* iPad Safari zooms the whole page in when you tap a text box with writing smaller than 16px, and it stays zoomed.
+   Text boxes are 16px everywhere, so that never happens. */
+(function () { try { var st = document.createElement('style'); st.textContent = 'html{-webkit-text-size-adjust:100%;text-size-adjust:100%}input,select,textarea{font-size:16px!important}'; (document.head || document.documentElement).appendChild(st); } catch (e) {} })();
+/* Lite mode for older iPads. If a game page crashed while loading last time (usually the iPad ran out of memory),
+   the next load turns on the lightest graphics in every game. It stays on for this device;
+   the note at the top lets you switch it off again. */
+(function () {
+  try {
+    var K = 'kr_boot', now = Date.now(), page = location.pathname, ls = localStorage;
+    var q = /[?&]lite=(1|0)/.exec(location.search); if (q) ls.setItem('kr_lite', q[1]);
+    var prev = null; try { prev = JSON.parse(ls.getItem(K) || 'null'); } catch (e) {}
+    var crashed = prev && prev.p === page && now - prev.t < 300000 && !prev.ok;
+    var fresh = false;
+    if (crashed && ls.getItem('kr_lite') !== '1' && ls.getItem('kr_lite') !== '0') { ls.setItem('kr_lite', '1'); fresh = true; }
+    window.KR_LITE = ls.getItem('kr_lite') === '1';
+    // marked as "loading" until the page has run for a while; a crash leaves the mark behind
+    ls.setItem(K, JSON.stringify({ p:page, t:now }));
+    var ok = function () { try { ls.setItem(K, JSON.stringify({ p:page, t:now, ok:1 })); } catch (e) {} };
+    setTimeout(ok, 45000); addEventListener('pagehide', ok);
+    if (window.KR_LITE) addEventListener('DOMContentLoaded', function () {
+      var d = document.createElement('div');
+      d.style.cssText = 'position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:99999;background:rgba(20,24,32,.92);color:#fff;font:600 14px system-ui,sans-serif;padding:9px 14px;border-radius:12px;box-shadow:0 4px 14px rgba(0,0,0,.4);max-width:92vw;text-align:center';
+      d.innerHTML = (fresh ? 'This iPad ran out of memory, so <b>Lite mode</b> is on now. ' : '<b>Lite mode</b> is on (lighter graphics). ') + '<u style="cursor:pointer">Turn off</u> <span style="opacity:.6;margin-left:8px;cursor:pointer">✕</span>';
+      d.querySelector('u').onclick = function () { ls.setItem('kr_lite', '0'); location.reload(); };
+      d.querySelector('span').onclick = function () { d.remove(); };
+      document.body.appendChild(d); setTimeout(function () { d.remove(); }, fresh ? 15000 : 6000);
+    });
+  } catch (e) {}
+})();
+/* Loading helper: if something goes wrong or loading gets stuck, show what it was on screen,
+   so it can be read off any device (no developer tools needed). */
+(function () {
+  try {
+    var errs = [], pend = {}, done = 0, t0 = Date.now(), box = null;
+    var short = function (u) { u = String(u); return u.replace(location.origin, '').split('?')[0].slice(-60); };
+    var show = function (title) {
+      if (!document.body) return;
+      if (!box) { box = document.createElement('div'); box.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:100000;background:rgba(120,10,20,.94);color:#fff;font:13px/1.4 ui-monospace,Menlo,monospace;padding:10px 12px;border-radius:10px;max-height:45vh;overflow:auto;white-space:pre-wrap'; box.onclick = function () { box.remove(); box = null; }; document.body.appendChild(box); }
+      var p = Object.keys(pend);
+      box.textContent = title + '\n' + navigator.userAgent.replace(/.*OS ([\d_]+).*/, 'iOS $1') + ' · ' + Math.round((Date.now() - t0) / 1000) + 's · files done ' + done +
+        (p.length ? '\nStill loading: ' + p.slice(0, 6).map(short).join(', ') : '') + (errs.length ? '\nErrors:\n- ' + errs.slice(-6).join('\n- ') : '') + '\n(tap to hide)';
+    };
+    window.krDiag = show;
+    addEventListener('error', function (e) {
+      if (e.target && e.target !== window && (e.target.src || e.target.href)) errs.push('file failed: ' + short(e.target.src || e.target.href));
+      else errs.push((e.message || 'error') + (e.filename ? ' @' + short(e.filename) + ':' + e.lineno : ''));
+      show('⚠ Something went wrong');
+    }, true);
+    addEventListener('unhandledrejection', function (e) { var r = e.reason; errs.push('promise: ' + (r && (r.message || r.type) || String(r)).slice(0, 160)); show('⚠ Something went wrong'); });
+    var track = function (u) { pend[u] = 1; return function (ok) { delete pend[u]; done++; if (ok === false) { errs.push('file failed: ' + short(u)); } }; };
+    var X = XMLHttpRequest.prototype, oo = X.open, os = X.send;
+    X.open = function (m, u) { this.__u = u; return oo.apply(this, arguments); };
+    X.send = function () { var fin = track(this.__u), x = this; x.addEventListener('loadend', function () { fin(x.status > 0 && x.status < 400); }); return os.apply(this, arguments); };
+    if (window.fetch) { var of = window.fetch; window.fetch = function (r) { var u = typeof r === 'string' ? r : r && r.url, fin = track(u); return of.apply(this, arguments).then(function (res) { fin(res.ok || res.type === 'opaque'); return res; }, function (er) { fin(false); throw er; }); }; }
+    // if the page is still loading files after 40 seconds, say which ones
+    setTimeout(function () { var p = Object.keys(pend).filter(function (u) { return !/supabase|realtime|\/api\//.test(u); }); if (p.length || errs.length) show('⏳ Loading is taking very long'); }, 40000);
+  } catch (e) {}
+})();
+/* Safari "Page Zoom" set above 100% for this site makes the whole game too big. A page can't undo that,
+   but it can notice it (the page is narrower than the screen) and say how to fix it. */
+(function () {
+  try {
+    var check = function () {
+      var land = innerWidth > innerHeight, sw = land ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
+      var z = sw / innerWidth; if (!(z > 1.12) || document.getElementById('krZoom')) return;
+      var d = document.createElement('div'); d.id = 'krZoom';
+      d.style.cssText = 'position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:100002;background:#ffd23f;color:#1a1200;font:700 15px system-ui,sans-serif;padding:10px 14px;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.4);max-width:94vw;text-align:center';
+      d.innerHTML = '🔍 Safari is zoomed in to about ' + Math.round(z * 100) + '% on this site.<br>Tap <b>aA</b> in the address bar, then the small <b>A</b> until it says <b>100%</b>. <u style="cursor:pointer;margin-left:6px">OK</u>';
+      d.querySelector('u').onclick = function () { d.remove(); };
+      document.body.appendChild(d);
+    };
+    addEventListener('load', function () { setTimeout(check, 1500); });
+  } catch (e) {}
+})();
+/* the offline helper says a newer version just finished downloading: offer to switch to it */
+(function () {
+  try { if (!navigator.serviceWorker) return;
+    navigator.serviceWorker.addEventListener('message', function (e) {
+      if (!e.data || e.data.t !== 'kr-updated' || document.getElementById('krUpd')) return;
+      var d = document.createElement('div'); d.id = 'krUpd';
+      d.style.cssText = 'position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:100004;background:#2f7cff;color:#fff;font:800 15px system-ui,sans-serif;padding:10px 16px;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.4);cursor:pointer';
+      d.textContent = '✨ A new version is ready. Tap to update'; d.onclick = function () { location.reload(); };
+      (document.body || document.documentElement).appendChild(d);
+    });
+  } catch (e) {}
+})();
+
+</script>
+<!--LITE-END-->
+
 <meta charset="utf-8">
 <script>
 // Safari with "Block All Cookies" (or some private modes) throws on localStorage/sessionStorage: use in-memory storage instead of crashing
@@ -13864,8 +13956,8 @@ function specToggle(on) {
   SPEC.on = on;
   if (on) { ME.alive = false; ME.out = true; ME.hp = 0; SPEC.i = 0; if (document.pointerLockElement) document.exitPointerLock();
     if (!SPEC.el) { const d = document.createElement('div'); d.id = 'specBar'; d.style.cssText = 'position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:60;display:flex;gap:8px;align-items:center;background:rgba(10,14,24,.85);color:#fff;font:700 15px system-ui,sans-serif;padding:8px 10px;border-radius:14px;border:1px solid #ffd23f';
-      d.innerHTML = '<button data-s="-1" style="font:inherit;padding:8px 12px;border-radius:10px;border:0;background:#2f7cff;color:#fff">◀</button><span id="specName" style="min-width:150px;text-align:center"></span><button data-s="1" style="font:inherit;padding:8px 12px;border-radius:10px;border:0;background:#2f7cff;color:#fff">▶</button><button data-s="x" style="font:inherit;padding:8px 12px;border-radius:10px;border:0;background:#5a1424;color:#fff">Stop</button>';
-      d.addEventListener('pointerdown', e => { e.stopPropagation(); const b = e.target.closest('[data-s]'); if (!b) return; if (b.dataset.s === 'x') { MOD.S.spec = false; specToggle(false); modPanel(false); } else SPEC.i += +b.dataset.s; });
+      d.innerHTML = '<button data-s="-1" style="font:inherit;padding:8px 12px;border-radius:10px;border:0;background:#2f7cff;color:#fff">◀</button><span id="specName" style="min-width:150px;text-align:center"></span><button data-s="1" style="font:inherit;padding:8px 12px;border-radius:10px;border:0;background:#2f7cff;color:#fff">▶</button><button data-s="fp" style="font:inherit;padding:8px 12px;border-radius:10px;border:0;background:#6c5cff;color:#fff" id="specFp">🎥 Their eyes</button><button data-s="x" style="font:inherit;padding:8px 12px;border-radius:10px;border:0;background:#5a1424;color:#fff">Stop</button>';
+      d.addEventListener('pointerdown', e => { e.stopPropagation(); const b = e.target.closest('[data-s]'); if (!b) return; if (b.dataset.s === 'x') { MOD.S.spec = false; specToggle(false); modPanel(false); } else if (b.dataset.s === 'fp') { SPEC.fp = !SPEC.fp; $('specFp').textContent = SPEC.fp ? '🎥 Behind them' : '🎥 Their eyes'; } else { SPEC.i += +b.dataset.s; SPEC.follow = null; } });
       document.body.appendChild(d); SPEC.el = d; }
     SPEC.el.hidden = false; UI.toast('👁 Spectating. ◀ ▶ to switch player');
     if (NET.role !== 'off') NET.send({ t:'abuse', on:true, name:PROG.name(), spec:true });
@@ -13876,29 +13968,34 @@ function specToggle(on) {
   }
 }
 {
-  const _st = simStep;
-  simStep = function (dt, now) {
-    _st(dt, now);
+  // the spectate camera runs every frame, even while the game is paused (freeing the mouse to use the buttons pauses it on a computer)
+  let specT = performance.now();
+  function specFrame() {
+    const now = performance.now(), dt = Math.min(.1, (now - specT) / 1000); specT = now;
     if (!SPEC.on) return;
     if (!MOD.admin()) { specToggle(false); return; }
     ME.alive = false; ME.out = true;
     const L = specList(); if (!L.length) { $('specName') && ($('specName').textContent = 'Nobody to watch'); return; }
-    const e = L[((SPEC.i % L.length) + L.length) % L.length];
+    let e = L[((SPEC.i % L.length) + L.length) % L.length];
+    if (SPEC.follow) { const f = L.find(x => x.name && x.name.toLowerCase() === SPEC.follow.toLowerCase()); if (f) { e = f; SPEC.i = L.indexOf(f); } }
     const n = (e.bot ? '🤖 ' : '👤 ') + e.name + ' · ' + Math.max(0, Math.round(e.hp)) + ' HP'; if ($('specName').textContent !== n) $('specName').textContent = n;
     // over the shoulder, a little behind and above
     const yaw = e.yaw || 0, back = new V3(Math.sin(yaw), 0, Math.cos(yaw)), want = e.pos.clone().addScaledVector(back, 3.6).add(new V3(0, 2.3, 0));
     SPEC.cam = SPEC.cam || want.clone(); SPEC.cam.lerp(want, Math.min(1, dt * 6));
     SPEC.look = e.pos.clone().add(new V3(0, 1.4, 0)).addScaledVector(back, -4);
-  };
+    // first person: sit in their head and look where they look (their aim is part of the match data)
+    SPEC.fpOn = !!SPEC.fp; if (SPEC.fp) { const eye = e.pos.clone().add(new V3(0, e.crouch ? 1.15 : 1.6, 0)), p = e.pitch || 0, dir = new V3(-Math.sin(yaw) * Math.cos(p), Math.sin(p), -Math.cos(yaw) * Math.cos(p)); SPEC.cam.copy(eye); SPEC.look = eye.clone().add(dir); SPEC.fpEnt = e; } else SPEC.fpEnt = null;
+  }
   // the camera is set right before each picture is drawn, after the game has put it where the (hidden) admin is
   const _pr = present;
-  present = function () { if (SPEC.on && SPEC.cam) { camera.position.copy(SPEC.cam); camera.lookAt(SPEC.look); } vmScene.visible = !SPEC.on; return _pr.apply(this, arguments); };
+  present = function () { try { specFrame(); } catch (e) {} if (SPEC.on && SPEC.cam) { camera.position.copy(SPEC.cam); camera.lookAt(SPEC.look); } const fe = SPEC.on && SPEC.fpOn && SPEC.fpEnt && SPEC.fpEnt.av; if (fe) fe.root.visible = false; vmScene.visible = !SPEC.on; return _pr.apply(this, arguments); };
   addEventListener('pointerdown', e => { if (SPEC.on && G.state === 'play' && e.target.tagName === 'CANVAS') SPEC.i++; });
 }
 
 /* ---------- /deadeye?spec=CODE: the admin page's Spectate button. Join that room and watch straight away ---------- */
 {
   const want = (/[?&]spec=([A-Za-z0-9_-]{2,32})/.exec(location.search) || [])[1];
+  const followQ = ((/[?&]follow=([^&]+)/.exec(location.search) || [])[1] || ''), fpQ = /[?&]fp=1/.test(location.search);   // read now: the address is cleaned up once we join
   if (want) {
     const t0 = Date.now(); let joined = false;
     const tick = setInterval(() => {
@@ -13906,7 +14003,7 @@ function specToggle(on) {
       if (!window.KR_ADMIN || typeof ASSETS === 'undefined' || !ASSETS.ready) return;
       if (!joined) { joined = true; UI.toast('👁 Joining the match to spectate…'); try { netJoin(want); } catch (e) { joined = false; } return; }
       if (NET.role === 'guest' && (G.state === 'play' || G.state === 'paused')) {
-        clearInterval(tick); setTimeout(() => { MOD.S.spec = true; specToggle(true); }, 1200);
+        clearInterval(tick); setTimeout(() => { MOD.S.spec = true; specToggle(true); const fl = followQ; if (fl) { SPEC.follow = decodeURIComponent(fl); if (fpQ) { SPEC.fp = true; const b = $('specFp'); if (b) b.textContent = '🎥 Behind them'; } UI.toast('👁 Watching ' + SPEC.follow); } }, 1200);
         try { history.replaceState(null, '', location.pathname); } catch (e) {}
       }
     }, 700);
@@ -14002,7 +14099,7 @@ const acwInVeh = e => typeof VEH !== 'undefined' && VEH.list.some(v => v.seats &
 /* what the admin's live feed shows for Deadeye */
 window.KR_LIVE = () => {
   const r2 = v => Math.round(v * 10) / 10, s = M.score('me');
-  const o = { screen:G.state, mode:MODES[G.mode] ? MODES[G.mode].n : G.mode, online:NET.role !== 'off', map:WORLD.id, half:WORLD.hx || 60 };
+  const o = { screen:G.state, mode:MODES[G.mode] ? MODES[G.mode].n : G.mode, online:NET.role !== 'off', room:NET.role !== 'off' ? NET.code : '', name:ME.name || PROG.name(), map:WORLD.id, half:WORLD.hx || 60 };
   if (G.state === 'play' || G.state === 'paused' || G.state === 'over') Object.assign(o, {
     x:r2(ME.pos.x), z:r2(ME.pos.z), yaw:r2(ME.yaw), hp:Math.round(ME.hp), alive:ME.alive, w:(WBY[WEAP.slots[WEAP.slot]] || {}).n || '', veh:!!ME.veh,
     k:s.k || 0, d:s.d || 0, hs:s.hs || 0, left:G.rules.br ? [...M.ents.values()].filter(e => !e.out && (e.alive || e.inBus || e.sky)).length : null,

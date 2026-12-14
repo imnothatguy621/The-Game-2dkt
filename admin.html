@@ -307,7 +307,7 @@ function liveFeed(cmdId, uid) {
   const name = nameOf(uid);
   openModal(`<div class="row"><h2 style="margin:0;flex:1">📡 ${esc(name)} <span class="live" id="lvS" style="vertical-align:middle"><i></i>connecting…</span></h2><button class="btn" id="lvX">✕</button></div>
     <div class="grid2" style="margin-top:12px;gap:12px"><canvas id="lvC" width="360" height="360" style="width:100%;max-width:360px;aspect-ratio:1;border-radius:16px;background:#0b1226;border:1px solid var(--line)"></canvas>
-    <div><div class="kv" id="lvK"><span>Waiting</span><b>for their game to send…</b></div><p class="mut" style="font-size:12.5px;margin-top:12px">Their game sends this about once a second while they play. 🟡 = them, 🔴 = real players, ⚪ = bots.</p>
+    <div><div id="lvView" style="margin-bottom:10px"></div><div class="kv" id="lvK"><span>Waiting</span><b>for their game to send…</b></div><p class="mut" style="font-size:12.5px;margin-top:12px">Their game sends this about once a second while they play. 🟡 = them, 🔴 = real players, ⚪ = bots.</p>
     <div id="lvLog" class="feed" style="max-height:170px;overflow:auto;margin-top:8px"></div></div></div>`);
   const close = () => { if (LIVEC) { try { LIVEC.unsubscribe(); } catch (e) {} LIVEC = null; } closeModal(); };
   $('#lvX').onclick = close; $('#modal').onclick = e => { if (e.target.id === 'modal') close(); };
@@ -331,6 +331,7 @@ function liveFeed(cmdId, uid) {
     if (prev) { if (p.k > prev.k) log(`🎯 KO (${p.k} total)`); if (prev.alive && p.alive === false) log('💀 went down'); if (p.mode !== prev.mode && p.mode) log('🎮 started ' + esc(p.mode)); if (p.screen !== prev.screen) log('📺 ' + esc(p.screen));
       if (p.money && prev.money) for (const k in p.money) { const d = p.money[k] - (prev.money[k] || 0); if (Math.abs(d) >= 100) log(`💰 ${esc(k)} ${d > 0 ? '+' : ''}${num(d)}`); } }
     prev = p;
+    { const v = $('#lvView'); if (v) { const h = p.room && p.game === 'deadeye' ? `<a class="btn pri" style="text-decoration:none;display:inline-block" target="_blank" href="/deadeye?spec=${encodeURIComponent(p.room)}&follow=${encodeURIComponent(p.name || '')}&fp=1">👁 See through their eyes</a>` : p.game === 'deadeye' && p.screen === 'play' ? '<span class="mut">👁 Their view works when they play online. Right now they are playing against bots.</span>' : ''; if (v.dataset.h !== h) { v.dataset.h = h; v.innerHTML = h; } } }
     // the map
     const c = $('#lvC'), g = c.getContext('2d'), W = c.width, H = (p.half || 100), sc = W / 2 / H, X = x => W / 2 + x * sc, Z = z => W / 2 + z * sc;
     g.clearRect(0, 0, W, W); g.strokeStyle = 'rgba(120,140,255,.12)'; for (let i = 1; i < 8; i++) { g.beginPath(); g.moveTo(i * W / 8, 0); g.lineTo(i * W / 8, W); g.moveTo(0, i * W / 8); g.lineTo(W, i * W / 8); g.stroke(); }
