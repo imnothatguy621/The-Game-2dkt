@@ -11,12 +11,14 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 const lerp = (a, b, k) => a + (b - a) * k;
 const MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
 const SET = (() => { const d = { sens:1, tsens:1, fov:90, q:MOBILE ? 1 : 2, vol:.8, invert:false, dyn:true, showFps:false, botSkill:1, map:'random' }; try { return Object.assign(d, JSON.parse(localStorage.getItem('dp_set') || '{}')); } catch (e) { return d; } })();
+if (window.KR_LITE) SET.q = 0;   // older iPad that ran out of memory: lightest graphics
 // graphics v3 defaults: sun shadows and the effects chain on unless the player picked Fast (tablets fall back automatically if slow)
 if (SET.botV !== 2) { SET.botV = 2; SET.botSkill = 4; }   // new default: bots that match your skill
 if (SET.gfxV !== 5) { SET.gfxV = 5; SET.shadows = SET.q >= 1; SET.fx = 'auto'; }   // v5: shader effects decide for themselves based on the device
 if (SET.shadows == null) SET.shadows = SET.q >= 1;
 if (SET.post == null) SET.post = false;
 const saveSet = () => { try { localStorage.setItem('dp_set', JSON.stringify(SET)); } catch (e) {} };
+if (window.KR_LITE) { SET.shadows = false; SET.post = false; }
 
 const canvas = $('c');
 if (!(() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } })()) { __bootShow('This device or browser has 3D graphics (WebGL) turned off, so the game can\'t start.<br><small>On iPad: Settings → Safari → Advanced → Feature Flags, or try another browser.</small>'); throw new Error('no webgl'); }
@@ -94,6 +96,7 @@ const RayFrag = `uniform sampler2D tCol; uniform vec2 sun; uniform float vis, as
 // how strong is this device's graphics chip? 'high' runs the effects, 'low' doesn't
 function gpuTier() {
   if (POST.tier) return POST.tier;
+  if (window.KR_LITE) return POST.tier = 'low';
   { const q = /[?&]tier=(low|mid|high)/.exec(location.search); if (q) return POST.tier = q[1]; }   // for testing on any device
   const gl = renderer.getContext(); let name = '';
   try { const ext = gl.getExtension('WEBGL_debug_renderer_info'); name = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); } catch (e) {}

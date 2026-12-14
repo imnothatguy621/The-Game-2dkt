@@ -89,3 +89,11 @@ s = inject(s, rd('skywarden.js') + '\n' + rd('social.js') + '\n' + rd('gate.js')
 open(p, 'w').write(s)
 print('ok')
 exec(open(os.path.join(D, 'offline.py')).read())
+
+# Lite mode guard: must run before anything else on every page
+for f in ['index.html', 'skywarden.html', 'deadeye.html', 'gts.html', 'games.html']:
+    p = os.path.join(R, f); s = open(p).read()
+    s = re.sub(r'<!--LITE-START-->.*?<!--LITE-END-->\n', '', s, flags=re.S)
+    i = s.index('<head>') + len('<head>')
+    s = s[:i] + '\n<!--LITE-START-->\n<script>\n' + rd('lite.js') + '\n</script>\n<!--LITE-END-->\n' + s[i:]
+    open(p, 'w').write(s)

@@ -8,6 +8,7 @@ const TOUCH = MOBILE || (('ontouchstart' in window || navigator.maxTouchPoints >
 if (TOUCH) document.body.classList.add('touch');
 const G = { state:'menu', t:0, online:false };
 const SET = (() => { try { return Object.assign({ q:MOBILE ? 1 : 2, sens:1, blood:false }, JSON.parse(localStorage.getItem('gts_set') || '{}')); } catch (e) { return { q:1, sens:1 }; } })();
+if (window.KR_LITE) SET.q = 0;   // older iPad that ran out of memory: lightest graphics
 function saveSet() { try { localStorage.setItem('gts_set', JSON.stringify(SET)); } catch (e) {} }
 
 /* ---------- renderer ---------- */

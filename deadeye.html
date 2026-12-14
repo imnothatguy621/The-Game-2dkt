@@ -1,6 +1,38 @@
 <!doctype html>
 <html lang="en">
 <head>
+<!--LITE-START-->
+<script>
+/* Lite mode for older iPads. If a game page crashed while loading last time (usually the iPad ran out of memory),
+   the next load turns on the lightest graphics in every game. It stays on for this device;
+   the note at the top lets you switch it off again. */
+(function () {
+  try {
+    var K = 'kr_boot', now = Date.now(), page = location.pathname, ls = localStorage;
+    var q = /[?&]lite=(1|0)/.exec(location.search); if (q) ls.setItem('kr_lite', q[1]);
+    var prev = null; try { prev = JSON.parse(ls.getItem(K) || 'null'); } catch (e) {}
+    var crashed = prev && prev.p === page && now - prev.t < 300000 && !prev.ok;
+    var fresh = false;
+    if (crashed && ls.getItem('kr_lite') !== '1' && ls.getItem('kr_lite') !== '0') { ls.setItem('kr_lite', '1'); fresh = true; }
+    window.KR_LITE = ls.getItem('kr_lite') === '1';
+    // marked as "loading" until the page has run for a while; a crash leaves the mark behind
+    ls.setItem(K, JSON.stringify({ p:page, t:now }));
+    var ok = function () { try { ls.setItem(K, JSON.stringify({ p:page, t:now, ok:1 })); } catch (e) {} };
+    setTimeout(ok, 45000); addEventListener('pagehide', ok);
+    if (window.KR_LITE) addEventListener('DOMContentLoaded', function () {
+      var d = document.createElement('div');
+      d.style.cssText = 'position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:99999;background:rgba(20,24,32,.92);color:#fff;font:600 14px system-ui,sans-serif;padding:9px 14px;border-radius:12px;box-shadow:0 4px 14px rgba(0,0,0,.4);max-width:92vw;text-align:center';
+      d.innerHTML = (fresh ? 'This iPad ran out of memory, so <b>Lite mode</b> is on now. ' : '<b>Lite mode</b> is on (lighter graphics). ') + '<u style="cursor:pointer">Turn off</u> <span style="opacity:.6;margin-left:8px;cursor:pointer">✕</span>';
+      d.querySelector('u').onclick = function () { ls.setItem('kr_lite', '0'); location.reload(); };
+      d.querySelector('span').onclick = function () { d.remove(); };
+      document.body.appendChild(d); setTimeout(function () { d.remove(); }, fresh ? 15000 : 6000);
+    });
+  } catch (e) {}
+})();
+
+</script>
+<!--LITE-END-->
+
 <meta charset="utf-8">
 <script>
 // Safari with "Block All Cookies" (or some private modes) throws on localStorage/sessionStorage: use in-memory storage instead of crashing
@@ -5492,12 +5524,14 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 const lerp = (a, b, k) => a + (b - a) * k;
 const MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
 const SET = (() => { const d = { sens:1, tsens:1, fov:90, q:MOBILE ? 1 : 2, vol:.8, invert:false, dyn:true, showFps:false, botSkill:1, map:'random' }; try { return Object.assign(d, JSON.parse(localStorage.getItem('dp_set') || '{}')); } catch (e) { return d; } })();
+if (window.KR_LITE) SET.q = 0;   // older iPad that ran out of memory: lightest graphics
 // graphics v3 defaults: sun shadows and the effects chain on unless the player picked Fast (tablets fall back automatically if slow)
 if (SET.botV !== 2) { SET.botV = 2; SET.botSkill = 4; }   // new default: bots that match your skill
 if (SET.gfxV !== 5) { SET.gfxV = 5; SET.shadows = SET.q >= 1; SET.fx = 'auto'; }   // v5: shader effects decide for themselves based on the device
 if (SET.shadows == null) SET.shadows = SET.q >= 1;
 if (SET.post == null) SET.post = false;
 const saveSet = () => { try { localStorage.setItem('dp_set', JSON.stringify(SET)); } catch (e) {} };
+if (window.KR_LITE) { SET.shadows = false; SET.post = false; }
 
 const canvas = $('c');
 if (!(() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } })()) { __bootShow('This device or browser has 3D graphics (WebGL) turned off, so the game can\'t start.<br><small>On iPad: Settings → Safari → Advanced → Feature Flags, or try another browser.</small>'); throw new Error('no webgl'); }
@@ -5575,6 +5609,7 @@ const RayFrag = `uniform sampler2D tCol; uniform vec2 sun; uniform float vis, as
 // how strong is this device's graphics chip? 'high' runs the effects, 'low' doesn't
 function gpuTier() {
   if (POST.tier) return POST.tier;
+  if (window.KR_LITE) return POST.tier = 'low';
   { const q = /[?&]tier=(low|mid|high)/.exec(location.search); if (q) return POST.tier = q[1]; }   // for testing on any device
   const gl = renderer.getContext(); let name = '';
   try { const ext = gl.getExtension('WEBGL_debug_renderer_info'); name = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); } catch (e) {}
