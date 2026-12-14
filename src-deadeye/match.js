@@ -275,7 +275,7 @@ const HUD = {
     { const st = ME.stam == null ? 100 : ME.stam, k = Math.round(st); if (k !== this._st) { this._st = k; const w = $('stW'); if (w) { $('stBar').style.transform = `scaleX(${st / 100})`; w.classList.toggle('full', st >= 99.5); w.classList.toggle('out', !!ME.stamOut); } } }
     const tl = G.rules.test ? 0 : Math.ceil(G.timeLeft); $('timer').textContent = G.rules.test ? 'PRACTICE' : `${(tl / 60) | 0}:${String(tl % 60).padStart(2, '0')}`;
     this.hurtK = Math.max(0, this.hurtK - dt * .8); const hk = Math.max(this.hurtK, ME.alive && ME.hp < 35 ? .35 : 0); if (Math.abs(hk - (this._hk || 0)) > .02) { this._hk = hk; $('hurt').style.opacity = hk.toFixed(2); }
-    if (!this._bt || G.t - this._bt > .25) { this._bt = G.t; this.top(); }
+    if (!this._bt || G.t - this._bt > .25 || G.t < this._bt) { this._bt = G.t; this.top(); }   // (G.t restarts at 0 in a new match)
   },
   top() {
     const me = M.score('me');
