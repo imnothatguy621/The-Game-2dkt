@@ -94,6 +94,9 @@ function brFurnish(x0, x1, z0, z1, door) {
   const face = { z0:0, z1:Math.PI, x0:Math.PI / 2, x1:-Math.PI / 2 }[back];
   const along = back[0] === 'z', bz = back === 'z0' ? z0 + .9 : back === 'z1' ? z1 - .9 : 0, bxp = back === 'x0' ? x0 + .9 : back === 'x1' ? x1 - .9 : 0;
   const at = t => along ? [x0 + t * w, bz] : [bxp, z0 + t * d];
+  // searchable spots: in front of the furniture, a step into the room
+  const st = (t, n) => { const [a, b] = at(t), ix = along ? a : a + (back === 'x0' ? 1 : -1), iz = along ? b + (back === 'z0' ? 1 : -1) : b; if (BR.stashSpots) BR.stashSpots.push({ x:ix, y:0, z:iz, n }); };
+  { const k = pick % 3; if (k === 0) { st(.3, 'bed'); st(.78, 'bookcase'); } else if (k === 1) { st(.4, 'sofa'); } else { st(.2, 'fridge'); st(.68, 'cabinet'); } }
   const kind = pick % 3;   // bedroom, living room or kitchen
   if (kind === 0) { const [a1, b1] = at(.3); prop('f-bedDouble', a1, .05, b1, 0, face, .9, KS); const [a2, b2] = at(.78); prop('f-bookcaseOpen', a2, .05, b2, 0, face, .9, KS); { const [a3, b3] = at(.95); prop('f-lampRoundFloor', a3, .05, b3, 0, face, 0, KS); } }
   else if (kind === 1) { const [a1, b1] = at(.4); prop('f-loungeSofa', a1, .05, b1, 0, face, .9, KS); const [a2, b2] = at(.85); prop('f-pottedPlant', a2, .05, b2, 0, 0, 0, KS); prop('f-tableCoffee', cx, .05, cz, 0, face, .8, KS); }
@@ -210,7 +213,7 @@ function buildIsland() {
   WORLD.hills = null;
   if (typeof water === 'function') water(-3, -H * 3, H * 3, -H * 3, H * 3, 0x2b9be8);
   invisWalls(H, H, 60);
-  BR.pois = []; BR.spots = []; BR.chestSpots = [];
+  BR.pois = []; BR.spots = []; BR.chestSpots = []; BR.vehSpots = []; BR.stashSpots = [];
   const cols = [0xfff1dc, 0xffffff, 0xfff6d0, 0xeef8e0, 0xffe6e0, 0xe6f2ff, 0xf3e8ff], roofs = [0xd8644a, 0x4f86c8, 0x5fae58, 0xb07848];   // light pastel walls, bright roofs
   // towns on a wobbly 7 x 7 grid, about 270 m apart; the middle one is a big city and a few others are big too
   const towns = [], GAP = H * .27;
@@ -268,6 +271,8 @@ function buildIsland() {
     const type = LM[(li + Math.floor(R() * 3)) % LM.length];
     brLandmark(type, x, z, R, rr); BR.pois.push({ n:LANDMARK_NAMES[li % LANDMARK_NAMES.length], x, z, big:false, lm:type }); li++;
   }
+  // 40 more named places: castle, stadium, factory, mansion, lighthouse, motel... (brpoi.js)
+  if (typeof brPoiMore === 'function') brPoiMore(R, rr, H);
   // small spots all over the fields so there is always something nearby: cabins, camps, ponds, outposts, rock piles, ruins
   { const placed = []; let tries = 0;
     while (placed.length < 120 && tries++ < 2000) {
@@ -526,9 +531,14 @@ function brRandomItem(x, y, z, bias) {
   return { kind:'mats', n:30, x, y, z };
 }
 function brRemoveLoot(it) { it.gone = true; const k = BR.loot.indexOf(it); if (k >= 0) BR.loot.splice(k, 1); if (it.g) { it.g.removeFromParent(); disposeTree(it.g); it.g = null; } }
-function brChest(x, y, z) { if (WORLD.hills) y = Math.max(y, terrainH(x, z)); const c = { x, y, z, g:null, lid:null, open:false, t:0, rot:Math.random() * 6 }; BR.chests.push(c); if (Math.hypot(x - camera.position.x, z - camera.position.z) < 170) brChestMesh(c); }
+function brChest(x, y, z, stash) { if (WORLD.hills) y = Math.max(y, terrainH(x, z)); const c = { x, y, z, g:null, lid:null, open:false, t:0, rot:Math.random() * 6, stash:stash || null }; BR.chests.push(c); if (Math.hypot(x - camera.position.x, z - camera.position.z) < 170) brChestMesh(c); }
 function brChestMesh(c) {
   const { x, y, z } = c;
+  // searchable furniture (fridge, cabinet, bookcase, bed): the furniture is already there, so just a golden sparkle until it's searched
+  if (c.stash) {
+    const g = new THREE.Group(), m = new THREE.Mesh(BRT.spark || (BRT.spark = new THREE.OctahedronGeometry(.16)), BRT.sparkM || (BRT.sparkM = new THREE.MeshBasicMaterial({ color:0xffd84a, transparent:true, opacity:.9 })));
+    m.position.y = 1.05; g.add(m); g.userData.spin = m; g.position.set(x, y, z); g.visible = !c.open; scene.add(g); c.g = g; c.lid = null; return;
+  }
   let g = kClone('k-chest', 1), lid = null;
   if (g) { g.traverse(o => { if (o.name.startsWith('lid')) lid = o; }); kTint(g, 0xffe6a0); }
   if (!g || !lid) {
@@ -542,6 +552,13 @@ function brChestMesh(c) {
 }
 function brLidOpen(c) { if (!c.lid) return; if (c.lid.isGroup || c.lid.parent !== c.g) c.lid.rotation.x = c.lid.userData.r0 - 1.3; else { c.lid.rotation.x = -1.2; c.lid.position.z = -.3; c.lid.position.y = .9; } }
 function brOpenChest(c, who) {
+  if (c.stash) {   // searching furniture: one find, smaller than a chest
+    c.open = true; if (c.g) { c.g.visible = false; sfxAt('click', c.g.position, .7); burst(c.g.position.clone().setY(c.y + 1), 0xffd84a, 8, 2.5, .3, .6); }
+    if (who === ME) { const r = Math.random(); brDrop(r < .45 ? brRandomItem(c.x, c.y, c.z, 0) : r < .75 ? { kind:'heal', id:pick(['bandage', 'bandage', 'sshield', 'medkit']), n:pick([1, 2]), x:c.x, y:c.y, z:c.z } : { kind:'mats', n:20, x:c.x, y:c.y, z:c.z });
+      if (window.HUD && HUD.feed) try { HUD.feed('🔍 You searched the ' + c.stash); } catch (e) {} }
+    else if (who && who.bot && Math.random() < .5) brBotUpgrade(who, 0);
+    return;
+  }
   c.open = true; brLidOpen(c);
   if (c.g) { sfxAt('power', c.g.position, .8); burst(c.g.position.clone().setY(c.y + .8), 0xffd23f, 16, 4, .5, 1); }
   if (who === ME) { brDrop(brRandomItem(c.x + .8, c.y, c.z, 1)); brDrop({ kind:'heal', id:pick(['bandage', 'sshield', 'bshield', 'medkit']), n:pick([1, 2]), x:c.x - .8, y:c.y, z:c.z }); brDrop({ kind:'mats', n:30, x:c.x, y:c.y, z:c.z + .9 }); }
@@ -956,6 +973,7 @@ function brMapDraw() {
     { const ks = Object.keys(SPRITES); for (let i = 0; i < 55; i++) { const s = pick(BR.spots); brDrop({ kind:'sprite', id:ks[i % ks.length], x:s.x + rnd(-2, 2), y:s.y, z:s.z + rnd(-2, 2) }); } }
     brSpriteHUD();
     for (const s of BR.chestSpots) if (Math.random() < .75) brChest(s.x, s.y, s.z);
+    for (const s of BR.stashSpots || []) if (Math.random() < .85) brChest(s.x, s.y, s.z, s.n);
     brBusStart(); brStormInit();
     $('brHealB').hidden = false; $('brMapB').hidden = false; $('brPickB').hidden = true; brMapOpen(false); brInvHUD();
     return r;
@@ -1145,7 +1163,7 @@ function brMapDraw() {
     BR.chT = (BR.chT || 0) - dt;
     if (BR.chT <= 0) { BR.chT = .15; const ents = [...M.ents.values()].filter(e => e.alive && !e.inBus && !e.sky);
       for (const c of BR.chests) { if (c.open) continue; for (const e of ents) { if (Math.abs(c.x - e.pos.x) < 1.6 && Math.abs(c.z - e.pos.z) < 1.6 && Math.abs(c.y - e.pos.y) < 1.5) { brOpenChest(c, e); break; } } } }
-    for (const c of BR.nearCh || []) if (c.lid && !c.open) c.lid.rotation.z = Math.sin(t * 3 + c.x) * .02;
+    for (const c of BR.nearCh || []) { if (c.lid && !c.open) c.lid.rotation.z = Math.sin(t * 3 + c.x) * .02; else if (c.stash && c.g && c.g.userData.spin) { const s = c.g.userData.spin; s.rotation.y = t * 2.5; s.position.y = 1.05 + Math.sin(t * 3 + c.x) * .08; } }
     BR.stT = (BR.stT || 0) - dt; if (BR.stT <= 0) { BR.stT = .3; brStream(); brMapDraw(); }
     brHealTick(dt); brGhostTick(); brBuildAnim(dt);
     { const on = !!(ME.sky && ME.sky.glide); if (on && !BR.myGl) { const c = typeof SHOP !== 'undefined' ? GLIDER_HEX[SHOP.get('glider')] : 0xff8a3d; BR.myGl = new THREE.Mesh(new THREE.ConeGeometry(1.6, .6, 4, 1, true), new THREE.MeshStandardMaterial({ color:c, side:THREE.DoubleSide, roughness:.6 })); BR.myGl.rotation.y = Math.PI / 4; scene.add(BR.myGl); }

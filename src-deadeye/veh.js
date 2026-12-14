@@ -9,6 +9,17 @@ const VTYPES = {
     seats:[[.3, .42, -.05], [-.3, .42, -.05]] },
   bike:{ n:'Dirt Bike', m:'m-bike', sc:.58, hp:350, max:31, boostMax:40, acc:14, rev:6, grip:6, off:.97, half:[.47, 1.9], h:1.3, ram:1.8, drop:.42, bike:true,
     seats:[[0, 1.05, -.25], [0, 1.1, -1.05]] },
+  // the parked town cars (Kenney Car Kit, CC0): every one can be driven
+  p0:{ n:'Sedan', m:'c-sedan', sc:1.5, hp:800, max:30, boostMax:39, acc:12, rev:9, grip:8, off:.7, half:[.65, 1.3], h:1.05, ram:2.8, drop:1,
+    seats:[[.3, .45, -.05], [-.3, .45, -.05], [.3, .45, -.6], [-.3, .45, -.6]] },
+  p1:{ n:'Taxi', m:'c-taxi', sc:1.5, hp:800, max:30, boostMax:39, acc:12, rev:9, grip:8, off:.7, half:[.65, 1.3], h:1.1, ram:2.8, drop:1,
+    seats:[[.3, .45, -.05], [-.3, .45, -.05], [.3, .45, -.6], [-.3, .45, -.6]] },
+  p2:{ n:'Hot Hatch', m:'c-hatchback-sports', sc:1.5, hp:650, max:35, boostMax:45, acc:15, rev:10, grip:9, off:.6, half:[.65, 1.2], h:1.0, ram:2.5, drop:1,
+    seats:[[.3, .42, -.05], [-.3, .42, -.05]] },
+  p3:{ n:'Police Car', m:'c-police', sc:1.5, hp:950, max:34, boostMax:44, acc:14, rev:10, grip:9, off:.75, half:[.65, 1.3], h:1.1, ram:3, drop:1,
+    seats:[[.3, .45, -.05], [-.3, .45, -.05], [.3, .45, -.6], [-.3, .45, -.6]] },
+  p4:{ n:'Van', m:'c-van', sc:1.5, hp:1200, max:25, boostMax:32, acc:9, rev:8, grip:7, off:.85, half:[.7, 1.35], h:1.35, ram:3.6, drop:1,
+    seats:[[.3, .6, .3], [-.3, .6, .3], [.3, .6, -.5], [-.3, .6, -.5]] },
   boat:{ n:'Speedboat', m:'w-boat-speed-a', sc:1.5, hp:800, max:24, boostMax:32, acc:10, rev:6, grip:2.2, off:1, half:[.89, 1.69], h:1.1, ram:2.4, drop:.75, boat:true,
     seats:[[.32, .55, .05], [-.32, .55, .05], [0, .55, -.9]] },
 };
@@ -51,7 +62,7 @@ function vehPose(v) {
 {
   const _el = brExtrasLate;
   brExtrasLate = function (H) {
-    _el(H); BR.vehSpots = [];
+    _el(H); BR.vehSpots = BR.vehSpots || [];
     const towns = BR.pois.filter(p => !p.lm);
     for (const t of towns) {
       for (let k = 0; k < 12; k++) { const a = xr() * 6.283, r = (t.big ? 40 : 28) + xr() * 10, x = t.x + Math.cos(a) * r, z = t.z + Math.sin(a) * r;
