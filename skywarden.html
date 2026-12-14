@@ -91,6 +91,7 @@
 
 
 
+
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#05080d">
@@ -13981,9 +13982,9 @@ window.__SW = { SA, saPower, saEnable, CR, modPrice, PROF, STATS, profEdit, prof
     if (c.kind === 'boost') { if (!BOOST.list.some(b => b.id === c.id)) { BOOST.list.push({ id:c.id, cur:d.cur || 'all', x:Math.max(1, Math.min(10, +d.x || 2)), until:new Date(c.expires).getTime() }); say(`⚡ ${d.x || 2}× ${d.cur === 'all' || !d.cur ? 'rewards' : d.cur} boost is on!`, '🎉 ADMIN EVENT'); } return false; }
     if (!w) return null;   // the game hasn't finished loading: try again next time
     if (c.kind === 'gift' || c.kind === 'set') {
-      const cur = w.cur[d.cur]; if (!cur) return true;   // that currency is in another game
+      const key = d.cur === 'main' ? Object.keys(w.cur)[0] : d.cur, cur = w.cur[key]; if (!cur) return true;   // 'main' = this game's own money; anything else may belong to another game
       const n = Math.max(0, Math.round(+d.n || 0));
-      cur.set(c.kind === 'gift' ? (+cur.get() || 0) + n : n); last[d.cur] = +cur.get(); w.save();
+      cur.set(c.kind === 'gift' ? (+cur.get() || 0) + n : n); last[key] = +cur.get(); w.save();
       say(c.kind === 'gift' ? `🎁 You got ${n.toLocaleString()} ${cur.n}!` : `Your ${cur.n} were set to ${n.toLocaleString()}.`);
       return true;
     }
