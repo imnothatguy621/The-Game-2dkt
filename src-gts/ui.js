@@ -162,14 +162,15 @@ function touchButtons() {
   tbtn('tBrake', 'BRAKE', at(148, 24) + ';width:86px;height:86px;background:rgba(255,90,77,.5)');
   tbtn('tBoost', '🔥<small>BOOST</small>', at(34, 170) + ';width:80px;height:80px;background:rgba(255,140,40,.5)');
   tbtn('tHb', 'DRIFT', at(140, 128) + ';width:80px;height:80px');
+  tbtn('tCam', '🎥<small>VIEW</small>', 'right:calc(20px + env(safe-area-inset-right));top:calc(372px + env(safe-area-inset-top));width:62px;height:62px', () => { IN.press.KeyV = true; });
   tbtn('tExit', '🚪<small>OUT</small>', 'right:calc(20px + env(safe-area-inset-right));top:calc(300px + env(safe-area-inset-top));width:62px;height:62px', () => { IN.press.KeyE = true; });
   // helicopter
   tbtn('tUp', '⬆<small>UP</small>', at(24, 140)); tbtn('tDown', '⬇<small>DOWN</small>', at(24, 40));
 }
 function touchMode() {
   if (!TOUCH) return; const h = HERO, m = h.car ? (h.car.T.heli ? 'heli' : 'car') : 'foot';
-  const show = { foot:['tFire', 'tJump', 'tSprint', 'tUse', 'tAim', 'tReload', 'tNade', 'tSneak'], car:['tGas', 'tBrake', 'tBoost', 'tHb', 'tExit'], heli:['tUp', 'tDown', 'tExit'] }[m];
-  for (const id of ['tFire', 'tAim', 'tReload', 'tNade', 'tSneak', 'tJump', 'tSprint', 'tUse', 'tGas', 'tBrake', 'tBoost', 'tHb', 'tExit', 'tUp', 'tDown']) { const b = $(id); if (b) b.hidden = !show.includes(id); }
+  const show = { foot:['tFire', 'tJump', 'tSprint', 'tUse', 'tAim', 'tReload', 'tNade', 'tSneak'], car:['tGas', 'tBrake', 'tBoost', 'tHb', 'tExit', 'tCam'], heli:['tUp', 'tDown', 'tExit'] }[m];
+  for (const id of ['tFire', 'tAim', 'tReload', 'tNade', 'tSneak', 'tJump', 'tSprint', 'tUse', 'tGas', 'tBrake', 'tBoost', 'tHb', 'tExit', 'tCam', 'tUp', 'tDown']) { const b = $(id); if (b) b.hidden = !show.includes(id); }
 }
 
 /* ---------- camera ---------- */
@@ -184,13 +185,27 @@ function camTick(dt) {
     const up = Math.sin(Math.min(1, t * 1.25) * Math.PI) * 260 + 8; camera.position.set(lerp(from.x, to.x, j), up, lerp(from.z, to.z, j) + 20); camera.lookAt(lerp(from.x, to.x, j), 0, lerp(from.z, to.z, j)); return; }
   let target, dist, hgt;
   let carFov = 62;
+  // driving views (V or the 🎥 button): 0 behind (always follows the car), 1 far behind, 2 bonnet (first person), 3 free look
+  if (v && !v.T.heli && !v.T.boat && pressed('KeyV')) { SET.carCam = ((SET.carCam || 0) + 1) % 4; saveSet(); toast(['🎥 View: behind the car', '🎥 View: far behind', '🎥 View: bonnet (first person)', '🎥 View: free look'][SET.carCam]); }
+  const cm = v && !v.T.heli && !v.T.boat ? (SET.carCam || 0) : 3;
+  if (v && cm === 2) {   // bonnet view: sit just above the front of the car, looking where it goes
+    const f = carFwd(v), sp = Math.abs(v.speed);
+    const eye = v.pos.clone().addScaledVector(f, (v.T.hl || 2) * .35).setY(v.pos.y + (v.T.hw < .6 ? 1.55 : 1.35));
+    camera.position.copy(eye); CAM.yaw = v.yaw + Math.PI; CAM.pitch = -.04;
+    camera.lookAt(eye.clone().addScaledVector(f, 20).setY(eye.y - .6));
+    const fov = 68 + Math.min(14, sp * .3) + (v.boosting ? 6 : 0); if (Math.abs(camera.fov - fov) > .1) { camera.fov = lerp(camera.fov, fov, Math.min(1, dt * 3)); camera.updateProjectionMatrix(); }
+    v.g.visible = false; CAM.hid = v; return;
+  }
+  if (CAM.hid && (CAM.hid !== v || cm !== 2)) { CAM.hid.g.visible = true; CAM.hid = null; }
   if (v) { const sp = Math.abs(v.speed), road = !v.T.heli && !v.T.boat, f = carFwd(v);
     target = v.pos.clone().setY(v.pos.y + (v.T.heli ? 3 : 1.3)); if (road && v.speed > 0) target.addScaledVector(f, Math.min(sp * .1, 3.5));   // look a little ahead
-    dist = v.T.heli ? 15 : v.T.boat ? 10 : 6.6 + Math.min(3.2, sp * .065); hgt = v.T.heli ? 4 : 1.9 + Math.min(.6, sp * .012);
+    dist = v.T.heli ? 15 : v.T.boat ? 10 : (cm === 1 ? 10.5 : 6.6) + Math.min(3.2, sp * .065); if (cm === 1) hgt = 3.2; hgt = v.T.heli ? 4 : cm === 1 ? 3.2 : 1.9 + Math.min(.6, sp * .012);
     if (road) carFov = 62 + Math.min(18, sp * .36) + (v.boosting ? 7 : 0);
     // the view swings round behind the vehicle (faster at speed) unless you've just looked around yourself
     const behind = v.yaw + Math.PI, manual = IN.lookT > performance.now() || IN.locked && Math.abs(IN.lastMouse || 0) > 0;
-    if (Math.abs(v.speed) > 3 && !manual) { CAM.yaw += angDiff(behind, CAM.yaw) * Math.min(1, dt * (2.2 + sp * .06)); if (road) CAM.pitch = lerp(CAM.pitch, -.14, Math.min(1, dt * 2)); }
+    if (cm < 2 && road) { // behind / far behind: always swings back behind the car, even when stopped, and quickly after you look around
+      const k = manual ? 0 : Math.min(1, dt * (Math.abs(v.speed) > 1 ? 4 + sp * .08 : 2.5)); CAM.yaw += angDiff(behind, CAM.yaw) * k; if (!manual) CAM.pitch = lerp(CAM.pitch, cm === 1 ? -.24 : -.14, Math.min(1, dt * 3)); }
+    else if (Math.abs(v.speed) > 3 && !manual) { CAM.yaw += angDiff(behind, CAM.yaw) * Math.min(1, dt * (2.2 + sp * .06)); if (road) CAM.pitch = lerp(CAM.pitch, -.14, Math.min(1, dt * 2)); }
     if (road && sp > 30) CAM.shake = Math.max(CAM.shake, (sp - 30) * .002);
   } else { target = h.pos.clone().setY(h.pos.y + 1.5); dist = PLAYER.ads ? 2.3 : PLAYER.aimT > 0 ? 3.8 : 6.8; hgt = PLAYER.ads ? .35 : 1.1; }
   // aiming down the sights zooms in (the sniper rifle a lot); recoil kicks the view up
