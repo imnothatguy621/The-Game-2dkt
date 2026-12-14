@@ -106,6 +106,7 @@
 
 
 
+
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#05080d">
@@ -13991,6 +13992,7 @@ window.__SW = { SA, saPower, saEnable, CR, modPrice, PROF, STATS, profEdit, prof
   document.addEventListener('visibilitychange', showSay);
   function run(c) {
     const d = c.data || {}, w = wallet();
+    if (c.kind === 'watch') { window.KR_WATCH = { id:c.id, until:new Date(c.expires).getTime() }; return false; }   // stays on until it ends (never 'done')
     if (c.kind === 'msg') { say(String(d.text || '').slice(0, 200)); return true; }
     if (c.kind === 'kick') { if (d.why === 'ban') return true; say('An admin removed you from the game.' + (d.text ? ' ' + d.text : '')); setTimeout(() => location.reload(), 3500); return true; }
     if (c.kind === 'boost') { if (!BOOST.list.some(b => b.id === c.id)) { BOOST.list.push({ id:c.id, cur:d.cur || 'all', x:Math.max(1, Math.min(10, +d.x || 2)), until:new Date(c.expires).getTime() }); say(`⚡ ${d.x || 2}× ${d.cur === 'all' || !d.cur ? 'rewards' : d.cur} boost is on!`, '🎉 ADMIN EVENT'); } return false; }
@@ -13998,7 +14000,7 @@ window.__SW = { SA, saPower, saEnable, CR, modPrice, PROF, STATS, profEdit, prof
     if (c.kind === 'gift' || c.kind === 'set') {
       const key = d.cur === 'main' ? Object.keys(w.cur)[0] : d.cur, cur = w.cur[key]; if (!cur) return true;   // 'main' = this game's own money; anything else may belong to another game
       const n = Math.max(0, Math.round(+d.n || 0));
-      cur.set(c.kind === 'gift' ? (+cur.get() || 0) + n : n); last[key] = +cur.get(); w.save();
+      cur.set(c.kind === 'gift' ? (+cur.get() || 0) + n : n); last[key] = +cur.get(); w.save(); W0.giftT = 1;
       say(c.kind === 'gift' ? `🎁 You got ${n.toLocaleString()} ${cur.n}!` : `Your ${cur.n} were set to ${n.toLocaleString()}.`);
       return true;
     }
@@ -14017,6 +14019,21 @@ window.__SW = { SA, saPower, saEnable, CR, modPrice, PROF, STATS, profEdit, prof
     document.body.appendChild(el);
     try { for (const a of document.querySelectorAll('audio')) a.pause(); } catch (e) {}
   }
+  /* ---------- watched by an admin: report what this account does (money in this game, plus game extras) ---------- */
+  const W0 = { t:Date.now(), vals:null, lastRep:0 };
+  const report = (kind, detail) => cli().then(c => c.rpc('soc_flag', { p_game:GAME, p_kind:kind, p_detail:String(detail).slice(0, 290) })).catch(() => {});
+  window.KR_REPORT = report;
+  setInterval(() => {
+    const Wt = window.KR_WATCH; if (!Wt || Wt.until < Date.now() || !SOC.user) return;
+    const w = wallet(); const vals = {}; if (w) for (const k in w.cur) vals[k] = +w.cur[k].get() || 0;
+    const now = Date.now(), gifted = BOOST.list.length > 0;
+    // a big jump in money between checks that no admin gift or boost explains
+    if (W0.vals) for (const k in vals) { const d = vals[k] - (W0.vals[k] || 0); if (!gifted && d > 50000 && !W0.giftT) report('👁 money jump', `${w.cur[k].n} +${d.toLocaleString()} in ${Math.round((now - W0.t) / 1000)} s (now ${vals[k].toLocaleString()})`); }
+    W0.giftT = 0; W0.vals = vals; W0.t = now;
+    if (now - W0.lastRep > 180000) { W0.lastRep = now;
+      const extra = typeof window.KR_WATCH_EXTRA === 'function' ? window.KR_WATCH_EXTRA() : '';
+      report('👁 watch report', `${GAME}: ` + Object.entries(vals).map(([k, v]) => `${w.cur[k].n} ${v.toLocaleString()}`).join(', ') + (extra ? ' · ' + extra : '')); }
+  }, 10000);
   let busy = false;
   async function poll() {
     if (busy) return new Promise(r => setTimeout(() => r(poll()), 800));

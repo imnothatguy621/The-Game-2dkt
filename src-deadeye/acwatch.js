@@ -68,3 +68,19 @@ const acwInVeh = e => typeof VEH !== 'undefined' && VEH.list.some(v => v.seats &
   const _sm = startMatch; startMatch = function () { ACW.p.clear(); ACW.sent.clear(); return _sm.apply(this, arguments); };
   if (typeof rematch === 'function') { const _rm = rematch; rematch = function () { ACW.p.clear(); ACW.sent.clear(); return _rm.apply(this, arguments); }; }
 }
+/* ---------- this player is on an admin's watch list: their own game reports on them too ---------- */
+{
+  const SW = { fast:0, maxV:0, kills:0, hs:0, matches:0, sent:new Set() };
+  const watched = () => window.KR_WATCH && window.KR_WATCH.until > Date.now() && !MOD.admin();
+  const once = (k, d) => { if (SW.sent.has(k)) return; SW.sent.add(k); if (window.KR_REPORT) window.KR_REPORT('👁 ' + k, d); };
+  setInterval(() => {
+    if (!watched() || G.state !== 'play' || !ME.alive) return;
+    const v = Math.hypot(ME.vel.x, ME.vel.z); SW.maxV = Math.max(SW.maxV, v);
+    const excused = !!ME.veh || ME.inBus || ME.sky || !ME.onGround || (G.rules.speed || 1) > 1.05;
+    if (!excused && v > 15) { SW.fast += .25; if (SW.fast > 1.5) once('speed', `ran at ${v.toFixed(1)} m/s for 1.5 s (${MODES[G.mode].n})`); } else SW.fast = Math.max(0, SW.fast - .1);
+    const s = M.score('me'); if (s.k >= 15 && s.hs / s.k >= .85) once('headshot rate', `${s.hs} of ${s.k} KOs were headshots (${MODES[G.mode].n})`);
+  }, 250);
+  const _em = endMatch; endMatch = function () { try { if (watched()) { const s = M.score('me'), st = M.myStats || {}; SW.matches++; SW.kills += s.k || 0; SW.hs += s.hs || 0;
+    window.KR_REPORT && window.KR_REPORT('👁 match', `${MODES[G.mode].n}${NET.role !== 'off' ? ' online' : ' vs bots'}: ${s.k || 0} KOs, ${s.d || 0} outs, ${s.hs || 0} headshots, longest ${Math.round(st.longest || 0)} m, top speed ${SW.maxV.toFixed(1)} m/s`); SW.maxV = 0; SW.sent.clear(); } } catch (e) {} return _em.apply(this, arguments); };
+  window.KR_WATCH_EXTRA = () => `Deadeye: ${SW.matches} matches watched, ${SW.kills} KOs, ${SW.hs} headshots, in ${G.state === 'play' ? MODES[G.mode].n : 'menus'}`;
+}

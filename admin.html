@@ -101,7 +101,7 @@ async function boot() {
   await load(); setInterval(async () => { if ($('#modal').hidden) await load(true); }, 20000);
 }
 async function load(quiet) {
-  try { const [p, o, r] = await Promise.all([rpc('soc_admin_players'), rpc('soc_admin_overview'), SB.rpc('soc_admin_rooms').then(x => x.data || [], () => [])]); S.players = p || []; S.ov = o; S.rooms = r; draw(); loadDetails(); }
+  try { const [p, o, r] = await Promise.all([rpc('soc_admin_players'), rpc('soc_admin_overview'), SB.rpc('soc_admin_rooms').then(x => x.data || [], () => [])]); S.players = p || []; S.ov = o; S.rooms = Array.isArray(r) ? r : []; draw(); loadDetails(); }
   catch (e) { if (!quiet) app.innerHTML = '<div class="center">Could not load. Try again.</div>'; }
 }
 // every player's saved stats (for the leaderboards), refreshed every few minutes
@@ -114,7 +114,9 @@ async function loadDetails() {
 // a 👁 Spectate button for anyone in a Deadeye match right now
 const roomOf = id => (S.rooms || []).find(r => r.user_id === id && r.game === 'deadeye' && r.room);
 const specBtn = id => { const r = roomOf(id); return r && id !== S.me ? `<a class="btn sm pri" style="text-decoration:none;margin-left:6px" href="/deadeye?spec=${encodeURIComponent(r.room)}" target="_blank" onclick="event.stopPropagation()">👁 Spectate</a>` : ''; };
-const flagsOf = id => (S.ov.flags || []).filter(f => f.user_id === id);
+const isWatchInfo = f => /^👁 (watch report|match)$/.test(f.kind);
+const flagsOf = id => (S.ov.flags || []).filter(f => f.user_id === id && !isWatchInfo(f));
+const watchOf = id => (S.ov.cmds || []).find(c => c.kind === 'watch' && c.target === id && new Date(c.expires) > new Date());
 const banOf = id => (S.ov.bans || []).find(b => b.user_id === id);
 const nameOf = id => (S.players.find(p => p.user_id === id) || {}).username || '?';
 
@@ -143,7 +145,7 @@ function draw() {
     <div class="stat" style="--glow:rgba(46,229,157,.35)"><em>🟢</em><b style="color:var(--grn)">${on.length}</b><span>online now</span></div>
     <div class="stat" style="--glow:rgba(0,212,255,.3)"><em>📅</em><b>${today}</b><span>played today</span></div>
     <div class="stat" style="--glow:rgba(255,200,61,.3)"><em>✨</em><b>${fresh}</b><span>new this week</span></div>
-    <div class="stat" style="--glow:rgba(255,77,106,.35)"><em>🚩</em><b style="color:var(--red)">${new Set((S.ov.flags || []).map(f => f.user_id)).size}</b><span>flagged · ${(S.ov.bans || []).length} banned</span></div></div>`;
+    <div class="stat" style="--glow:rgba(255,77,106,.35)"><em>🚩</em><b style="color:var(--red)">${new Set((S.ov.flags || []).filter(f => !isWatchInfo(f)).map(f => f.user_id)).size}</b><span>flagged · ${(S.ov.bans || []).length} banned</span></div></div>`;
   if (S.tab === 'home') {
     // players active on each of the last 14 days (by last time seen, so it's a rough picture) and who's in which game now
     const days = []; for (let i = 13; i >= 0; i--) { const d0 = new Date(); d0.setHours(0, 0, 0, 0); d0.setDate(d0.getDate() - i); days.push(d0); }
@@ -173,8 +175,11 @@ function draw() {
   } else if (S.tab === 'boards') {
     app.innerHTML = top + `<div class="card"><h3>🏆 Leaderboards</h3><p class="mut" style="margin-top:-4px">From everyone's saved progress. Tap a name to open the player.</p>${boardsHTML(10)}</div>`;
   } else if (S.tab === 'flags') {
-    const F = S.ov.flags || [];
-    app.innerHTML = top + `<div class="card"><h3>🚩 Suspicious players</h3><p class="mut">Nobody is banned automatically. "Impossible stats" are checked live from saves; "edited save" means a save was changed outside the game. Look, then decide.</p>
+    const F = (S.ov.flags || []).filter(f => !isWatchInfo(f)), WL = (S.ov.cmds || []).filter(c => c.kind === 'watch' && new Date(c.expires) > new Date()), WR = (S.ov.flags || []).filter(isWatchInfo);
+    const watchCard = `<div class="card"><h3>👁 Watching</h3><p class="mut" style="margin-top:-4px">Players you put on watch: their game reports how they play every 3 minutes, after every Deadeye match, and straight away if something looks wrong. Start a watch from a player's page.</p>
+      ${WL.length ? `<table><tr><th>Player</th><th>Ends</th><th>Latest report</th><th></th></tr>${WL.map(c => { const r = WR.find(x => x.user_id === c.target); return `<tr><td>${av(c.username, (S.players.find(p => p.user_id === c.target) || {}).online)}<a href="#" data-u="${c.target}" style="color:var(--tx)"><b>${esc(c.username)}</b></a></td><td>in ${Math.max(1, Math.round((new Date(c.expires) - Date.now()) / 60000))} min</td><td class="mut">${r ? esc(r.detail) + ' · ' + ago(r.at) : 'waiting for them to play…'}</td><td><button class="btn sm" data-cancel="${c.id}">Stop</button></td></tr>`; }).join('')}</table>` : '<p class="mut">Nobody is being watched.</p>'}
+      ${WR.length ? `<h4 style="margin:14px 0 6px">Reports</h4><div class="feed">${WR.slice(0, 40).map(r => `<div>${av(r.username)}<b>${esc(r.username)}</b> <span class="tag">${esc(r.kind)}</span> <span class="mut">${esc(r.detail)} · ${ago(r.at)}</span></div>`).join('')}</div>` : ''}</div>`;
+    app.innerHTML = top + watchCard + `<div class="card"><h3>🚩 Suspicious players</h3><p class="mut">Nobody is banned automatically. "Impossible stats" are checked live from saves; "edited save" means a save was changed outside the game. Look, then decide.</p>
       ${F.length ? `<table><tr><th>Player</th><th>Game</th><th>What</th><th>When</th><th></th></tr>${F.map(f => `<tr><td>${av(f.username)}<a href="#" data-u="${f.user_id}" style="color:var(--tx)"><b>${esc(f.username)}</b></a></td><td>${GICON[f.game] || ''} ${esc(GAMES[f.game] || f.game)}</td>
         <td><span class="tag red">${esc(f.kind)}</span><br><span class="mut">${esc(f.detail)}</span></td><td>${ago(f.at)}</td>
         <td class="row">${f.id ? `<button class="btn sm" data-clr="${f.id}">Dismiss</button>` : ''}<button class="btn sm red" data-ban="${f.user_id}">Ban</button></td></tr>`).join('')}</table>` : '<div class="center" style="padding:30px"><div style="font-size:48px">✅</div><p>Nothing suspicious right now.</p></div>'}</div>`;
@@ -211,7 +216,7 @@ function boardsHTML(n) {
 }
 function cmdText(c) {
   const d = c.data || {}, cn = d.cur === 'main' ? 'money' : (CURS[c.game] || {})[d.cur] || d.cur || 'rewards';
-  return { gift:`🎁 Gift ${num(d.n)} ${esc(cn)}`, set:`✏️ Set ${esc(cn)} to ${num(d.n)}`, unlock:'🔓 Unlock everything', kick:'👢 Kick' + (d.why === 'ban' ? ' (ban)' : ''), msg:`💬 “${esc(d.text)}”`, boost:`⚡ ${d.x}× ${esc(d.cur === 'all' ? 'everything' : cn)}` }[c.kind] || esc(c.kind);
+  return { gift:`🎁 Gift ${num(d.n)} ${esc(cn)}`, set:`✏️ Set ${esc(cn)} to ${num(d.n)}`, unlock:'🔓 Unlock everything', kick:'👢 Kick' + (d.why === 'ban' ? ' (ban)' : ''), msg:`💬 “${esc(d.text)}”`, watch:'👁 Watch', boost:`⚡ ${d.x}× ${esc(d.cur === 'all' ? 'everything' : cn)}` }[c.kind] || esc(c.kind);
 }
 /* ---------- the custom form: who, which game, what ---------- */
 function cmdForm(el, uid) {
@@ -269,12 +274,17 @@ async function player(id) {
       ${box('⚽', 'Kickoff', GCOL.kickoff, [['Coins', num(ko.coins != null ? ko.coins : p.coins)], ['XP', num(ko.xp != null ? ko.xp : p.xp)]])}
       ${box('🛰', 'Skywarden', GCOL.skywarden, [['Credits', num(sk.credits && sk.credits.bal)], ['Quests done', num(p.sky && p.sky.quests)]])}
     </div>
-    <div class="row" style="margin-top:14px">${ban ? `<button class="btn grn" id="ub">Unban</button>` : `<button class="btn red" id="bb">🚫 Ban</button>`}<button class="btn" id="kk">👢 Kick now</button>${R.kills != null ? '<button class="btn" id="rr">Reset ranked stats</button>' : ''}${fl.length ? '<button class="btn" id="cf">Dismiss flags</button>' : ''}<button class="btn" id="raw">Raw save</button></div>
+    <div class="row" style="margin-top:14px">${ban ? `<button class="btn grn" id="ub">Unban</button>` : `<button class="btn red" id="bb">🚫 Ban</button>`}${watchOf(id) ? `<button class="btn" id="wo">👁 Stop watching</button>` : `<button class="btn pri" id="wa">👁 Watch</button>`}<button class="btn" id="kk">👢 Kick now</button>${R.kills != null ? '<button class="btn" id="rr">Reset ranked stats</button>' : ''}${fl.length ? '<button class="btn" id="cf">Dismiss flags</button>' : ''}<button class="btn" id="raw">Raw save</button></div>
     <h3 style="margin:18px 0 4px">😈 Send to ${esc(p.username || 'player')}</h3><div id="pform"></div><div id="rawb"></div>`;
   $('#mx').onclick = closeModal;
   cmdForm($('#pform'), id);
   if ($('#bb')) $('#bb').onclick = () => banBox(id);
   if ($('#ub')) $('#ub').onclick = async () => { await rpc('soc_admin_unban', { p_user:id }); toast('Unbanned'); await load(true); player(id); };
+  if ($('#wa')) $('#wa').onclick = () => { openModal(`<h2 style="margin-top:0">👁 Watch ${esc(p.username || 'player')}</h2><p class="mut">Their game will report how they play (money, speed, headshots, every Deadeye match) to your Anti-cheat tab. Their screen shows nothing. Reports come in while they play.</p><label>For how long</label>
+      <div class="seg" id="wd">${[[30, '30 min'], [120, '2 hours'], [1440, '1 day'], [10080, '7 days']].map(([v, n], i) => `<button data-v="${v}" class="${i === 1 ? 'on' : ''}">${n}</button>`).join('')}</div><div class="row" style="margin-top:16px"><button class="btn pri" id="wgo">Start watching</button><button class="btn" id="wno">Cancel</button></div>`);
+    let mins = 120; $('#wd').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; mins = +b.dataset.v; $('#wd').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); };
+    $('#wno').onclick = () => player(id); $('#wgo').onclick = async () => { await rpc('soc_admin_cmd', { p_target:id, p_game:'all', p_kind:'watch', p_data:{}, p_minutes:mins }); toast('👁 Watching. Reports appear in the Anti-cheat tab'); await load(true); player(id); }; };
+  if ($('#wo')) $('#wo').onclick = async () => { await rpc('soc_admin_cmd_cancel', { p_id:watchOf(id).id }); toast('Stopped watching'); await load(true); player(id); };
   $('#kk').onclick = async () => { await rpc('soc_admin_cmd', { p_target:id, p_game:'all', p_kind:'kick', p_data:{}, p_minutes:10 }); toast('👢 They will be kicked within a minute'); };
   if ($('#rr')) $('#rr').onclick = async () => { if (!confirm('Reset their Deadeye leaderboard stats to zero? This can\'t be undone.')) return; await rpc('soc_admin_reset_ranked', { p_user:id }); toast('Ranked stats reset'); player(id); };
   if ($('#cf')) $('#cf').onclick = async () => { await rpc('soc_admin_flag_clear', { p_id:null, p_user:id }); toast('Flags dismissed'); await load(true); player(id); };
