@@ -90,6 +90,7 @@
 
 
 
+
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Kickoff Rivals</title>
@@ -13779,7 +13780,7 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !/cla
   css.textContent = `#krBan{position:fixed;inset:0;z-index:100001;display:grid;place-items:center;background:radial-gradient(circle at 50% 30%,#3a0d16,#0b0306 70%);color:#ffe9ec;font:16px/1.5 system-ui,sans-serif;text-align:center;padding:20px}
   #krBan .b{max-width:440px;background:rgba(40,8,14,.9);border:1px solid #7a2232;border-radius:18px;padding:26px}
   #krBan h1{margin:0 0 6px;font:900 28px system-ui} #krBan p{margin:6px 0;color:#f3b9c2}
-  #krMsg{position:fixed;left:50%;top:18%;transform:translateX(-50%);z-index:100000;background:linear-gradient(135deg,#2f7cff,#8a3dff);color:#fff;font:700 18px/1.4 system-ui,sans-serif;padding:16px 22px;border-radius:16px;box-shadow:0 10px 40px rgba(0,0,0,.5);max-width:90vw;text-align:center}
+  #krMsg{position:fixed;left:50%;top:22%;z-index:100003;transform:translateX(-50%);z-index:100000;background:linear-gradient(135deg,#2f7cff,#8a3dff);color:#fff;font:700 18px/1.4 system-ui,sans-serif;padding:16px 22px;border-radius:16px;box-shadow:0 10px 40px rgba(0,0,0,.5);max-width:90vw;text-align:center}
   #krMsg small{display:block;font-weight:600;opacity:.8;font-size:12px;letter-spacing:.1em}
   #krBoost{position:fixed;right:10px;top:60px;z-index:9000;background:rgba(255,200,40,.92);color:#2a1a00;font:800 13px system-ui,sans-serif;padding:6px 10px;border-radius:10px;pointer-events:none}`;
   document.head.appendChild(css);
@@ -13827,7 +13828,23 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !/cla
   }, 1000);
 
   /* ---------- running commands from the admin ---------- */
-  const say = (t, from) => { const o = document.getElementById('krMsg'); if (o) o.remove(); const d = document.createElement('div'); d.id = 'krMsg'; d.innerHTML = `<small>${from || '🛡 ADMIN'}</small>`; d.appendChild(document.createTextNode(t)); document.body.appendChild(d); setTimeout(() => d.remove(), 9000); };
+  // admin messages wait until the game is on screen (not behind the sign-in box or in a hidden tab), then stay until tapped
+  const SAYQ = [];
+  const say = (t, from) => { SAYQ.push([t, from]); showSay(); };
+  function showSay() {
+    if (document.getElementById('krMsg') || !SAYQ.length) return;
+    const gate = document.getElementById('krGate');
+    if (document.hidden || (gate && !gate.hidden)) return setTimeout(showSay, 1500);
+    const [t, from] = SAYQ.shift(), d = document.createElement('div'); d.id = 'krMsg';
+    d.innerHTML = `<small>${from || '🛡 MESSAGE FROM THE ADMIN'}</small>`; d.appendChild(document.createTextNode(t));
+    const b = document.createElement('button'); b.textContent = 'OK'; b.style.cssText = 'display:block;margin:10px auto 0;font:800 16px system-ui;padding:8px 26px;border-radius:10px;border:0;background:#fff;color:#2f3cff;cursor:pointer';
+    const close = e => { if (e) { e.stopPropagation(); e.preventDefault(); } d.remove(); setTimeout(showSay, 300); };
+    b.addEventListener('pointerdown', close); b.addEventListener('click', close); d.appendChild(b);
+    for (const ev of ['pointerdown', 'touchstart', 'mousedown', 'click']) d.addEventListener(ev, e => e.stopPropagation());
+    d.style.pointerEvents = 'auto'; document.body.appendChild(d);
+    try { if (document.pointerLockElement) document.exitPointerLock(); } catch (e) {}
+  }
+  document.addEventListener('visibilitychange', showSay);
   function run(c) {
     const d = c.data || {}, w = wallet();
     if (c.kind === 'msg') { say(String(d.text || '').slice(0, 200)); return true; }

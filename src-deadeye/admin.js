@@ -12,7 +12,7 @@ const MOD = (() => {
     S, save, admin,
     on(k) { return admin() && !!S[k]; },
     // combat hacks: matches with only bots, or online with Admin abuse on (everyone in the match is told)
-    fight(k) { return admin() && !!S[k] && (offline() || !!S.abuse); },
+    fight(k) { return admin() && !!S[k]; },   // works in every match; online, the match is told (see abuseAnnounce)
     alone:offline,
   };
 })();
@@ -29,7 +29,6 @@ const MOD_LIST = [
   ['walls', 'See through walls', 'Players show through walls', true, '👁', 'Vision'],
   ['freeze', 'Freeze bots', 'Bots stand still', true, '🧊', 'Match'],
   ['spec', 'Spectate', 'Leave the fight and watch: you are hidden and can\'t be hit. Tap the screen (or click) to switch player. Everyone is told an admin is watching', false, '👁', 'Admin abuse'],
-  ['abuse', 'Admin abuse (online)', 'Your combat mods work in online matches too. Everyone in the match sees that you turned it on', false, '😈', 'Admin abuse'],
   ['unlock', 'Unlock everything', 'Every gun, camo, reticle and shop item', false, '🔓', 'Unlocks'],
 ];
 
@@ -77,14 +76,14 @@ function modPanel(open) {
   const act = (k, ic, n, ok = true) => ok ? `<button class="mact" data-m="${k}"><span>${ic}</span>${n}</button>` : '';
   p.innerHTML = `<div class="mbox">
     <div class="mhd"><b>🛠 Mods</b><span class="mtag">ADMIN</span><button data-m="x" aria-label="Close">✕</button></div>
-    ${live && !alone ? '<p class="mwarn">⚠ A real player is in this match, so combat mods are paused for fairness.</p>' : '<p class="mnote">Combat mods only work in matches with bots, so nobody else is affected.</p>'}
+    ${live && !alone ? '<p class="mwarn">😈 Real players are here: your combat mods work, and everyone is told an admin has powers on.</p>' : '<p class="mnote">Combat mods work in every match. In online matches, everyone is told.</p>'}
     ${groups.map(g => `<h4>${g}</h4><div class="mgrid">${MOD_LIST.filter(m => m[5] === g).map(tog).join('')}</div>`).join('')}
     <h4>Quick actions</h4><div class="macts">
       ${act('c10', '◆', '+10,000 credits')}${act('d5', '🪙', '+5,000 D-Bucks')}
       ${act('tower', '⛰', 'Teleport up high', live && !br)}${act('bot', '🤖', 'Add a bot', live && alone && M.authority)}${act('win', '🏆', 'Win this match', live && alone && M.authority)}
       ${act('mats', '🪵', 'Max building materials', br)}${act('leg', '🟨', 'Legendary loot here', br)}${act('storm', '⛈', 'Pause the storm', br && alone)}${act('spr', '✨', 'Get every Sprite', br)}
     </div></div>`;
-  p.querySelectorAll('[data-mod]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); const k = b.dataset.mod; MOD.S[k] = !MOD.S[k]; MOD.save(); if (k === 'abuse') abuseAnnounce(); if (k === 'spec') specToggle(!!MOD.S.spec); b.classList.toggle('on', !!MOD.S[k]); if (k === 'unlock' && UI.cur) UI.refresh(); sfx('click', .6); }));
+  p.querySelectorAll('[data-mod]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); const k = b.dataset.mod; MOD.S[k] = !MOD.S[k]; MOD.save(); if (MOD_LIST.some(m => m[0] === k && m[3])) abuseCheck(); if (k === 'spec') specToggle(!!MOD.S.spec); b.classList.toggle('on', !!MOD.S[k]); if (k === 'unlock' && UI.cur) UI.refresh(); sfx('click', .6); }));
   p.querySelectorAll('[data-m]').forEach(b => b.addEventListener('click', e => {
     e.stopPropagation(); const a = b.dataset.m;
     if (a === 'x') modPanel(false);
@@ -122,8 +121,12 @@ function abuseAnnounce() {
 }
 NETX.abuse = (m, from, e) => { if (m.spec) { UI.toast(`👁 Admin ${String(m.name).slice(0, 20)} is spectating`); if (from != null) NET.bcast(m, from); return; } UI.toast(m.on ? `😈 ADMIN ABUSE: ${String(m.name).slice(0, 20)} turned on admin powers!` : `🛡 ${String(m.name).slice(0, 20)} turned admin abuse off`); if (from != null) NET.bcast(m, from); };
 // joining a match with it already on: say so
-let abuseRoom = '';
-setInterval(() => { const r = NET.role !== 'off' && NET.code ? NET.role + NET.code + NET.conns.size : ''; if (MOD.admin() && MOD.S.abuse && r && r !== abuseRoom) { abuseRoom = r; abuseAnnounce(); } if (!MOD.S.abuse) abuseRoom = ''; }, 3000);
+// any combat mod on in an online match: everyone there is told (when it goes on, when someone joins, and when it goes off)
+const anyCombat = () => MOD_LIST.some(m => m[3] && MOD.S[m[0]]);
+let abuseRoom = '', abuseWas = false;
+function abuseCheck() { const on = MOD.admin() && anyCombat(); MOD.S.abuse = on; const r = NET.role !== 'off' && NET.code ? NET.role + NET.code + NET.conns.size : '';
+  if (on && r && r !== abuseRoom) { abuseRoom = r; abuseAnnounce(); } else if (!on && abuseWas && r) { abuseRoom = ''; abuseAnnounce(); } if (!on) abuseRoom = ''; abuseWas = on; }
+setInterval(abuseCheck, 3000);
 
 /* ---------- Spectate: the admin leaves the fight (counted as out, so not drawn and can't be hit) and the camera follows players ---------- */
 const SPEC = { on:false, i:0, el:null, t:0 };
