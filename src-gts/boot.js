@@ -95,3 +95,5 @@ window.__GTS = { G, HERO:() => HERO, HEROES, CARS, COPCARS, COPS, PEOPLE, WORLD,
 // money follows your account when you're signed in
 async function cloudSave() { try { const sb = window.SOC && SOC.user && await window.SOC_ADAPTER.getClient(); if (sb) await sb.rpc('soc_save_gts', { data:MONEY }); } catch (e) {} }
 async function cloudLoad() { try { const sb = await window.SOC_ADAPTER.getClient(); const u = window.SOC && SOC.user; if (!u) return; const { data } = await sb.from('profiles').select('gts').eq('id', u.id).maybeSingle(); if (data && data.gts && (data.gts.bank || 0) > MONEY.bank) { Object.assign(MONEY, data.gts); saveMoney(); if (UI.cur === 'menu') UI.show('menu'); } } catch (e) {} }
+/* what the admin's live feed shows for GTS */
+window.KR_LIVE = () => { const h = HERO, p = h.car ? h.car.pos : h.pos; return { screen:G.state, x:Math.round(p.x), z:Math.round(p.z), half:WORLD.half || 900, hp:Math.round(h.hp || 0), stars:h.stars || 0, car:h.car ? h.car.T.n : '', mission:MIS ? MIS.d.n : '', hero:h.name || '' }; };

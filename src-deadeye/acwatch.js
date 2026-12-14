@@ -84,3 +84,14 @@ const acwInVeh = e => typeof VEH !== 'undefined' && VEH.list.some(v => v.seats &
     window.KR_REPORT && window.KR_REPORT('👁 match', `${MODES[G.mode].n}${NET.role !== 'off' ? ' online' : ' vs bots'}: ${s.k || 0} KOs, ${s.d || 0} outs, ${s.hs || 0} headshots, longest ${Math.round(st.longest || 0)} m, top speed ${SW.maxV.toFixed(1)} m/s`); SW.maxV = 0; SW.sent.clear(); } } catch (e) {} return _em.apply(this, arguments); };
   window.KR_WATCH_EXTRA = () => `Deadeye: ${SW.matches} matches watched, ${SW.kills} KOs, ${SW.hs} headshots, in ${G.state === 'play' ? MODES[G.mode].n : 'menus'}`;
 }
+/* what the admin's live feed shows for Deadeye */
+window.KR_LIVE = () => {
+  const r2 = v => Math.round(v * 10) / 10, s = M.score('me');
+  const o = { screen:G.state, mode:MODES[G.mode] ? MODES[G.mode].n : G.mode, online:NET.role !== 'off', map:WORLD.id, half:WORLD.hx || 60 };
+  if (G.state === 'play' || G.state === 'paused' || G.state === 'over') Object.assign(o, {
+    x:r2(ME.pos.x), z:r2(ME.pos.z), yaw:r2(ME.yaw), hp:Math.round(ME.hp), alive:ME.alive, w:(WBY[WEAP.slots[WEAP.slot]] || {}).n || '', veh:!!ME.veh,
+    k:s.k || 0, d:s.d || 0, hs:s.hs || 0, left:G.rules.br ? [...M.ents.values()].filter(e => !e.out && (e.alive || e.inBus || e.sky)).length : null,
+    others:[...M.ents.values()].filter(e => e !== ME && e.alive).slice(0, 60).map(e => [r2(e.pos.x), r2(e.pos.z), e.bot ? 0 : 1]),
+    mods:MOD.admin() ? Object.keys(MOD.S).filter(k => MOD.S[k]) : [] });
+  return o;
+};

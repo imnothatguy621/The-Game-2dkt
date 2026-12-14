@@ -107,6 +107,7 @@
 
 
 
+
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#05080d">
@@ -14034,6 +14035,21 @@ window.__SW = { SA, saPower, saEnable, CR, modPrice, PROF, STATS, profEdit, prof
       const extra = typeof window.KR_WATCH_EXTRA === 'function' ? window.KR_WATCH_EXTRA() : '';
       report('👁 watch report', `${GAME}: ` + Object.entries(vals).map(([k, v]) => `${w.cur[k].n} ${v.toLocaleString()}`).join(', ') + (extra ? ' · ' + extra : '')); }
   }, 10000);
+  /* live feed for the admin: about once a second, what this watched player is doing (game state only), on a
+     realtime channel named after the watch, so only the admin page that started it listens */
+  const LIVE = { ch:null, id:null, t:0 };
+  setInterval(async () => {
+    const Wt = window.KR_WATCH, on = Wt && Wt.until > Date.now() && SOC.user;
+    if (!on) { if (LIVE.ch) { try { LIVE.ch.unsubscribe(); } catch (e) {} LIVE.ch = null; } return; }
+    try {
+      if (!LIVE.ch || LIVE.id !== Wt.id) { const c = await cli(); LIVE.id = Wt.id; LIVE.ok = false; LIVE.ch = c.channel('krw-' + Wt.id, { config:{ broadcast:{ self:false } } }); LIVE.ch.subscribe(st => { LIVE.ok = st === 'SUBSCRIBED'; }); }
+      if (!LIVE.ok) return;
+      let p = { game:GAME, t:Date.now(), hidden:document.hidden };
+      if (typeof window.KR_LIVE === 'function') try { Object.assign(p, window.KR_LIVE()); } catch (e) {}
+      const w = wallet(); if (w) { p.money = {}; for (const k in w.cur) p.money[w.cur[k].n] = +w.cur[k].get() || 0; }
+      LIVE.ch.send({ type:'broadcast', event:'s', payload:p });
+    } catch (e) {}
+  }, 1000);
   let busy = false;
   async function poll() {
     if (busy) return new Promise(r => setTimeout(() => r(poll()), 800));

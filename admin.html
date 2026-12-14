@@ -177,7 +177,7 @@ function draw() {
   } else if (S.tab === 'flags') {
     const F = (S.ov.flags || []).filter(f => !isWatchInfo(f)), WL = (S.ov.cmds || []).filter(c => c.kind === 'watch' && new Date(c.expires) > new Date()), WR = (S.ov.flags || []).filter(isWatchInfo);
     const watchCard = `<div class="card"><h3>👁 Watching</h3><p class="mut" style="margin-top:-4px">Players you put on watch: their game reports how they play every 3 minutes, after every Deadeye match, and straight away if something looks wrong. Start a watch from a player's page.</p>
-      ${WL.length ? `<table><tr><th>Player</th><th>Ends</th><th>Latest report</th><th></th></tr>${WL.map(c => { const r = WR.find(x => x.user_id === c.target); return `<tr><td>${av(c.username, (S.players.find(p => p.user_id === c.target) || {}).online)}<a href="#" data-u="${c.target}" style="color:var(--tx)"><b>${esc(c.username)}</b></a></td><td>in ${Math.max(1, Math.round((new Date(c.expires) - Date.now()) / 60000))} min</td><td class="mut">${r ? esc(r.detail) + ' · ' + ago(r.at) : 'waiting for them to play…'}</td><td><button class="btn sm" data-cancel="${c.id}">Stop</button></td></tr>`; }).join('')}</table>` : '<p class="mut">Nobody is being watched.</p>'}
+      ${WL.length ? `<table><tr><th>Player</th><th>Ends</th><th>Latest report</th><th></th></tr>${WL.map(c => { const r = WR.find(x => x.user_id === c.target); return `<tr><td>${av(c.username, (S.players.find(p => p.user_id === c.target) || {}).online)}<a href="#" data-u="${c.target}" style="color:var(--tx)"><b>${esc(c.username)}</b></a></td><td>in ${Math.max(1, Math.round((new Date(c.expires) - Date.now()) / 60000))} min</td><td class="mut">${r ? esc(r.detail) + ' · ' + ago(r.at) : 'waiting for them to play…'}</td><td class="row"><button class="btn sm pri" data-live="${c.id}" data-lu="${c.target}">📡 Live</button><button class="btn sm" data-cancel="${c.id}">Stop</button></td></tr>`; }).join('')}</table>` : '<p class="mut">Nobody is being watched.</p>'}
       ${WR.length ? `<h4 style="margin:14px 0 6px">Reports</h4><div class="feed">${WR.slice(0, 40).map(r => `<div>${av(r.username)}<b>${esc(r.username)}</b> <span class="tag">${esc(r.kind)}</span> <span class="mut">${esc(r.detail)} · ${ago(r.at)}</span></div>`).join('')}</div>` : ''}</div>`;
     app.innerHTML = top + watchCard + `<div class="card"><h3>🚩 Suspicious players</h3><p class="mut">Nobody is banned automatically. "Impossible stats" are checked live from saves; "edited save" means a save was changed outside the game. Look, then decide.</p>
       ${F.length ? `<table><tr><th>Player</th><th>Game</th><th>What</th><th>When</th><th></th></tr>${F.map(f => `<tr><td>${av(f.username)}<a href="#" data-u="${f.user_id}" style="color:var(--tx)"><b>${esc(f.username)}</b></a></td><td>${GICON[f.game] || ''} ${esc(GAMES[f.game] || f.game)}</td>
@@ -201,6 +201,7 @@ function draw() {
   app.querySelectorAll('[data-clr]').forEach(b => b.onclick = async () => { await rpc('soc_admin_flag_clear', { p_id:+b.dataset.clr, p_user:null }); toast('Dismissed'); load(); });
   app.querySelectorAll('[data-ban]').forEach(b => b.onclick = () => banBox(b.dataset.ban));
   app.querySelectorAll('[data-unban]').forEach(b => b.onclick = async () => { if (!confirm('Unban this player?')) return; await rpc('soc_admin_unban', { p_user:b.dataset.unban }); toast('Unbanned'); load(); });
+  app.querySelectorAll('[data-live]').forEach(b => b.onclick = () => liveFeed(+b.dataset.live, b.dataset.lu));
   app.querySelectorAll('[data-cancel]').forEach(b => b.onclick = async () => { await rpc('soc_admin_cmd_cancel', { p_id:+b.dataset.cancel }); toast('Stopped'); load(); });
 }
 /* ---------- leaderboards from saved progress ---------- */
@@ -299,6 +300,45 @@ function banBox(id) {
   $('#bd').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; mins = +b.dataset.v; $('#bd').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); };
   $('#bno').onclick = closeModal;
   $('#bgo').onclick = async () => { if (id === S.me) return toast("You can't ban yourself"); await rpc('soc_admin_ban', { p_user:id, p_minutes:mins, p_reason:$('#br').value }); toast('🚫 Banned and kicked'); closeModal(); load(); };
+}
+/* ---------- live feed of a watched player: a map and their stats, about once a second ---------- */
+let LIVEC = null;
+function liveFeed(cmdId, uid) {
+  const name = nameOf(uid);
+  openModal(`<div class="row"><h2 style="margin:0;flex:1">📡 ${esc(name)} <span class="live" id="lvS" style="vertical-align:middle"><i></i>connecting…</span></h2><button class="btn" id="lvX">✕</button></div>
+    <div class="grid2" style="margin-top:12px;gap:12px"><canvas id="lvC" width="360" height="360" style="width:100%;max-width:360px;aspect-ratio:1;border-radius:16px;background:#0b1226;border:1px solid var(--line)"></canvas>
+    <div><div class="kv" id="lvK"><span>Waiting</span><b>for their game to send…</b></div><p class="mut" style="font-size:12.5px;margin-top:12px">Their game sends this about once a second while they play. 🟡 = them, 🔴 = real players, ⚪ = bots.</p>
+    <div id="lvLog" class="feed" style="max-height:170px;overflow:auto;margin-top:8px"></div></div></div>`);
+  const close = () => { if (LIVEC) { try { LIVEC.unsubscribe(); } catch (e) {} LIVEC = null; } closeModal(); };
+  $('#lvX').onclick = close; $('#modal').onclick = e => { if (e.target.id === 'modal') close(); };
+  if (LIVEC) try { LIVEC.unsubscribe(); } catch (e) {}
+  let last = 0, prev = null;
+  const st = setInterval(() => { const el = $('#lvS'); if (!el) return clearInterval(st); const s = (Date.now() - last) / 1000; el.lastChild.textContent = !last ? 'waiting for them to play…' : s < 4 ? 'LIVE' : `paused (${Math.round(s)} s ago)`; el.style.color = last && s < 4 ? '' : '#ffc83d'; }, 1000);
+  const log = t => { const L = $('#lvLog'); if (!L) return; const d = document.createElement('div'); d.innerHTML = `<span class="mut">${new Date().toLocaleTimeString()}</span> ${t}`; L.prepend(d); while (L.children.length > 40) L.lastChild.remove(); };
+  LIVEC = SB.channel('krw-' + cmdId).on('broadcast', { event:'s' }, ({ payload:p }) => {
+    last = Date.now(); if (!$('#lvC')) return;
+    const kv = [['Game', (GICON[p.game] || '') + ' ' + esc(GAMES[p.game] || p.game)], ['Screen', esc(p.hidden ? 'tab hidden' : p.screen || '')]];
+    if (p.mode) kv.push(['Mode', esc(p.mode) + (p.online ? ' · online' : ' · vs bots')]);
+    if (p.hp != null) kv.push(['Health', p.alive === false ? '💀 out' : '❤️ ' + p.hp]);
+    if (p.w) kv.push(['Weapon', esc(p.w) + (p.veh ? ' · 🚗 driving' : '')]);
+    if (p.k != null) kv.push(['KOs / outs / HS', `${p.k} / ${p.d} / ${p.hs}`]);
+    if (p.left != null) kv.push(['Players left', p.left]);
+    if (p.stars != null) kv.push(['Wanted', '⭐'.repeat(p.stars) || 'none'], ['Car', esc(p.car || 'on foot')], ['Mission', esc(p.mission || '—')]);
+    if (p.money) for (const k in p.money) kv.push([esc(k), num(p.money[k])]);
+    if (p.mods && p.mods.length) kv.push(['Mods on', esc(p.mods.join(', '))]);
+    $('#lvK').innerHTML = kv.map(([k, v]) => `<span>${k}</span><b>${v}</b>`).join('');
+    // things worth noticing
+    if (prev) { if (p.k > prev.k) log(`🎯 KO (${p.k} total)`); if (prev.alive && p.alive === false) log('💀 went down'); if (p.mode !== prev.mode && p.mode) log('🎮 started ' + esc(p.mode)); if (p.screen !== prev.screen) log('📺 ' + esc(p.screen));
+      if (p.money && prev.money) for (const k in p.money) { const d = p.money[k] - (prev.money[k] || 0); if (Math.abs(d) >= 100) log(`💰 ${esc(k)} ${d > 0 ? '+' : ''}${num(d)}`); } }
+    prev = p;
+    // the map
+    const c = $('#lvC'), g = c.getContext('2d'), W = c.width, H = (p.half || 100), sc = W / 2 / H, X = x => W / 2 + x * sc, Z = z => W / 2 + z * sc;
+    g.clearRect(0, 0, W, W); g.strokeStyle = 'rgba(120,140,255,.12)'; for (let i = 1; i < 8; i++) { g.beginPath(); g.moveTo(i * W / 8, 0); g.lineTo(i * W / 8, W); g.moveTo(0, i * W / 8); g.lineTo(W, i * W / 8); g.stroke(); }
+    for (const o of p.others || []) { g.fillStyle = o[2] ? '#ff4d6a' : 'rgba(220,225,240,.55)'; g.beginPath(); g.arc(X(o[0]), Z(o[1]), o[2] ? 4.5 : 3, 0, 7); g.fill(); }
+    if (p.x != null) { const x = X(p.x), z = Z(p.z), a = p.yaw != null ? p.yaw : null; g.fillStyle = '#ffd23f'; g.shadowColor = '#ffd23f'; g.shadowBlur = 12; g.beginPath(); g.arc(x, z, 7, 0, 7); g.fill(); g.shadowBlur = 0;
+      if (a != null) { g.strokeStyle = '#ffd23f'; g.lineWidth = 3; g.beginPath(); g.moveTo(x, z); g.lineTo(x - Math.sin(a) * 18, z - Math.cos(a) * 18); g.stroke(); g.lineWidth = 1; } }
+    else { g.fillStyle = '#98a2c8'; g.font = '700 15px system-ui'; g.textAlign = 'center'; g.fillText('In the menus', W / 2, W / 2); }
+  }).subscribe();
 }
 function openModal(h) { $('#mbox').innerHTML = h; $('#modal').hidden = false; }
 function closeModal() { $('#modal').hidden = true; }
