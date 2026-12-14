@@ -112,7 +112,7 @@ body.touch #touch{display:block}
 </style>
 <script>
 // offline play: the service worker saves this game (and everything it needs) the first time you open it online
-if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !/claude\.ai|claudeusercontent/.test(location.host)) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready).then(r => { if (navigator.onLine && r.active) r.active.postMessage({ t:'save-offline', game:'gts' }); }).catch(() => {}));
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !/claude\.ai|claudeusercontent/.test(location.host)) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready).then(r => { if (navigator.onLine && r.active && !window.KR_LITE) setTimeout(() => r.active.postMessage({ t:'save-offline', game:'gts' }), 30000); }).catch(() => {}));
 </script>
 </head>
 <body>

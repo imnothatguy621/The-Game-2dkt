@@ -65,6 +65,7 @@
 
 
 
+
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#05080d">
@@ -78,7 +79,7 @@
 // offline play: install the service worker that keeps the game on this device
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !/claude\.ai|claudeusercontent/.test(location.host)) {
   addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready).then(r => { if (navigator.onLine && r.active) r.active.postMessage({ t:'save-offline', game:'skywarden' });
+    navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready).then(r => { if (navigator.onLine && r.active && !window.KR_LITE) setTimeout(() => r.active.postMessage({ t:'save-offline', game:'skywarden' }), 30000);
       const t = document.getElementById('buildTag'); if (t && !/offline/.test(t.textContent)) t.textContent += ' · offline ready';
     }).catch(() => {});
   });

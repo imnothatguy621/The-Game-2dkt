@@ -3,7 +3,7 @@
 // - when a game page opens online, every file that game needs (models, textures, people...) is saved in the background
 //   from offline.json, so modes and maps you haven't opened yet still work offline later
 // - files are kept between updates (they refresh in the background), so a new version doesn't wipe your offline games
-const VERSION = 'sw-2026-12-14c';
+const VERSION = 'sw-2026-12-14d';
 const PAGES = 'gs-pages', FILES = 'gs-files';
 const CORE = ['/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/offline.json'];
 const CDN = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js';
@@ -22,7 +22,7 @@ async function saveGame(game) {
     const list = await (await fetch('/offline.json', { cache:'no-store' })).json();
     const want = [...(list.pages || []), ...(list.common || []), ...(list[game] || [])];
     const fc = await caches.open(FILES), pc = await caches.open(PAGES);
-    for (let i = 0; i < want.length; i += 6) await Promise.all(want.slice(i, i + 6).map(async u => {
+    for (let i = 0; i < want.length; i += 1) await Promise.all(want.slice(i, i + 1).map(async u => {   // one at a time: gentle on slow WiFi
       const isPage = !/\.[a-z0-9]+$/i.test(new URL(u, self.location.origin).pathname) || /\.html$/.test(u);
       const c = isPage ? pc : fc; if (!isPage && await c.match(u)) return;
       try { const r = await fetch(u, { cache:'no-cache' }); if (r && (r.ok || r.type === 'opaque')) await c.put(u, await clean(r)); } catch (e) {}
@@ -50,7 +50,7 @@ self.addEventListener('fetch', e => {
       fetch(r).then(net => { clearTimeout(t); if (net && net.ok) { const cp = net.clone(); caches.open(PAGES).then(async c => c.put(r, await clean(cp))); } if (!done) { done = true; res(net); } })
         .catch(() => { clearTimeout(t); fall().then(() => { if (!done) { done = true; res(Response.error()); } }); });
     }));
-    if (game) e.waitUntil(new Promise(ok => setTimeout(ok, 4000)).then(() => saveGame(game)));   // after the page has started loading
+    // (offline files are saved only when the page asks, 30 s after it has loaded, so they never slow the first load)
     return;
   }
   if (!fonts && !cdn && !/\.(png|jpe?g|webp|glb|gltf|bin|svg|ico|woff2?|ttf|mp3|ogg|wav|mp4|json|webmanifest|js|css)$/i.test(u.pathname)) return;

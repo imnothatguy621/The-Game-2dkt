@@ -65,6 +65,7 @@
 
 
 
+
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Kickoff Rivals</title>
@@ -8372,7 +8373,7 @@ $('settings').addEventListener('click', e => {
 
 showHome();
 
-if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !/claude\.ai|claudeusercontent/.test(location.host)) navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready).then(r => { if (navigator.onLine && r.active) r.active.postMessage({ t:'save-offline', game:'kickoff' }); }).catch(() => {});
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !/claude\.ai|claudeusercontent/.test(location.host)) navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready).then(r => { if (navigator.onLine && r.active && !window.KR_LITE) setTimeout(() => r.active.postMessage({ t:'save-offline', game:'kickoff' }), 30000); }).catch(() => {});
 </script>
 <!--BODY2-START-->
 <script>
