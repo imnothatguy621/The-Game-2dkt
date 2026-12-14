@@ -95,3 +95,12 @@ window.KR_LIVE = () => {
     mods:MOD.admin() ? Object.keys(MOD.S).filter(k => MOD.S[k]) : [] });
   return o;
 };
+/* what an admin's live view needs to rebuild this player's screen: their camera and everyone around them */
+window.KR_VIEW = () => {
+  if (G.state !== 'play' && G.state !== 'paused' && G.state !== 'over') return { st:G.state };
+  const r2 = v => Math.round(v * 100) / 100, q = camera.quaternion, P = camera.position;
+  return { st:G.state, mode:G.mode, map:WORLD.id, fov:Math.round(camera.fov),
+    c:[r2(P.x), r2(P.y), r2(P.z), r2(q.x), r2(q.y), r2(q.z), r2(q.w)],
+    me:{ hp:Math.round(ME.hp), alive:ME.alive, w:WEAP.slots[WEAP.slot] || '', ammo:WEAP.ammo[WEAP.slots[WEAP.slot]], k:M.score('me').k || 0, d:M.score('me').d || 0 },
+    e:[...M.ents.values()].filter(x => x !== ME && x.alive && x.pos.distanceTo(P) < 160).slice(0, 40).map(x => [String(x.id).slice(-12), r2(x.pos.x), r2(x.pos.y), r2(x.pos.z), r2(x.yaw), r2(x.pitch || 0), x.crouch ? 1 : 0, x.w, x.name, x.bot ? 1 : 0]) };
+};

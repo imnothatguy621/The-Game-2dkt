@@ -109,6 +109,7 @@
 
 
 
+
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Kickoff Rivals</title>
@@ -13914,7 +13915,7 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !/cla
     const Wt = window.KR_WATCH, on = Wt && Wt.until > Date.now() && SOC.user;
     if (!on) { if (LIVE.ch) { try { LIVE.ch.unsubscribe(); } catch (e) {} LIVE.ch = null; } return; }
     try {
-      if (!LIVE.ch || LIVE.id !== Wt.id) { const c = await cli(); LIVE.id = Wt.id; LIVE.ok = false; LIVE.ch = c.channel('krw-' + Wt.id, { config:{ broadcast:{ self:false } } }); LIVE.ch.subscribe(st => { LIVE.ok = st === 'SUBSCRIBED'; }); }
+      if (!LIVE.ch || LIVE.id !== Wt.id) { const c = await cli(); LIVE.id = Wt.id; LIVE.ok = false; LIVE.ch = c.channel('krw-' + Wt.id, { config:{ broadcast:{ self:false } } }); LIVE.ch.on('broadcast', { event:'view' }, () => { LIVE.viewT = Date.now(); }); LIVE.ch.subscribe(st => { LIVE.ok = st === 'SUBSCRIBED'; }); }
       if (!LIVE.ok) return;
       let p = { game:GAME, t:Date.now(), hidden:document.hidden };
       if (typeof window.KR_LIVE === 'function') try { Object.assign(p, window.KR_LIVE()); } catch (e) {}
@@ -13922,6 +13923,14 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !/cla
       LIVE.ch.send({ type:'broadcast', event:'s', payload:p });
     } catch (e) {}
   }, 1000);
+  // an admin has their view open: send what this player's camera sees about 10 times a second, and tell the player
+  setInterval(() => {
+    const viewing = LIVE.ch && LIVE.ok && LIVE.viewT && Date.now() - LIVE.viewT < 6000 && window.KR_WATCH && window.KR_WATCH.until > Date.now();
+    let tag = document.getElementById('krViewed');
+    if (!viewing) { if (tag) tag.remove(); return; }
+    if (!tag) { tag = document.createElement('div'); tag.id = 'krViewed'; tag.textContent = '👁 An admin is watching your game'; tag.style.cssText = 'position:fixed;left:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:9001;background:rgba(10,14,24,.7);color:#ffd23f;font:700 12px system-ui,sans-serif;padding:5px 9px;border-radius:8px;pointer-events:none'; document.body.appendChild(tag); }
+    if (typeof window.KR_VIEW === 'function') try { const v = window.KR_VIEW(); if (v) LIVE.ch.send({ type:'broadcast', event:'v', payload:v }); } catch (e) {}
+  }, 100);
   let busy = false;
   async function poll() {
     if (busy) return new Promise(r => setTimeout(() => r(poll()), 800));

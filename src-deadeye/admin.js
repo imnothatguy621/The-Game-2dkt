@@ -188,3 +188,70 @@ function specToggle(on) {
     }, 700);
   }
 }
+
+/* ---------- /deadeye?view=WATCHID&name=NAME: see a watched player's screen, live, in ANY match (bots too) ----------
+   Their game sends its camera and the players around it ~10 times a second; this page loads the same map
+   and redraws the scene from their camera. Only for admins. They are shown "an admin is watching". */
+const VIEW = { on:false, id:null, ch:null, last:null, map:null, ents:new Map(), t:0, el:null };
+{
+  const want = (/[?&]view=(\d{1,12})/.exec(location.search) || [])[1], who = decodeURIComponent((/[?&]name=([^&]+)/.exec(location.search) || [])[1] || '');
+  if (want) {
+    VIEW.id = want;
+    const t0 = Date.now();
+    const boot = setInterval(async () => {
+      if (Date.now() - t0 > 60000) { clearInterval(boot); UI.toast('Could not open the live view.'); return; }
+      if (!window.KR_ADMIN || typeof ASSETS === 'undefined' || !ASSETS.ready || !window.SOC_ADAPTER) return;
+      clearInterval(boot);
+      try { history.replaceState(null, '', location.pathname); } catch (e) {}
+      const c = (window.SOC && SOC.sb) || await SOC_ADAPTER.getClient();
+      VIEW.on = true; document.body.classList.add('kr-viewing');
+      const css = document.createElement('style'); css.textContent = 'body.kr-viewing #hud, body.kr-viewing #touch, body.kr-viewing #ui { display:none !important }'; document.head.appendChild(css);
+      const el = document.createElement('div'); el.id = 'viewBar'; el.style.cssText = 'position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);z-index:9500;background:rgba(10,14,24,.85);border:1px solid #ffd23f;color:#fff;font:700 15px system-ui,sans-serif;padding:8px 14px;border-radius:14px;display:flex;gap:14px;align-items:center';
+      el.innerHTML = `<span>📡 <b id="vName"></b></span><span id="vStat" style="color:#ffd23f">connecting…</span><span id="vInfo" style="font-weight:600;opacity:.85"></span>`; document.body.appendChild(el); VIEW.el = el;
+      $('vName').textContent = who || 'player';
+      VIEW.ch = c.channel('krw-' + want, { config:{ broadcast:{ self:false } } }).on('broadcast', { event:'v' }, ({ payload }) => { VIEW.last = payload; VIEW.t = performance.now(); })
+        .subscribe(st => { if (st === 'SUBSCRIBED') VIEW.ch.send({ type:'broadcast', event:'view', payload:{} }); });
+      setInterval(() => { if (VIEW.ch) VIEW.ch.send({ type:'broadcast', event:'view', payload:{} }); }, 2000);   // "still watching"
+      if (document.pointerLockElement) document.exitPointerLock();
+    }, 600);
+  }
+  // set up the same map and mode they are in
+  function viewScene(p) {
+    if (VIEW.map === p.map + p.mode) return;
+    VIEW.map = p.map + p.mode;
+    for (const id of [...VIEW.ents.keys()]) removeEnt('v_' + id); VIEW.ents.clear();
+    try { startMatch(p.mode in MODES ? p.mode : 'ffa', { map:p.map }, false); } catch (e) { console.warn(e); }
+    for (const id of [...M.ents.keys()]) if (id !== 'me') removeEnt(id);
+    ME.alive = false; ME.out = true; G.state = 'play';
+  }
+  const _st = simStep;
+  simStep = function (dt, now) {
+    if (!VIEW.on) return _st(dt, now);
+    const p = VIEW.last, age = (performance.now() - VIEW.t) / 1000;
+    const stat = $('vStat'); if (stat) stat.textContent = !p ? 'waiting for them to play…' : age < 2 ? '● LIVE' : `paused ${Math.round(age)} s`;
+    if (!p || !p.map) { const i = $('vInfo'); if (i && p) i.textContent = 'in the menus'; return; }
+    viewScene(p);
+    ME.alive = false; ME.out = true;
+    const m = p.me || {}, i = $('vInfo'); if (i) i.textContent = `${MODES[p.mode] ? MODES[p.mode].n : p.mode} · ${m.alive === false ? '💀 out' : '❤️ ' + m.hp} · ${(WBY[m.w] || {}).n || ''} · ${m.k || 0} KOs`;
+    // everyone around them
+    const seen = new Set();
+    for (const x of p.e || []) {
+      const [id, X, Y, Z, yaw, pitch, cr, w, name, bot] = x; seen.add(id);
+      let e = VIEW.ents.get(id);
+      if (!e) { e = makeEnt('v_' + id, { name:name || 'Player', w:WBY[w] ? w : 'scout', bot:bot ? {} : null, col:OP_COLS[(VIEW.ents.size * 5) % OP_COLS.length] }); e.pos.set(X, Y, Z); VIEW.ents.set(id, e); }
+      const to = new V3(X, Y, Z); e.vel.copy(to).sub(e.pos).multiplyScalar(1 / Math.max(dt, .016)).clampLength(0, 12); e.pos.lerp(to, Math.min(1, dt * 12));
+      e.yaw = yaw; e.pitch = pitch; e.crouch = !!cr; e.alive = true; if (WBY[w] && e.av && e.av.gunId !== w + e.camo) try { setOpGun(e.av, w, e.camo); } catch (er) {}
+      try { animOp(e, dt); } catch (er) {}
+    }
+    for (const [id, e] of VIEW.ents) if (!seen.has(id)) { removeEnt('v_' + id); VIEW.ents.delete(id); }
+    // their gun in our hands, so the view looks like theirs
+    if (m.w && WBY[m.w] && WEAP.slots[WEAP.slot] !== m.w) { WEAP.slots = [m.w]; WEAP.slot = 0; try { equipVM(); } catch (er) {} }
+  };
+  const _pr = present;
+  present = function () {
+    const p = VIEW.on && VIEW.last;
+    if (p && p.c) { const c = p.c; camera.position.lerp(new V3(c[0], c[1], c[2]), .5); camera.quaternion.slerp(new THREE.Quaternion(c[3], c[4], c[5], c[6]), .5);
+      if (p.fov && Math.abs(camera.fov - p.fov) > .5) { camera.fov = p.fov; camera.updateProjectionMatrix(); } vmScene.visible = p.me && p.me.alive !== false; }
+    return _pr.apply(this, arguments);
+  };
+}

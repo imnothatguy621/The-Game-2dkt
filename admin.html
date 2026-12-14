@@ -332,6 +332,7 @@ function liveFeed(cmdId, uid) {
       if (p.money && prev.money) for (const k in p.money) { const d = p.money[k] - (prev.money[k] || 0); if (Math.abs(d) >= 100) log(`💰 ${esc(k)} ${d > 0 ? '+' : ''}${num(d)}`); } }
     prev = p;
     { const v = $('#lvView'); if (v) { const h = p.room && p.game === 'deadeye' ? `<a class="btn pri" style="text-decoration:none;display:inline-block" target="_blank" href="/deadeye?spec=${encodeURIComponent(p.room)}&follow=${encodeURIComponent(p.name || '')}&fp=1">👁 See through their eyes</a>` : p.game === 'deadeye' && p.screen === 'play' ? '<span class="mut">👁 Their view works when they play online. Right now they are playing against bots.</span>' : ''; if (v.dataset.h !== h) { v.dataset.h = h; v.innerHTML = h; } } }
+    { const v2 = $('#lvView'); if (v2 && !v2.querySelector('.vfull')) { const a = document.createElement('a'); a.className = 'btn vfull'; a.style.cssText = 'text-decoration:none;display:inline-block;margin:6px 0 0'; a.target = '_blank'; a.href = `/deadeye?view=${cmdId}&name=${encodeURIComponent(name)}`; a.textContent = '📺 Watch their screen (any match)'; v2.appendChild(a); } }
     // the map
     const c = $('#lvC'), g = c.getContext('2d'), W = c.width, H = (p.half || 100), sc = W / 2 / H, X = x => W / 2 + x * sc, Z = z => W / 2 + z * sc;
     g.clearRect(0, 0, W, W); g.strokeStyle = 'rgba(120,140,255,.12)'; for (let i = 1; i < 8; i++) { g.beginPath(); g.moveTo(i * W / 8, 0); g.lineTo(i * W / 8, W); g.moveTo(0, i * W / 8); g.lineTo(W, i * W / 8); g.stroke(); }
