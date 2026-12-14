@@ -104,7 +104,7 @@ Object.assign(UI, {
   const _act = UI.act;
   UI.act = function (a, v, b) {
     if (a === 'buyCos') { const [k, id] = v.split(':'); if (SHOP.buy(k, id)) SHOP.equip(k, id); return this.show('shop'); }
-    if (a === 'equip') { const [k, id] = v.split(':'); SHOP.equip(k, id); return this.refresh(); }
+    if (a === 'equip' && String(v).includes(':')) { const [k, id] = v.split(':'); SHOP.equip(k, id); return this.refresh(); }   // Locker items are 'kind:id'; plain ids are Armory weapons
     if (a === 'lockTab') return this.show('locker', v);
     return _act.call(this, a, v, b);
   };
