@@ -71,6 +71,7 @@
 
 
 
+
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#05080d">
@@ -6494,7 +6495,7 @@ function runCommand(raw) {
   if (/\bnight\b/.test(t)) { ENV.day = false; applyTOD(); say('Night mode.', { prio:true }); return; }
   if (has('drone', 'training', 'targets', 'enemies')) return spawnTraining();
   const num = t.match(/\b(?:suit|frame|mark|sw)\s*-?\s*0?(\d{1,2})\b/);
-  if (num) { const i = +num[1] - 1; if (i >= 0 && i < SUITS.length && (!SUITS[i].op || G.opUnlocked)) { selectSuit(i); if (P.mode !== 'suited') say(`${SUIT().name} selected.`, { prio:true }); return; } }
+  if (num) { const i = +num[1] - 1; if (i >= 0 && i < SUITS.length && (!SUITS[i].op || G.opUnlocked || suitOwned(i))) { selectSuit(i); if (P.mode !== 'suited') say(`${SUIT().name} selected.`, { prio:true }); return; } }
   const byName = SUITS.findIndex(s => (!s.op || G.opUnlocked) && t.includes(s.name.toLowerCase()));
   if (byName >= 0) { selectSuit(byName); return; }
   if (AIV.quiet) return;
@@ -12583,11 +12584,42 @@ function completeQuest() {
   const id = qid(A.q); if (!QS.done.includes(id)) QS.done.push(id);
   cleanQuest();
   if (A.type === 'shard') { if (!QS.shards.includes(A.shard)) QS.shards.push(A.shard); SHS.i = SH_LIST.indexOf(A.shard); banner(SHARDS[A.shard].name.toUpperCase() + ' AWAKENED', `${QS.shards.length} OF 5 SHARDS`); say(`Trial complete. The ${SHARDS[A.shard].name} is set in the gauntlet: ${SHARD_POWER[A.shard]} ${5 - QS.shards.length ? (5 - QS.shards.length) + ' trials left. Ada has the next one.' : 'The gauntlet is complete.'}`, { prio:true }); }
-  else { const k = A.k; if (!QS.owned.includes(k)) QS.owned.push(k); banner('FRAME UNLOCKED', SUITS[k].code + ' · ' + SUITS[k].name); say(k === SING ? 'The city is safe and SINGULARITY is yours. Its gauntlet is empty. Ada has five trials, one for each shard.' : `Quest complete. ${SUITS[k].name} is yours. It is waiting in the Suit Library, or say its name to wear it now.`, { prio:true }); renderSuitCards($('suitCards')); }
+  else { const k = A.k; if (!QS.owned.includes(k)) QS.owned.push(k); banner('FRAME UNLOCKED', SUITS[k].code + ' · ' + SUITS[k].name);
+    // the new suit shows as unlocked straight away, and you're switched into it
+    try { renderSuitCards($('suitCards')); setTimeout(() => { try { if (G.suitSel !== k && P.mode !== 'deploying' && !P.caseObj) { selectSuit(k); say(SUITS[k].name + ' equipped. Switch suits any time in the suit menu or the Library.', { prio:true }); } } catch (e) {} }, 2500); } catch (e) {} say(k === SING ? 'The city is safe and SINGULARITY is yours. Its gauntlet is empty. Ada has five trials, one for each shard.' : `Quest complete. ${SUITS[k].name} is yours. It is waiting in the Suit Library, or say its name to wear it now.`, { prio:true }); renderSuitCards($('suitCards')); }
   G.score += 500 * (A.t + 1); qSave(); if (typeof acctStat === 'function') acctStat('quests', 1); tone('sine', 520, 1040, .4, .06);
   if (typeof startShot === 'function') startShot('catch', 1);
 }
+/* where to go: an arrow at the top of the screen and a light beam on the spot (quest giver, next ring, crate, target, delivery...) */
+const SWG = { el:null, beam:null };
+function swGuideTarget() {
+  if (WORLD_ID !== 'earth') return null;
+  const A = QS.active, near = arr => { let b = null, bd = 1e9; for (const o of arr) { const p = o.pos || o.position; if (!p) continue; const d = P.pos.distanceTo(p); if (d < bd) { bd = d; b = p; } } return b; };
+  if (A) {
+    if (A.type === 'rings' || (A.type === 'shard' && A.shard === 'tempo' && A.prog < A.need)) { const r = A.targets[A.prog]; if (r) return { p:r.position, n:'◎ Next ring' }; }
+    if (A.type === 'hunt' || A.type === 'final') { const p = near(A.targets.filter(e => enemies.includes(e))); if (p) return { p, n:'🎯 Target' }; }
+    if (A.type === 'salvage') { const p = near(A.targets.filter(c => c.parent)); if (p) return { p, n:'📦 Crate' }; }
+    if (A.type === 'courier' && A.dest) return { p:A.dest.pos, n:'📦 Deliver to ' + A.dest.name };
+    if (A.type === 'shard' && A.shardPos) return { p:A.shardPos, n:'💎 Shard' };
+    if (A.type === 'survive') { const p = near((A.spawned || []).filter(e => enemies.includes(e))); return { p:p || A.c, n:p ? '🎯 Enemy' : '🛡 Stay here' }; }
+    return null;
+  }
+  let b = null, bd = 1e9; for (const n of QNPC) { if (!npcNext(n)) continue; const d = P.pos.distanceTo(n.pos); if (d < bd) { bd = d; b = n; } }
+  return b ? { p:b.pos, n:'💬 Talk to ' + b.name } : null;
+}
+function swGuide() {
+  if (!SWG.el) { const d = document.createElement('div'); d.id = 'swGuide'; d.style.cssText = 'position:fixed;left:50%;top:calc(64px + env(safe-area-inset-top));transform:translateX(-50%);z-index:30;pointer-events:none;display:flex;align-items:center;gap:8px;background:rgba(10,14,24,.72);border:1px solid rgba(255,200,58,.6);color:#fff;font:700 15px Oxanium,system-ui,sans-serif;padding:6px 14px 6px 8px;border-radius:999px'; d.innerHTML = '<span id="swgA" style="display:inline-block;font-size:24px;color:#ffc83a">⬆</span><span id="swgT"></span>'; document.body.appendChild(d); SWG.el = d;
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 600, 16, 1, true), new THREE.MeshBasicMaterial({ color:0xffc83a, transparent:true, opacity:.22, depthWrite:false, side:THREE.DoubleSide })); m.renderOrder = 5; scene.add(m); SWG.beam = m; }
+  const t = G.state === 'play' ? swGuideTarget() : null;
+  SWG.el.hidden = !t; SWG.beam.visible = !!t; if (!t) return;
+  const dx = t.p.x - P.pos.x, dz = t.p.z - P.pos.z, dist = P.pos.distanceTo(t.p);
+  SWG.beam.position.set(t.p.x, t.p.y + 300, t.p.z);
+  const f = camera.getWorldDirection(qV.clone()), a = Math.atan2(dx, dz) - Math.atan2(f.x, f.z);
+  document.getElementById('swgA').style.transform = `rotate(${-a}rad)`;
+  const s = t.n + ' · ' + (dist < 1000 ? Math.round(dist) + ' m' : (dist / 1000).toFixed(1) + ' km'); const el = document.getElementById('swgT'); if (el.textContent !== s) el.textContent = s;
+}
 function questTick(dt) {
+  try { swGuide(); } catch (e) {}
   for (const n of QNPC) {
     const d = camera.position.distanceTo(n.pos), vis = WORLD_ID === 'earth' && d < 1400; n.m.g.visible = vis; if (!vis) continue;
     const nx = npcNext(n), canDo = nx && (QS.active ? QS.active.n !== n : true);

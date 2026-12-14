@@ -106,7 +106,29 @@ function hudTick(dt) {
   $('wpn').hidden = !!v; if ($('wpn').dataset.s !== w) { $('wpn').dataset.s = w; $('wpn').innerHTML = w; }
   if ((hintT -= dt) <= 0) $('hint').textContent = '';
   if ((bigT -= dt) <= 0) $('big').classList.remove('on');
-  radarDraw();
+  radarDraw(); guideTick();
+}
+/* where to go: an arrow at the top of the screen and a tall light beam on the spot (next contact, mission goal, race checkpoint or taxi stop) */
+const GUIDE = { el:null, beam:null };
+function guideTarget() {
+  if (RACE.on && RACE.def) { const c = RACE.def.pts[Math.min(RACE.i, RACE.def.pts.length - 1)]; return { x:c[0], z:c[1], n:'🏁 Checkpoint' }; }
+  if (TAXI.on && TAXI.step) { const t = TAXI.step === 1 ? TAXI.pick : TAXI.drop; return { x:t.x, z:t.z, n:TAXI.step === 1 ? '🚕 Pick up' : '🚕 Drop off' }; }
+  if (MIS && MIS.tgt) return { x:MIS.tgt.x, z:MIS.tgt.z, n:'★ ' + (MIS.d.n || 'Mission') };
+  if (!MIS && !STORY.done2) { const nx = MISSIONS[STORY.q], c = nx && !STORY.ending && CONTACTS[nx.giver]; if (c) return { x:c.mx, z:c.mz, n:'📖 Talk to ' + nx.giver }; }
+  return null;
+}
+function guideTick() {
+  if (!GUIDE.el) { const d = document.createElement('div'); d.id = 'guide'; d.style.cssText = 'position:fixed;left:50%;top:calc(58px + env(safe-area-inset-top));transform:translateX(-50%);z-index:6;pointer-events:none;display:flex;align-items:center;gap:8px;background:rgba(10,14,24,.72);border:1px solid rgba(255,210,63,.6);color:#fff;font:800 15px system-ui,sans-serif;padding:6px 14px 6px 8px;border-radius:999px;text-shadow:0 1px 2px #000'; d.innerHTML = '<span id="gArr" style="display:inline-block;font-size:24px;color:#ffd23f;transition:transform .1s">⬆</span><span id="gTx"></span>'; $('hud').appendChild(d); GUIDE.el = d; }
+  const t = G.state === 'play' || G.state === 'paused' ? guideTarget() : null, h = HERO, p = h.car ? h.car.pos : h.pos;
+  GUIDE.el.hidden = !t;
+  if (!GUIDE.beam) { const m = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 160, 16, 1, true), new THREE.MeshBasicMaterial({ color:0xffd23f, transparent:true, opacity:.28, depthWrite:false, side:THREE.DoubleSide })); m.renderOrder = 5; scene.add(m); GUIDE.beam = m; }
+  GUIDE.beam.visible = !!t;
+  if (!t) return;
+  const dx = t.x - p.x, dz = t.z - p.z, dist = Math.hypot(dx, dz);
+  GUIDE.beam.position.set(t.x, floorY(t.x, t.z) + 80, t.z); GUIDE.beam.material.opacity = dist < 12 ? .12 : .28;
+  const f = camera.getWorldDirection(new THREE.Vector3()), a = Math.atan2(dx, dz) - Math.atan2(f.x, f.z);
+  $('gArr').style.transform = `rotate(${-a}rad)`;
+  const s = t.n + ' · ' + (dist < 1000 ? Math.round(dist) + ' m' : (dist / 1000).toFixed(1) + ' km'); if ($('gTx').textContent !== s) $('gTx').textContent = s;
 }
 // minimap: turns with the camera; roads, the sea, the heist spots, your garage, police
 function radarDraw() {
