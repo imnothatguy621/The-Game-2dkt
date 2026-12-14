@@ -61,9 +61,26 @@
     setTimeout(function () { var p = Object.keys(pend).filter(function (u) { return !/supabase|realtime|\/api\//.test(u); }); if (p.length || errs.length) show('⏳ Loading is taking very long'); }, 40000);
   } catch (e) {}
 })();
+/* Safari "Page Zoom" set above 100% for this site makes the whole game too big. A page can't undo that,
+   but it can notice it (the page is narrower than the screen) and say how to fix it. */
+(function () {
+  try {
+    var check = function () {
+      var land = innerWidth > innerHeight, sw = land ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
+      var z = sw / innerWidth; if (!(z > 1.12) || document.getElementById('krZoom')) return;
+      var d = document.createElement('div'); d.id = 'krZoom';
+      d.style.cssText = 'position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:100002;background:#ffd23f;color:#1a1200;font:700 15px system-ui,sans-serif;padding:10px 14px;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.4);max-width:94vw;text-align:center';
+      d.innerHTML = '🔍 Safari is zoomed in to about ' + Math.round(z * 100) + '% on this site.<br>Tap <b>aA</b> in the address bar, then the small <b>A</b> until it says <b>100%</b>. <u style="cursor:pointer;margin-left:6px">OK</u>';
+      d.querySelector('u').onclick = function () { d.remove(); };
+      document.body.appendChild(d);
+    };
+    addEventListener('load', function () { setTimeout(check, 1500); });
+  } catch (e) {}
+})();
 
 </script>
 <!--LITE-END-->
+
 
 
 <meta charset="utf-8">
