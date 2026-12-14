@@ -29,9 +29,39 @@
     });
   } catch (e) {}
 })();
+/* Loading helper: if something goes wrong or loading gets stuck, show what it was on screen,
+   so it can be read off any device (no developer tools needed). */
+(function () {
+  try {
+    var errs = [], pend = {}, done = 0, t0 = Date.now(), box = null;
+    var short = function (u) { u = String(u); return u.replace(location.origin, '').split('?')[0].slice(-60); };
+    var show = function (title) {
+      if (!document.body) return;
+      if (!box) { box = document.createElement('div'); box.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:100000;background:rgba(120,10,20,.94);color:#fff;font:13px/1.4 ui-monospace,Menlo,monospace;padding:10px 12px;border-radius:10px;max-height:45vh;overflow:auto;white-space:pre-wrap'; box.onclick = function () { box.remove(); box = null; }; document.body.appendChild(box); }
+      var p = Object.keys(pend);
+      box.textContent = title + '\n' + navigator.userAgent.replace(/.*OS ([\d_]+).*/, 'iOS $1') + ' · ' + Math.round((Date.now() - t0) / 1000) + 's · files done ' + done +
+        (p.length ? '\nStill loading: ' + p.slice(0, 6).map(short).join(', ') : '') + (errs.length ? '\nErrors:\n- ' + errs.slice(-6).join('\n- ') : '') + '\n(tap to hide)';
+    };
+    window.krDiag = show;
+    addEventListener('error', function (e) {
+      if (e.target && e.target !== window && (e.target.src || e.target.href)) errs.push('file failed: ' + short(e.target.src || e.target.href));
+      else errs.push((e.message || 'error') + (e.filename ? ' @' + short(e.filename) + ':' + e.lineno : ''));
+      show('⚠ Something went wrong');
+    }, true);
+    addEventListener('unhandledrejection', function (e) { var r = e.reason; errs.push('promise: ' + (r && (r.message || r.type) || String(r)).slice(0, 160)); show('⚠ Something went wrong'); });
+    var track = function (u) { pend[u] = 1; return function (ok) { delete pend[u]; done++; if (ok === false) { errs.push('file failed: ' + short(u)); } }; };
+    var X = XMLHttpRequest.prototype, oo = X.open, os = X.send;
+    X.open = function (m, u) { this.__u = u; return oo.apply(this, arguments); };
+    X.send = function () { var fin = track(this.__u), x = this; x.addEventListener('loadend', function () { fin(x.status > 0 && x.status < 400); }); return os.apply(this, arguments); };
+    if (window.fetch) { var of = window.fetch; window.fetch = function (r) { var u = typeof r === 'string' ? r : r && r.url, fin = track(u); return of.apply(this, arguments).then(function (res) { fin(res.ok || res.type === 'opaque'); return res; }, function (er) { fin(false); throw er; }); }; }
+    // if the page is still loading files after 40 seconds, say which ones
+    setTimeout(function () { var p = Object.keys(pend).filter(function (u) { return !/supabase|realtime|\/api\//.test(u); }); if (p.length || errs.length) show('⏳ Loading is taking very long'); }, 40000);
+  } catch (e) {}
+})();
 
 </script>
 <!--LITE-END-->
+
 
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
