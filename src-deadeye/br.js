@@ -1043,7 +1043,7 @@ function brMapDraw() {
   };
   const _ad = applyDamage;
   applyDamage = function (T, attacker, dmg, info) {
-    if (G.rules.br) { if (T.inBus || T.sky) return; if (T === ME) BR.zbT = 0;
+    if (G.rules.br) { if (T.inBus || (T.sky && T.pos.y > 70)) return; if (T === ME) BR.zbT = 0;   // the blimp and high skydives are safe; low gliders can be shot
       const A = attacker && M.ents.get(attacker); if (A && A.bot && T.bot) dmg *= .4; }   // bots go easier on each other so you get to fight
     return _ad.call(this, T, attacker, dmg, info);
   };
@@ -1221,3 +1221,34 @@ document.addEventListener('pointerdown', e => {
   else if (b.id === 'brEditB') brEdit();
   else if (b.id === 'brMap') brMapOpen(false);
 }, true);
+
+/* ---------- online: everyone sees the same builds (they used to only exist for the person who built them) ---------- */
+{
+  const key = P => [P.type, +P.x0.toFixed(2), +P.z0.toFixed(2), +(P.y0 || 0).toFixed(2), +(P.x1 - P.x0).toFixed(2)].join(',');
+  const pack = P => { const o = {}; for (const k of ['type', 'x0', 'x1', 'y0', 'y1', 'z0', 'z1', 'axis', 'h0', 'h1', 'edit']) if (P[k] != null) o[k] = P[k]; return o; };
+  let inNet = false;
+  const _sp = brSpawnPiece;
+  brSpawnPiece = function (P, bm, hpK) {
+    const piece = _sp.apply(this, arguments);
+    if (!inNet && NET.role !== 'off') try { NET.send({ t:'bp', P:pack(P), bm, k:hpK || 1 }); } catch (e) {}
+    return piece;
+  };
+  const _rp = brRemovePiece;
+  brRemovePiece = function (p, quiet) {
+    const r = _rp.apply(this, arguments);
+    if (!inNet && NET.role !== 'off' && p && p.P) try { NET.send({ t:'bx', key:key(p.P) }); } catch (e) {}
+    return r;
+  };
+  NETX.bp = (m, from) => {
+    if (!m || !m.P || !G.rules.br || !BMAT[m.bm]) return;
+    const P = Object.assign({}, m.P); for (const k of ['x0', 'x1', 'y0', 'y1', 'z0', 'z1', 'h0', 'h1']) if (P[k] != null && !isFinite(+P[k])) return;
+    const kk = key(P);
+    if (!BR.built.some(b => key(b.P) === kk)) { inNet = true; try { brSpawnPiece(P, m.bm, clamp(+m.k || 1, .5, 2)); } catch (e) {} inNet = false; }
+    if (from != null) NET.bcast(m, from);
+  };
+  NETX.bx = (m, from) => {
+    const p = BR.built.find(b => key(b.P) === m.key);
+    if (p) { inNet = true; try { brRemovePiece(p); } catch (e) {} inNet = false; }
+    if (from != null) NET.bcast(m, from);
+  };
+}

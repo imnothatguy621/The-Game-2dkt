@@ -200,7 +200,7 @@ function bbRam(v) {
 /* ---------- building in fights ---------- */
 function bbBuild(e, T, dt) {
   const B = e.bot; B.buildCd = (B.buildCd == null ? rnd(1, 3) : B.buildCd) - dt;
-  if (B.buildCd > 0 || (e.mats || 0) < 10 || G.online || G.rules.zb) return;
+  if (B.buildCd > 0 || (e.mats || 0) < 10 || G.rules.zb) return;   // online too now: builds are shared with everyone
   const dist = e.pos.distanceTo(T.pos), hurt = G.t - (e.hurtAt || -9) < 1.2, above = T.pos.y - e.pos.y > 2.5;
   if (dist < 6 || dist > 45 || !(hurt || above || Math.random() < dt * .15)) return;
   B.buildCd = rnd(2.2, 4.5) / (B.S && B.S.aim > 8 ? 1.3 : 1);
@@ -267,4 +267,23 @@ function bbBuild(e, T, dt) {
   const _st = brStormTick; brStormTick = function (dt) { _st(dt); if (!bbOk()) return; for (const e of M.ents.values()) if (e.bot) e.stormHurt = bbSafeDist(e) > 0 && BR.storm && Math.hypot(e.pos.x - BR.storm.cx, e.pos.z - BR.storm.cz) > BR.storm.r; };
   // bots gather a little wood as they go (as if they hit trees on the way)
   setInterval(() => { if (!bbOk()) return; for (const e of M.ents.values()) if (e.bot && e.alive && !e.sky && !e.inBus && !e.drive) e.mats = Math.min(300, (e.mats || 0) + 8); }, 6000);
+}
+
+/* ---------- every mode: bots that get stuck free themselves (new route, a hop, and as a last resort a nudge to open ground) ---------- */
+{
+  const _bt2 = botThink;
+  botThink = function (e, dt) {
+    const r = _bt2(e, dt), B = e.bot;
+    if (!B || !e.alive || e.sky || e.inBus || e.drive || !M.authority) return r;
+    const U = B.uk || (B.uk = { p:e.pos.clone(), t:0, n:0 });
+    U.t += dt; if (U.t < 3) return r;
+    const fighting = B.target && B.vis && B.target.alive, moved = e.pos.distanceTo(U.p);
+    if (moved < 1 && !fighting && !B.bbHeal) {
+      U.n++; B.path = null; B.t = 0; B.state = 'roam'; if (B.bbDest && U.n >= 2) B.bbDest = null;
+      const a = Math.random() * Math.PI * 2; e.vel.x += Math.cos(a) * 5; e.vel.z += Math.sin(a) * 5; if (e.onGround) e.vel.y = MOVE.jump;
+      if (U.n >= 4 && NAV.nodes && NAV.nodes.length) { const n = NAV.nodes[(Math.random() * NAV.nodes.length) | 0]; const near = nearestNode(e.pos.x + Math.cos(a) * 6, e.pos.y, e.pos.z + Math.sin(a) * 6) || n; if (near) { e.pos.set(near.x, near.y + .1, near.z); e.vel.set(0, 0, 0); } U.n = 0; }
+    } else U.n = 0;
+    U.p.copy(e.pos); U.t = 0;
+    return r;
+  };
 }
