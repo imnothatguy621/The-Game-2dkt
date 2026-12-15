@@ -9,6 +9,7 @@ const XSKINS = {
   'x-neon':   { n:'Neon Racer', base:'n', fx:6, head:false, acc:['visor', 'wings'], d:'Black suit with pulsing neon lines' },
   'x-shadow': { n:'Shadow Phantom', base:'r', fx:7, head:true, acc:['horns', 'cape'], d:'Dark smoke with purple flames' },
   'x-circuit':{ n:'Circuit Bot', base:'g', fx:8, head:true, acc:['antenna', 'visor'], d:'Silver robot with glowing circuits' },
+  'x-admin':  { n:'👑 Overseer', base:'r', fx:9, head:true, acc:['crown', 'wings', 'aura'], admin:true, d:'Admin only. Black armour with flowing gold circuits, a crown and wings' },
 };
 const XFX = { time:{ value:0 } };
 setInterval(() => { XFX.time.value = performance.now() / 1000; }, 33);
@@ -18,7 +19,7 @@ function xskinMat(k, onHead) {
   const key = k + (onHead ? ':h' : ''); if (CHAR.mats[key]) return CHAR.mats[key];
   const X = XSKINS[k], base = skinMat(X.base);
   if (onHead && !X.head) return CHAR.mats[key] = base;
-  const m = new THREE.MeshStandardMaterial({ map:base.map, roughness:X.fx === 4 ? .28 : .6, metalness:X.fx === 4 || X.fx === 8 ? .55 : 0, transparent:X.fx === 3, opacity:1 });
+  const m = new THREE.MeshStandardMaterial({ map:base.map, roughness:X.fx === 4 || X.fx === 9 ? .28 : .6, metalness:X.fx === 4 || X.fx === 8 || X.fx === 9 ? .55 : 0, transparent:X.fx === 3, opacity:1 });
   m.onBeforeCompile = sh => {
     sh.uniforms.uT = XFX.time; sh.uniforms.uMode = { value:X.fx };
     sh.vertexShader = 'varying vec3 vOP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vOP = position;');
@@ -45,6 +46,9 @@ function xskinMat(k, onHead) {
           else if (uMode == 7) { float n = fbm(p * 1.6 + vec3(0., -uT * .8, 0.)); c = vec3(.03, .01, .05); xE = vec3(.55, .1, .95) * smoothstep(.45, .8, n) * (1. + fr) + vec3(.3, 0., .5) * fr; }
           else if (uMode == 8) { c = mix(vec3(.28, .31, .37), vec3(.55, .6, .68), .5 + .5 * normal.y); vec3 g = abs(fract(p * 1.5) - .5); float ln = smoothstep(.03, 0., min(g.x, g.y)) * step(.5, h3(floor(p * 1.5)));
             float pulse = smoothstep(.2, 0., abs(fract(vOP.y * 2. - uT * .7) - .5)); xE = vec3(.1, .7, 1.) * ln * (1.4 + pulse * 2.) + vec3(.2, .5, 1.) * fr * .5; }
+          else if (uMode == 9) { c = vec3(.025, .022, .03); vec3 g = abs(fract(p * 1.2 + vec3(0., uT * .15, 0.)) - .5); float ln = smoothstep(.035, 0., min(g.x, g.z)) * step(.35, h3(floor(p * 1.2)));
+            float flow = .5 + .5 * sin(vOP.y * 10. - uT * 3. + h3(floor(p * 1.2)) * 6.); vec3 gold = vec3(1.2, .82, .25);
+            xE = gold * ln * (.7 + 1.6 * flow) + gold * fr * (.9 + .3 * sin(uT * 2.)) + vec3(.55, .3, 1.) * pow(fr, 3.) * .6; }
           diffuseColor.rgb = c; diffuseColor.a *= xA; totalEmissiveRadiance += xE; }`);
   };
   m.customProgramCacheKey = () => 'xskin' + X.fx;
@@ -109,3 +113,5 @@ function xAccessories(A, k) {
 
 // add the limited outfits to the shop's catalogue
 for (const k of LTD) { const X = XSKINS[k]; if (!COS.outfit.some(o => o.id === k)) COS.outfit.push({ id:k, n:X.n, r:5, p:LTD_PRICE[k], ltd:true, d:X.d }); }
+// the admin's own outfit: only admins own it (SHOP.owns), never in the shop
+if (!COS.outfit.some(o => o.id === 'x-admin')) COS.outfit.push({ id:'x-admin', n:XSKINS['x-admin'].n, r:5, p:0, admin:true, ltd:true, d:XSKINS['x-admin'].d });

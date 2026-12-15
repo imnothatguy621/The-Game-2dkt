@@ -1,98 +1,6 @@
 <!doctype html>
 <html lang="en">
 <head>
-<!--LITE-START-->
-<script>
-/* iPad Safari zooms the whole page in when you tap a text box with writing smaller than 16px, and it stays zoomed.
-   Text boxes are 16px everywhere, so that never happens. */
-(function () { try { var st = document.createElement('style'); st.textContent = 'html{-webkit-text-size-adjust:100%;text-size-adjust:100%}input,select,textarea{font-size:16px!important}'; (document.head || document.documentElement).appendChild(st); } catch (e) {} })();
-/* Lite mode for older iPads. If a game page crashed while loading last time (usually the iPad ran out of memory),
-   the next load turns on the lightest graphics in every game. It stays on for this device;
-   the note at the top lets you switch it off again. */
-(function () {
-  try {
-    var K = 'kr_boot', now = Date.now(), page = location.pathname, ls = localStorage;
-    var q = /[?&]lite=(1|0)/.exec(location.search); if (q) ls.setItem('kr_lite', q[1]);
-    var prev = null; try { prev = JSON.parse(ls.getItem(K) || 'null'); } catch (e) {}
-    var crashed = prev && prev.p === page && now - prev.t < 300000 && !prev.ok;
-    var fresh = false;
-    if (crashed && ls.getItem('kr_lite') !== '1' && ls.getItem('kr_lite') !== '0') { ls.setItem('kr_lite', '1'); fresh = true; }
-    window.KR_LITE = ls.getItem('kr_lite') === '1';
-    // marked as "loading" until the page has run for a while; a crash leaves the mark behind
-    ls.setItem(K, JSON.stringify({ p:page, t:now }));
-    var ok = function () { try { ls.setItem(K, JSON.stringify({ p:page, t:now, ok:1 })); } catch (e) {} };
-    setTimeout(ok, 45000); addEventListener('pagehide', ok);
-    if (window.KR_LITE) addEventListener('DOMContentLoaded', function () {
-      var d = document.createElement('div');
-      d.style.cssText = 'position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:99999;background:rgba(20,24,32,.92);color:#fff;font:600 14px system-ui,sans-serif;padding:9px 14px;border-radius:12px;box-shadow:0 4px 14px rgba(0,0,0,.4);max-width:92vw;text-align:center';
-      d.innerHTML = (fresh ? 'This iPad ran out of memory, so <b>Lite mode</b> is on now. ' : '<b>Lite mode</b> is on (lighter graphics). ') + '<u style="cursor:pointer">Turn off</u> <span style="opacity:.6;margin-left:8px;cursor:pointer">✕</span>';
-      d.querySelector('u').onclick = function () { ls.setItem('kr_lite', '0'); location.reload(); };
-      d.querySelector('span').onclick = function () { d.remove(); };
-      document.body.appendChild(d); setTimeout(function () { d.remove(); }, fresh ? 15000 : 6000);
-    });
-  } catch (e) {}
-})();
-/* Loading helper: if something goes wrong or loading gets stuck, show what it was on screen,
-   so it can be read off any device (no developer tools needed). */
-(function () {
-  try {
-    var errs = [], pend = {}, done = 0, t0 = Date.now(), box = null;
-    var short = function (u) { u = String(u); return u.replace(location.origin, '').split('?')[0].slice(-60); };
-    var show = function (title) {
-      if (!document.body) return;
-      if (!box) { box = document.createElement('div'); box.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:100000;background:rgba(120,10,20,.94);color:#fff;font:13px/1.4 ui-monospace,Menlo,monospace;padding:10px 12px;border-radius:10px;max-height:45vh;overflow:auto;white-space:pre-wrap'; box.onclick = function () { box.remove(); box = null; }; document.body.appendChild(box); }
-      var p = Object.keys(pend);
-      box.textContent = title + '\n' + navigator.userAgent.replace(/.*OS ([\d_]+).*/, 'iOS $1') + ' · ' + Math.round((Date.now() - t0) / 1000) + 's · files done ' + done +
-        (p.length ? '\nStill loading: ' + p.slice(0, 6).map(short).join(', ') : '') + (errs.length ? '\nErrors:\n- ' + errs.slice(-6).join('\n- ') : '') + '\n(tap to hide)';
-    };
-    window.krDiag = show;
-    addEventListener('error', function (e) {
-      if (e.target && e.target !== window && (e.target.src || e.target.href)) errs.push('file failed: ' + short(e.target.src || e.target.href));
-      else errs.push((e.message || 'error') + (e.filename ? ' @' + short(e.filename) + ':' + e.lineno : ''));
-      show('⚠ Something went wrong');
-    }, true);
-    addEventListener('unhandledrejection', function (e) { var r = e.reason; errs.push('promise: ' + (r && (r.message || r.type) || String(r)).slice(0, 160)); show('⚠ Something went wrong'); });
-    var track = function (u) { pend[u] = 1; return function (ok) { delete pend[u]; done++; if (ok === false) { errs.push('file failed: ' + short(u)); } }; };
-    var X = XMLHttpRequest.prototype, oo = X.open, os = X.send;
-    X.open = function (m, u) { this.__u = u; return oo.apply(this, arguments); };
-    X.send = function () { var fin = track(this.__u), x = this; x.addEventListener('loadend', function () { fin(x.status > 0 && x.status < 400); }); return os.apply(this, arguments); };
-    if (window.fetch) { var of = window.fetch; window.fetch = function (r) { var u = typeof r === 'string' ? r : r && r.url, fin = track(u); return of.apply(this, arguments).then(function (res) { fin(res.ok || res.type === 'opaque'); return res; }, function (er) { fin(false); throw er; }); }; }
-    // if the page is still loading files after 40 seconds, say which ones
-    setTimeout(function () { var p = Object.keys(pend).filter(function (u) { return !/supabase|realtime|\/api\//.test(u); }); if (p.length || errs.length) show('⏳ Loading is taking very long'); }, 40000);
-  } catch (e) {}
-})();
-/* Safari "Page Zoom" set above 100% for this site makes the whole game too big. A page can't undo that,
-   but it can notice it (the page is narrower than the screen) and say how to fix it. */
-(function () {
-  try {
-    var check = function () {
-      var land = innerWidth > innerHeight, sw = land ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
-      var z = sw / innerWidth; if (!(z > 1.12) || document.getElementById('krZoom')) return;
-      var d = document.createElement('div'); d.id = 'krZoom';
-      d.style.cssText = 'position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:100002;background:#ffd23f;color:#1a1200;font:700 15px system-ui,sans-serif;padding:10px 14px;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.4);max-width:94vw;text-align:center';
-      d.innerHTML = '🔍 Safari is zoomed in to about ' + Math.round(z * 100) + '% on this site.<br>Tap <b>aA</b> in the address bar, then the small <b>A</b> until it says <b>100%</b>. <u style="cursor:pointer;margin-left:6px">OK</u>';
-      d.querySelector('u').onclick = function () { d.remove(); };
-      document.body.appendChild(d);
-    };
-    addEventListener('load', function () { setTimeout(check, 1500); });
-  } catch (e) {}
-})();
-/* the offline helper says a newer version just finished downloading: offer to switch to it */
-(function () {
-  try { if (!navigator.serviceWorker) return;
-    navigator.serviceWorker.addEventListener('message', function (e) {
-      if (!e.data || e.data.t !== 'kr-updated' || document.getElementById('krUpd')) return;
-      var d = document.createElement('div'); d.id = 'krUpd';
-      d.style.cssText = 'position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:100004;background:#2f7cff;color:#fff;font:800 15px system-ui,sans-serif;padding:10px 16px;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.4);cursor:pointer';
-      d.textContent = '✨ A new version is ready. Tap to update'; d.onclick = function () { location.reload(); };
-      (document.body || document.documentElement).appendChild(d);
-    });
-  } catch (e) {}
-})();
-
-</script>
-<!--LITE-END-->
-
 <meta charset="utf-8">
 <script>
 // Safari with "Block All Cookies" (or some private modes) throws on localStorage/sessionStorage: use in-memory storage instead of crashing
@@ -6638,6 +6546,13 @@ for (const w of WDEF) {
   if (w.fire === 'melee') w.melee = Object.assign({ arc:.55 }, w.melee);
   w.col = w.col || 0x2f343c; w.zoom = w.zoom || [60];
 }
+// admin-only guns: never in anyone else's Armory, loot, bots or game modes (cat 'admin'); `look` borrows a gun's shape
+WDEF.push(
+  { id:'a_rail', n:'⚡ Overseer Rail', admin:true, look:'cannon', slot:'pri', cat:'admin', fire:'scope', cost:0, body:300, head:500, cycle:.28, mag:20, reload:.8, move:1.05, zoom:[30, 12], scopeT:.08, hip:.02, snd:'cannon', col:0x111111, acc:0xffd23f, len:1.3, pen:6, kick:.03, desc:'Admin only. One-shots anything, shoots through walls, fast scope.' },
+  { id:'a_storm', n:'🌪 Storm Minigun', admin:true, look:'minigun', slot:'pri', cat:'admin', fire:'auto', cost:0, body:45, head:90, cycle:.035, mag:400, reload:.6, move:1.05, zoom:[62], hip:.012, ads:.006, snd:'mini', acc:0xff3bd4, len:1.0, desc:'Admin only. No spin-up, no slow-down, 400 rounds.' },
+  { id:'a_nova', n:'💥 Nova Launcher', admin:true, look:'rpg', slot:'pri', cat:'admin', fire:'semi', cost:0, body:0, head:0, cycle:.25, mag:8, reload:.8, move:1.05, zoom:[58], hip:.005, ads:.002, proj:{ speed:60, grav:0, kind:'rocket', splash:{ r:7, dmg:200, kb:18, self:0 } }, snd:'rocket', acc:0x7a5cff, len:1.1, kick:.05, desc:'Admin only. Huge fast rockets, 8 per clip, no self-damage.' },
+  { id:'a_hand', n:'👑 Judge Pistol', admin:true, look:'revolver', slot:'sec', cat:'admin', fire:'semi', cost:0, body:150, head:250, cycle:.12, mag:12, reload:.5, move:1.1, zoom:[56], hip:.01, ads:.004, snd:'revolver', acc:0xffd23f, len:.5, pistol:true, desc:'Admin only. A pistol that hits like a sniper.' },
+  { id:'a_blade', n:'🗡 Void Blade', admin:true, look:'katana', slot:'mel', cat:'admin', fire:'melee', cost:0, body:999, head:999, cycle:.3, mag:0, move:1.25, zoom:[62], melee:{ range:4.2, ability:'block' }, snd:'knife', acc:0x9b5cff, len:.5, desc:'Admin only. Long reach, one hit, fast swing.' });
 const WBY = {}; for (const w of WDEF) WBY[w.id] = w;
 // guns shoot straighter (hitting should feel good): about 40% less spread, shotguns keep most of their spread
 for (const w of WDEF) { const k = w.pellets ? .85 : .6; if (w.hip) w.hip *= k; if (w.ads) w.ads *= k; }
@@ -6661,7 +6576,7 @@ function customMesh(w, camo) {
   const box = (sx, sy, sz, m, x, y, z, rx) => { const o = new THREE.Mesh(chamferBox(sx, sy, sz, Math.min(sx, sy, sz) * .18), m); o.position.set(x, y, z); if (rx) o.rotation.x = rx; g.add(o); return o; };
   const cyl = (r0, r1, h, m, x, y, z, ax, seg) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, h, seg || 12), m); o.position.set(x, y, z); if (ax === 'z') o.rotation.x = Math.PI / 2; if (ax === 'x') o.rotation.z = Math.PI / 2; g.add(o); return o; };
   let grip = [.0, -.08], fore = [.3, -.05], muz = .6;
-  switch (w.id) {
+  switch (w.look || w.id) {
     case 'rpg': cyl(.075, .075, 1.15, A, 0, .05, -.25, 'z', 14); cyl(.1, .08, .2, D, 0, .05, -.86, 'z'); cyl(.09, .1, .14, D, 0, .05, .36, 'z'); box(.05, .14, .06, D, 0, -.07, .02, -.3); box(.05, .12, .06, D, 0, -.06, -.3); box(.03, .06, .14, L, -.09, .12, -.15); const tip = cyl(.0, .06, .18, cmat(0x6bcf3a, .1, .5), 0, .05, -1.0, 'z'); tip.rotation.x = -Math.PI / 2; grip = [0, -.1]; fore = [.32, -.08]; muz = 1.05; break;
     case 'glauncher': cyl(.07, .07, .5, D, 0, .04, -.3, 'z', 12); cyl(.1, .1, .22, A, 0, .02, -.05, 'z', 8); box(.07, .1, .32, A, 0, .02, .22); box(.05, .14, .06, D, 0, -.08, .08, -.3); box(.05, .1, .05, D, 0, -.05, -.32); grip = [-.08, -.12]; fore = [.32, -.06]; muz = .56; break;
     case 'minigun': for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; cyl(.022, .022, .8, L, Math.cos(a) * .055, .02 + Math.sin(a) * .055, -.45, 'z', 6); } cyl(.1, .1, .08, D, 0, .02, -.75, 'z'); cyl(.1, .1, .08, D, 0, .02, -.2, 'z'); box(.2, .2, .36, A, 0, .0, .1); box(.05, .14, .06, D, 0, -.15, .1, -.2); box(.04, .04, .3, D, 0, .14, .02); grip = [-.1, -.17]; fore = [.1, .14]; muz = .86; g.userData.spin = g.children.slice(0, 6); break;
@@ -12524,7 +12439,7 @@ const UI = {
       <label>Map <select data-c="map">${opt('random', 'Random', C.map)}${MAP_ORDER.map(k => opt(k, MAPS[k].n, C.map)).join('')}</select></label>
       <label>Mode <select data-c="mode">${Object.entries(MODES).map(([k, m]) => opt(k, m.n, C.mode)).join('')}</select></label>
       <label>Gravity <b>${Math.round(C.gravity * 100)}%</b><input type="range" min="0.3" max="1.6" step="0.1" value="${C.gravity}" data-c="gravity"></label>
-      <label>Weapons <select data-c="only">${opt('', 'Any (your loadout)', C.only)}${WDEF.filter(w => w.slot === 'pri' || w.slot === 'sec').map(w => opt(w.id, w.n + ' only', C.only)).join('')}</select></label>
+      <label>Weapons <select data-c="only">${opt('', 'Any (your loadout)', C.only)}${WDEF.filter(w => (w.slot === 'pri' || w.slot === 'sec') && !w.admin).map(w => opt(w.id, w.n + ' only', C.only)).join('')}</select></label>
       <label class="tog"><input type="checkbox" data-c="infinite" ${C.infinite ? 'checked' : ''}> Infinite ammo</label>
       <label class="tog"><input type="checkbox" data-c="bots" ${C.bots ? 'checked' : ''}> Fill empty spots with bots</label>
       <label>Score to win <select data-c="score">${[10, 15, 25, 40, 60].map(v => opt(v, v + (C.mode === 'koth' ? ' × 4 hill seconds' : ' KOs'), C.score)).join('')}</select></label>
@@ -12545,7 +12460,7 @@ const UI = {
     const A = this.arm, T = (k, n) => `<button class="${A.tab === k ? 'on' : ''}" data-a="armTab" data-v="${k}">${n}</button>`;
     let body = '';
     if (A.tab === 'weapons') {
-      const cats = [['auto', 'Rifles', 'Primary'], ['close', 'Close range', 'Primary'], ['heavy', 'Heavy & explosive', 'Primary'], ['sniper', 'Snipers', 'Primary'], ['side', 'Secondaries', 'Secondary'], ['melee', 'Melee', 'Melee · F'], ['util', 'Gadgets', 'Gadget · G']];
+      const cats = (MOD.admin() ? [['admin', '👑 Admin arsenal', 'Only you can see these']] : []).concat([['auto', 'Rifles', 'Primary'], ['close', 'Close range', 'Primary'], ['heavy', 'Heavy & explosive', 'Primary'], ['sniper', 'Snipers', 'Primary'], ['side', 'Secondaries', 'Secondary'], ['melee', 'Melee', 'Melee · F'], ['util', 'Gadgets', 'Gadget · G']]);
       const L = PROG.loadout();
       body = `<p class="d">Your loadout: <b>${esc(WBY[L.primary].n)}</b> · <b>${esc(WBY[L.secondary].n)}</b> · <b>${esc(WBY[L.melee].n)}</b> · <b>${esc(WBY[L.util].n)}</b>. Keys 1 2 3 switch, Q swaps, F melee, G gadget.</p>` + cats.map(([c, n, sl]) => `<h3>${n} <span class="slotlbl">${sl}</span></h3><div class="wgrid">${WDEF.filter(w => w.cat === c).map(w => {
         const own = PROG.owns(w.id), eq = L.primary === w.id || L.secondary === w.id || L.melee === w.id || L.util === w.id;
@@ -12555,7 +12470,7 @@ const UI = {
           <button class="try" data-a="testRange" data-v="${w.id}">🎯 Try</button>${eq ? '<button disabled>Equipped</button>' : own ? `<button class="pri" data-a="equip" data-v="${w.id}">Equip</button>` : `<button class="buy" data-a="buy" data-v="${w.id}" ${PROG.credits() < w.cost ? 'disabled' : ''}>◆ ${w.cost.toLocaleString()}</button>`}</div>`; }).join('')}</div>`).join('');
     } else if (A.tab === 'camos') {
       const w = WBY[A.sel] || WBY.scout, s = PROG.ws(w.id);
-      body = `<label>Weapon <select data-k="armSel">${WDEF.filter(x => x.slot === 'pri' || x.slot === 'sec').map(x => `<option value="${x.id}" ${x.id === w.id ? 'selected' : ''}>${x.n}${PROG.owns(x.id) ? '' : ' (locked)'}</option>`).join('')}</select></label>
+      body = `<label>Weapon <select data-k="armSel">${WDEF.filter(x => (x.slot === 'pri' || x.slot === 'sec') && (!x.admin || MOD.admin())).map(x => `<option value="${x.id}" ${x.id === w.id ? 'selected' : ''}>${x.n}${PROG.owns(x.id) ? '' : ' (locked)'}</option>`).join('')}</select></label>
         <p class="d">Mastery camos are earned by playing, never bought. ${w.n}: ${s.k} KOs · ${s.hs} headshots · ${s.air} mid-air KOs.</p>
         <div class="camos">${CAMOS.map(c => { const ok = PROG.camoOk(w.id, c.id), on = PROG.camoFor(w.id) === c.id; const need = c.need ? (c.need.kills ? [s.k, c.need.kills] : c.need.hs ? [s.hs, c.need.hs] : [s.air, c.need.air]) : null;
           return `<button class="camo c-${c.id} ${on ? 'on' : ''}" ${ok ? `data-a="camo" data-v="${c.id}"` : 'disabled'}><i></i><b>${c.n}</b><small>${ok ? (on ? 'Equipped' : 'Tap to equip') : c.hint + ' · ' + Math.min(need[0], need[1]) + '/' + need[1]}</small>${need && !ok ? `<span class="pg"><i style="width:${need[0] / need[1] * 100}%"></i></span>` : ''}</button>`; }).join('')}</div>`;
@@ -12731,7 +12646,7 @@ const GLIDER_HEX = { orange:0xff8a3d, ocean:0x2f8fff, lime:0x7ad13a, candy:0xff6
 const SHOP = {
   d() { const D = PROG.data; if (D.dbucks == null) D.dbucks = 1000; if (!D.cos) D.cos = { owned:[], outfit:'', pick:'k-tool-pickaxe', glider:'orange' }; return D; },
   bucks() { return SHOP.d().dbucks; },
-  owns(kind, id) { if (!COS[kind]) return false; const it = COS[kind].find(x => x.id === id); return !!it && (it.p === 0 || SHOP.d().cos.owned.includes(kind + ':' + id) || (window.MOD && MOD.on('unlock'))); },
+  owns(kind, id) { if (!COS[kind]) return false; const it = COS[kind].find(x => x.id === id); if (it && it.admin) return typeof MOD !== 'undefined' && MOD.admin(); return !!it && (it.p === 0 || SHOP.d().cos.owned.includes(kind + ':' + id) || (window.MOD && MOD.on('unlock'))); },
   buy(kind, id) {
     const D = SHOP.d(), it = (COS[kind] || []).find(x => x.id === id); if (!it || SHOP.owns(kind, id)) return false;
     if (D.dbucks < it.p) { UI.toast(`You need ${it.p - D.dbucks} more D-Bucks. Play matches to earn them!`); return false; }
@@ -12849,6 +12764,7 @@ const XSKINS = {
   'x-neon':   { n:'Neon Racer', base:'n', fx:6, head:false, acc:['visor', 'wings'], d:'Black suit with pulsing neon lines' },
   'x-shadow': { n:'Shadow Phantom', base:'r', fx:7, head:true, acc:['horns', 'cape'], d:'Dark smoke with purple flames' },
   'x-circuit':{ n:'Circuit Bot', base:'g', fx:8, head:true, acc:['antenna', 'visor'], d:'Silver robot with glowing circuits' },
+  'x-admin':  { n:'👑 Overseer', base:'r', fx:9, head:true, acc:['crown', 'wings', 'aura'], admin:true, d:'Admin only. Black armour with flowing gold circuits, a crown and wings' },
 };
 const XFX = { time:{ value:0 } };
 setInterval(() => { XFX.time.value = performance.now() / 1000; }, 33);
@@ -12858,7 +12774,7 @@ function xskinMat(k, onHead) {
   const key = k + (onHead ? ':h' : ''); if (CHAR.mats[key]) return CHAR.mats[key];
   const X = XSKINS[k], base = skinMat(X.base);
   if (onHead && !X.head) return CHAR.mats[key] = base;
-  const m = new THREE.MeshStandardMaterial({ map:base.map, roughness:X.fx === 4 ? .28 : .6, metalness:X.fx === 4 || X.fx === 8 ? .55 : 0, transparent:X.fx === 3, opacity:1 });
+  const m = new THREE.MeshStandardMaterial({ map:base.map, roughness:X.fx === 4 || X.fx === 9 ? .28 : .6, metalness:X.fx === 4 || X.fx === 8 || X.fx === 9 ? .55 : 0, transparent:X.fx === 3, opacity:1 });
   m.onBeforeCompile = sh => {
     sh.uniforms.uT = XFX.time; sh.uniforms.uMode = { value:X.fx };
     sh.vertexShader = 'varying vec3 vOP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vOP = position;');
@@ -12885,6 +12801,9 @@ function xskinMat(k, onHead) {
           else if (uMode == 7) { float n = fbm(p * 1.6 + vec3(0., -uT * .8, 0.)); c = vec3(.03, .01, .05); xE = vec3(.55, .1, .95) * smoothstep(.45, .8, n) * (1. + fr) + vec3(.3, 0., .5) * fr; }
           else if (uMode == 8) { c = mix(vec3(.28, .31, .37), vec3(.55, .6, .68), .5 + .5 * normal.y); vec3 g = abs(fract(p * 1.5) - .5); float ln = smoothstep(.03, 0., min(g.x, g.y)) * step(.5, h3(floor(p * 1.5)));
             float pulse = smoothstep(.2, 0., abs(fract(vOP.y * 2. - uT * .7) - .5)); xE = vec3(.1, .7, 1.) * ln * (1.4 + pulse * 2.) + vec3(.2, .5, 1.) * fr * .5; }
+          else if (uMode == 9) { c = vec3(.025, .022, .03); vec3 g = abs(fract(p * 1.2 + vec3(0., uT * .15, 0.)) - .5); float ln = smoothstep(.035, 0., min(g.x, g.z)) * step(.35, h3(floor(p * 1.2)));
+            float flow = .5 + .5 * sin(vOP.y * 10. - uT * 3. + h3(floor(p * 1.2)) * 6.); vec3 gold = vec3(1.2, .82, .25);
+            xE = gold * ln * (.7 + 1.6 * flow) + gold * fr * (.9 + .3 * sin(uT * 2.)) + vec3(.55, .3, 1.) * pow(fr, 3.) * .6; }
           diffuseColor.rgb = c; diffuseColor.a *= xA; totalEmissiveRadiance += xE; }`);
   };
   m.customProgramCacheKey = () => 'xskin' + X.fx;
@@ -12949,6 +12868,8 @@ function xAccessories(A, k) {
 
 // add the limited outfits to the shop's catalogue
 for (const k of LTD) { const X = XSKINS[k]; if (!COS.outfit.some(o => o.id === k)) COS.outfit.push({ id:k, n:X.n, r:5, p:LTD_PRICE[k], ltd:true, d:X.d }); }
+// the admin's own outfit: only admins own it (SHOP.owns), never in the shop
+if (!COS.outfit.some(o => o.id === 'x-admin')) COS.outfit.push({ id:'x-admin', n:XSKINS['x-admin'].n, r:5, p:0, admin:true, ltd:true, d:XSKINS['x-admin'].d });
 
 /* ================= see yourself: third-person camera (O, or the 👁 button) with your Locker outfit, pickaxe and glider,
    automatic while skydiving and gliding in Battle Royale; and a spinning 3D model in the Locker and Item Shop ================= */
@@ -13837,7 +13758,7 @@ const MOD = (() => {
     alone:offline,
   };
 })();
-const ALLG = WDEF.filter(w => w.slot !== 'util').map(w => w.id);
+const ALLG = WDEF.filter(w => w.slot !== 'util' && !w.admin).map(w => w.id);
 const MOD_LIST = [
   ['god', 'God mode', 'Nothing can KO you', true, '🛡', 'Combat'],
   ['oneshot', 'One-shot KOs', 'Every hit is a headshot KO', true, '💥', 'Combat'],
@@ -13936,14 +13857,14 @@ function modPanel(open) {
 /* ---------- Admin abuse is never secret: the whole match is told when it goes on or off ---------- */
 function abuseAnnounce() {
   const on = !!MOD.S.abuse, name = PROG.name();
-  const txt = on ? `😈 ADMIN ABUSE: ${name} turned on admin powers!` : `🛡 ${name} turned admin abuse off`;
+  const txt = on ? `🛡 Admin ${name} has joined the chat (admin powers on)` : `🛡 Admin ${name} turned admin powers off`;
   UI.toast(txt);
   if (NET.role !== 'off') NET.send({ t:'abuse', on, name });
 }
-NETX.abuse = (m, from, e) => { if (m.spec) { UI.toast(`👁 Admin ${String(m.name).slice(0, 20)} is spectating`); if (from != null) NET.bcast(m, from); return; } UI.toast(m.on ? `😈 ADMIN ABUSE: ${String(m.name).slice(0, 20)} turned on admin powers!` : `🛡 ${String(m.name).slice(0, 20)} turned admin abuse off`); if (from != null) NET.bcast(m, from); };
+NETX.abuse = (m, from, e) => { if (m.spec) { UI.toast(`👁 Admin ${String(m.name).slice(0, 20)} is spectating`); if (from != null) NET.bcast(m, from); return; } UI.toast(m.on ? `🛡 Admin ${String(m.name).slice(0, 20)} has joined the chat (admin powers on)` : `🛡 Admin ${String(m.name).slice(0, 20)} turned admin powers off`); if (from != null) NET.bcast(m, from); };
 // joining a match with it already on: say so
 // any combat mod on in an online match: everyone there is told (when it goes on, when someone joins, and when it goes off)
-const anyCombat = () => MOD_LIST.some(m => m[3] && MOD.S[m[0]]);
+const anyCombat = () => MOD_LIST.some(m => m[3] && MOD.S[m[0]]) || (typeof WEAP !== 'undefined' && WEAP.slots && WEAP.slots.some(id => WBY[id] && WBY[id].admin));
 let abuseRoom = '', abuseWas = false;
 function abuseCheck() { const on = MOD.admin() && anyCombat(); MOD.S.abuse = on; const r = NET.role !== 'off' && NET.code ? NET.role + NET.code + NET.conns.size : '';
   if (on && r && r !== abuseRoom) { abuseRoom = r; abuseAnnounce(); } else if (!on && abuseWas && r) { abuseRoom = ''; abuseAnnounce(); } if (!on) abuseRoom = ''; abuseWas = on; }
@@ -14075,6 +13996,14 @@ const VIEW = { on:false, id:null, ch:null, last:null, map:null, ents:new Map(), 
       if (p.fov && Math.abs(camera.fov - p.fov) > .5) { camera.fov = p.fov; camera.updateProjectionMatrix(); } vmScene.visible = p.me && p.me.alive !== false; }
     return _pr.apply(this, arguments);
   };
+}
+
+/* admin arsenal: only admins own the admin guns; anyone else who somehow has one in their loadout gets their normal gun back */
+{
+  const _ow = PROG.owns;
+  PROG.owns = function (id) { if (WBY[id] && WBY[id].admin) return MOD.admin(); return _ow.apply(this, arguments); };
+  const _lo = PROG.loadout;
+  PROG.loadout = function () { const L = _lo.apply(this, arguments); if (!MOD.admin()) { const D = { primary:'scout', secondary:'revolver', melee:'karambit' }; for (const k in D) if (WBY[L[k]] && WBY[L[k]].admin) L[k] = D[k]; } return L; };
 }
 
 /* ================= Anti-cheat watcher (runs in the HOST's game) =================

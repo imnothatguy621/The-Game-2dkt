@@ -25,7 +25,7 @@ const GLIDER_HEX = { orange:0xff8a3d, ocean:0x2f8fff, lime:0x7ad13a, candy:0xff6
 const SHOP = {
   d() { const D = PROG.data; if (D.dbucks == null) D.dbucks = 1000; if (!D.cos) D.cos = { owned:[], outfit:'', pick:'k-tool-pickaxe', glider:'orange' }; return D; },
   bucks() { return SHOP.d().dbucks; },
-  owns(kind, id) { if (!COS[kind]) return false; const it = COS[kind].find(x => x.id === id); return !!it && (it.p === 0 || SHOP.d().cos.owned.includes(kind + ':' + id) || (window.MOD && MOD.on('unlock'))); },
+  owns(kind, id) { if (!COS[kind]) return false; const it = COS[kind].find(x => x.id === id); if (it && it.admin) return typeof MOD !== 'undefined' && MOD.admin(); return !!it && (it.p === 0 || SHOP.d().cos.owned.includes(kind + ':' + id) || (window.MOD && MOD.on('unlock'))); },
   buy(kind, id) {
     const D = SHOP.d(), it = (COS[kind] || []).find(x => x.id === id); if (!it || SHOP.owns(kind, id)) return false;
     if (D.dbucks < it.p) { UI.toast(`You need ${it.p - D.dbucks} more D-Bucks. Play matches to earn them!`); return false; }

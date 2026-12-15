@@ -50,7 +50,7 @@ const UI = {
       <label>Map <select data-c="map">${opt('random', 'Random', C.map)}${MAP_ORDER.map(k => opt(k, MAPS[k].n, C.map)).join('')}</select></label>
       <label>Mode <select data-c="mode">${Object.entries(MODES).map(([k, m]) => opt(k, m.n, C.mode)).join('')}</select></label>
       <label>Gravity <b>${Math.round(C.gravity * 100)}%</b><input type="range" min="0.3" max="1.6" step="0.1" value="${C.gravity}" data-c="gravity"></label>
-      <label>Weapons <select data-c="only">${opt('', 'Any (your loadout)', C.only)}${WDEF.filter(w => w.slot === 'pri' || w.slot === 'sec').map(w => opt(w.id, w.n + ' only', C.only)).join('')}</select></label>
+      <label>Weapons <select data-c="only">${opt('', 'Any (your loadout)', C.only)}${WDEF.filter(w => (w.slot === 'pri' || w.slot === 'sec') && !w.admin).map(w => opt(w.id, w.n + ' only', C.only)).join('')}</select></label>
       <label class="tog"><input type="checkbox" data-c="infinite" ${C.infinite ? 'checked' : ''}> Infinite ammo</label>
       <label class="tog"><input type="checkbox" data-c="bots" ${C.bots ? 'checked' : ''}> Fill empty spots with bots</label>
       <label>Score to win <select data-c="score">${[10, 15, 25, 40, 60].map(v => opt(v, v + (C.mode === 'koth' ? ' × 4 hill seconds' : ' KOs'), C.score)).join('')}</select></label>
@@ -71,7 +71,7 @@ const UI = {
     const A = this.arm, T = (k, n) => `<button class="${A.tab === k ? 'on' : ''}" data-a="armTab" data-v="${k}">${n}</button>`;
     let body = '';
     if (A.tab === 'weapons') {
-      const cats = [['auto', 'Rifles', 'Primary'], ['close', 'Close range', 'Primary'], ['heavy', 'Heavy & explosive', 'Primary'], ['sniper', 'Snipers', 'Primary'], ['side', 'Secondaries', 'Secondary'], ['melee', 'Melee', 'Melee · F'], ['util', 'Gadgets', 'Gadget · G']];
+      const cats = (MOD.admin() ? [['admin', '👑 Admin arsenal', 'Only you can see these']] : []).concat([['auto', 'Rifles', 'Primary'], ['close', 'Close range', 'Primary'], ['heavy', 'Heavy & explosive', 'Primary'], ['sniper', 'Snipers', 'Primary'], ['side', 'Secondaries', 'Secondary'], ['melee', 'Melee', 'Melee · F'], ['util', 'Gadgets', 'Gadget · G']]);
       const L = PROG.loadout();
       body = `<p class="d">Your loadout: <b>${esc(WBY[L.primary].n)}</b> · <b>${esc(WBY[L.secondary].n)}</b> · <b>${esc(WBY[L.melee].n)}</b> · <b>${esc(WBY[L.util].n)}</b>. Keys 1 2 3 switch, Q swaps, F melee, G gadget.</p>` + cats.map(([c, n, sl]) => `<h3>${n} <span class="slotlbl">${sl}</span></h3><div class="wgrid">${WDEF.filter(w => w.cat === c).map(w => {
         const own = PROG.owns(w.id), eq = L.primary === w.id || L.secondary === w.id || L.melee === w.id || L.util === w.id;
@@ -81,7 +81,7 @@ const UI = {
           <button class="try" data-a="testRange" data-v="${w.id}">🎯 Try</button>${eq ? '<button disabled>Equipped</button>' : own ? `<button class="pri" data-a="equip" data-v="${w.id}">Equip</button>` : `<button class="buy" data-a="buy" data-v="${w.id}" ${PROG.credits() < w.cost ? 'disabled' : ''}>◆ ${w.cost.toLocaleString()}</button>`}</div>`; }).join('')}</div>`).join('');
     } else if (A.tab === 'camos') {
       const w = WBY[A.sel] || WBY.scout, s = PROG.ws(w.id);
-      body = `<label>Weapon <select data-k="armSel">${WDEF.filter(x => x.slot === 'pri' || x.slot === 'sec').map(x => `<option value="${x.id}" ${x.id === w.id ? 'selected' : ''}>${x.n}${PROG.owns(x.id) ? '' : ' (locked)'}</option>`).join('')}</select></label>
+      body = `<label>Weapon <select data-k="armSel">${WDEF.filter(x => (x.slot === 'pri' || x.slot === 'sec') && (!x.admin || MOD.admin())).map(x => `<option value="${x.id}" ${x.id === w.id ? 'selected' : ''}>${x.n}${PROG.owns(x.id) ? '' : ' (locked)'}</option>`).join('')}</select></label>
         <p class="d">Mastery camos are earned by playing, never bought. ${w.n}: ${s.k} KOs · ${s.hs} headshots · ${s.air} mid-air KOs.</p>
         <div class="camos">${CAMOS.map(c => { const ok = PROG.camoOk(w.id, c.id), on = PROG.camoFor(w.id) === c.id; const need = c.need ? (c.need.kills ? [s.k, c.need.kills] : c.need.hs ? [s.hs, c.need.hs] : [s.air, c.need.air]) : null;
           return `<button class="camo c-${c.id} ${on ? 'on' : ''}" ${ok ? `data-a="camo" data-v="${c.id}"` : 'disabled'}><i></i><b>${c.n}</b><small>${ok ? (on ? 'Equipped' : 'Tap to equip') : c.hint + ' · ' + Math.min(need[0], need[1]) + '/' + need[1]}</small>${need && !ok ? `<span class="pg"><i style="width:${need[0] / need[1] * 100}%"></i></span>` : ''}</button>`; }).join('')}</div>`;

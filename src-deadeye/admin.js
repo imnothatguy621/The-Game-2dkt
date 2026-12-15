@@ -16,7 +16,7 @@ const MOD = (() => {
     alone:offline,
   };
 })();
-const ALLG = WDEF.filter(w => w.slot !== 'util').map(w => w.id);
+const ALLG = WDEF.filter(w => w.slot !== 'util' && !w.admin).map(w => w.id);
 const MOD_LIST = [
   ['god', 'God mode', 'Nothing can KO you', true, '🛡', 'Combat'],
   ['oneshot', 'One-shot KOs', 'Every hit is a headshot KO', true, '💥', 'Combat'],
@@ -115,14 +115,14 @@ function modPanel(open) {
 /* ---------- Admin abuse is never secret: the whole match is told when it goes on or off ---------- */
 function abuseAnnounce() {
   const on = !!MOD.S.abuse, name = PROG.name();
-  const txt = on ? `😈 ADMIN ABUSE: ${name} turned on admin powers!` : `🛡 ${name} turned admin abuse off`;
+  const txt = on ? `🛡 Admin ${name} has joined the chat (admin powers on)` : `🛡 Admin ${name} turned admin powers off`;
   UI.toast(txt);
   if (NET.role !== 'off') NET.send({ t:'abuse', on, name });
 }
-NETX.abuse = (m, from, e) => { if (m.spec) { UI.toast(`👁 Admin ${String(m.name).slice(0, 20)} is spectating`); if (from != null) NET.bcast(m, from); return; } UI.toast(m.on ? `😈 ADMIN ABUSE: ${String(m.name).slice(0, 20)} turned on admin powers!` : `🛡 ${String(m.name).slice(0, 20)} turned admin abuse off`); if (from != null) NET.bcast(m, from); };
+NETX.abuse = (m, from, e) => { if (m.spec) { UI.toast(`👁 Admin ${String(m.name).slice(0, 20)} is spectating`); if (from != null) NET.bcast(m, from); return; } UI.toast(m.on ? `🛡 Admin ${String(m.name).slice(0, 20)} has joined the chat (admin powers on)` : `🛡 Admin ${String(m.name).slice(0, 20)} turned admin powers off`); if (from != null) NET.bcast(m, from); };
 // joining a match with it already on: say so
 // any combat mod on in an online match: everyone there is told (when it goes on, when someone joins, and when it goes off)
-const anyCombat = () => MOD_LIST.some(m => m[3] && MOD.S[m[0]]);
+const anyCombat = () => MOD_LIST.some(m => m[3] && MOD.S[m[0]]) || (typeof WEAP !== 'undefined' && WEAP.slots && WEAP.slots.some(id => WBY[id] && WBY[id].admin));
 let abuseRoom = '', abuseWas = false;
 function abuseCheck() { const on = MOD.admin() && anyCombat(); MOD.S.abuse = on; const r = NET.role !== 'off' && NET.code ? NET.role + NET.code + NET.conns.size : '';
   if (on && r && r !== abuseRoom) { abuseRoom = r; abuseAnnounce(); } else if (!on && abuseWas && r) { abuseRoom = ''; abuseAnnounce(); } if (!on) abuseRoom = ''; abuseWas = on; }
@@ -254,4 +254,12 @@ const VIEW = { on:false, id:null, ch:null, last:null, map:null, ents:new Map(), 
       if (p.fov && Math.abs(camera.fov - p.fov) > .5) { camera.fov = p.fov; camera.updateProjectionMatrix(); } vmScene.visible = p.me && p.me.alive !== false; }
     return _pr.apply(this, arguments);
   };
+}
+
+/* admin arsenal: only admins own the admin guns; anyone else who somehow has one in their loadout gets their normal gun back */
+{
+  const _ow = PROG.owns;
+  PROG.owns = function (id) { if (WBY[id] && WBY[id].admin) return MOD.admin(); return _ow.apply(this, arguments); };
+  const _lo = PROG.loadout;
+  PROG.loadout = function () { const L = _lo.apply(this, arguments); if (!MOD.admin()) { const D = { primary:'scout', secondary:'revolver', melee:'karambit' }; for (const k in D) if (WBY[L[k]] && WBY[L[k]].admin) L[k] = D[k]; } return L; };
 }

@@ -68,6 +68,13 @@ for (const w of WDEF) {
   if (w.fire === 'melee') w.melee = Object.assign({ arc:.55 }, w.melee);
   w.col = w.col || 0x2f343c; w.zoom = w.zoom || [60];
 }
+// admin-only guns: never in anyone else's Armory, loot, bots or game modes (cat 'admin'); `look` borrows a gun's shape
+WDEF.push(
+  { id:'a_rail', n:'⚡ Overseer Rail', admin:true, look:'cannon', slot:'pri', cat:'admin', fire:'scope', cost:0, body:300, head:500, cycle:.28, mag:20, reload:.8, move:1.05, zoom:[30, 12], scopeT:.08, hip:.02, snd:'cannon', col:0x111111, acc:0xffd23f, len:1.3, pen:6, kick:.03, desc:'Admin only. One-shots anything, shoots through walls, fast scope.' },
+  { id:'a_storm', n:'🌪 Storm Minigun', admin:true, look:'minigun', slot:'pri', cat:'admin', fire:'auto', cost:0, body:45, head:90, cycle:.035, mag:400, reload:.6, move:1.05, zoom:[62], hip:.012, ads:.006, snd:'mini', acc:0xff3bd4, len:1.0, desc:'Admin only. No spin-up, no slow-down, 400 rounds.' },
+  { id:'a_nova', n:'💥 Nova Launcher', admin:true, look:'rpg', slot:'pri', cat:'admin', fire:'semi', cost:0, body:0, head:0, cycle:.25, mag:8, reload:.8, move:1.05, zoom:[58], hip:.005, ads:.002, proj:{ speed:60, grav:0, kind:'rocket', splash:{ r:7, dmg:200, kb:18, self:0 } }, snd:'rocket', acc:0x7a5cff, len:1.1, kick:.05, desc:'Admin only. Huge fast rockets, 8 per clip, no self-damage.' },
+  { id:'a_hand', n:'👑 Judge Pistol', admin:true, look:'revolver', slot:'sec', cat:'admin', fire:'semi', cost:0, body:150, head:250, cycle:.12, mag:12, reload:.5, move:1.1, zoom:[56], hip:.01, ads:.004, snd:'revolver', acc:0xffd23f, len:.5, pistol:true, desc:'Admin only. A pistol that hits like a sniper.' },
+  { id:'a_blade', n:'🗡 Void Blade', admin:true, look:'katana', slot:'mel', cat:'admin', fire:'melee', cost:0, body:999, head:999, cycle:.3, mag:0, move:1.25, zoom:[62], melee:{ range:4.2, ability:'block' }, snd:'knife', acc:0x9b5cff, len:.5, desc:'Admin only. Long reach, one hit, fast swing.' });
 const WBY = {}; for (const w of WDEF) WBY[w.id] = w;
 // guns shoot straighter (hitting should feel good): about 40% less spread, shotguns keep most of their spread
 for (const w of WDEF) { const k = w.pellets ? .85 : .6; if (w.hip) w.hip *= k; if (w.ads) w.ads *= k; }
@@ -91,7 +98,7 @@ function customMesh(w, camo) {
   const box = (sx, sy, sz, m, x, y, z, rx) => { const o = new THREE.Mesh(chamferBox(sx, sy, sz, Math.min(sx, sy, sz) * .18), m); o.position.set(x, y, z); if (rx) o.rotation.x = rx; g.add(o); return o; };
   const cyl = (r0, r1, h, m, x, y, z, ax, seg) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, h, seg || 12), m); o.position.set(x, y, z); if (ax === 'z') o.rotation.x = Math.PI / 2; if (ax === 'x') o.rotation.z = Math.PI / 2; g.add(o); return o; };
   let grip = [.0, -.08], fore = [.3, -.05], muz = .6;
-  switch (w.id) {
+  switch (w.look || w.id) {
     case 'rpg': cyl(.075, .075, 1.15, A, 0, .05, -.25, 'z', 14); cyl(.1, .08, .2, D, 0, .05, -.86, 'z'); cyl(.09, .1, .14, D, 0, .05, .36, 'z'); box(.05, .14, .06, D, 0, -.07, .02, -.3); box(.05, .12, .06, D, 0, -.06, -.3); box(.03, .06, .14, L, -.09, .12, -.15); const tip = cyl(.0, .06, .18, cmat(0x6bcf3a, .1, .5), 0, .05, -1.0, 'z'); tip.rotation.x = -Math.PI / 2; grip = [0, -.1]; fore = [.32, -.08]; muz = 1.05; break;
     case 'glauncher': cyl(.07, .07, .5, D, 0, .04, -.3, 'z', 12); cyl(.1, .1, .22, A, 0, .02, -.05, 'z', 8); box(.07, .1, .32, A, 0, .02, .22); box(.05, .14, .06, D, 0, -.08, .08, -.3); box(.05, .1, .05, D, 0, -.05, -.32); grip = [-.08, -.12]; fore = [.32, -.06]; muz = .56; break;
     case 'minigun': for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; cyl(.022, .022, .8, L, Math.cos(a) * .055, .02 + Math.sin(a) * .055, -.45, 'z', 6); } cyl(.1, .1, .08, D, 0, .02, -.75, 'z'); cyl(.1, .1, .08, D, 0, .02, -.2, 'z'); box(.2, .2, .36, A, 0, .0, .1); box(.05, .14, .06, D, 0, -.15, .1, -.2); box(.04, .04, .3, D, 0, .14, .02); grip = [-.1, -.17]; fore = [.1, .14]; muz = .86; g.userData.spin = g.children.slice(0, 6); break;
