@@ -276,9 +276,17 @@ async function player(id) {
       ${box('🛰', 'Skywarden', GCOL.skywarden, [['Credits', num(sk.credits && sk.credits.bal)], ['Quests done', num(p.sky && p.sky.quests)]])}
     </div>
     <div class="row" style="margin-top:14px">${ban ? `<button class="btn grn" id="ub">Unban</button>` : `<button class="btn red" id="bb">🚫 Ban</button>`}${watchOf(id) ? `<button class="btn" id="wo">👁 Stop watching</button>` : `<button class="btn pri" id="wa">👁 Watch</button>`}<button class="btn" id="kk">👢 Kick now</button>${R.kills != null ? '<button class="btn" id="rr">Reset ranked stats</button>' : ''}${fl.length ? '<button class="btn" id="cf">Dismiss flags</button>' : ''}<button class="btn" id="raw">Raw save</button></div>
+    <h3 style="margin:18px 0 6px">👁 Spectate ${esc(p.username || 'player')}</h3>
+    <div class="row"><button class="btn pri" id="spMap">📡 Live map</button><button class="btn pri" id="spScr">📺 Their screen</button>${roomOf(id) ? `<a class="btn" style="text-decoration:none" target="_blank" href="/deadeye?spec=${encodeURIComponent(roomOf(id).room)}&follow=${encodeURIComponent(p.username || '')}&fp=1">🎮 Join their match</a>` : ''}</div>
+    <p class="mut" style="font-size:12.5px;margin:6px 0 0">Works while they play${p.online ? '' : ' (they are offline right now: it starts showing as soon as they play)'}. Starts a 2-hour 👁 Watch if one isn't on. "Their screen" is Deadeye only; they see a small "an admin is watching" note while it's open.</p>
     <h3 style="margin:18px 0 4px">😈 Send to ${esc(p.username || 'player')}</h3><div id="pform"></div><div id="rawb"></div>`;
   $('#mx').onclick = closeModal;
   cmdForm($('#pform'), id);
+  // spectate buttons: make sure a watch is on (their game only streams while watched), then open the view
+  const ensureWatch = async () => { let w = watchOf(id); if (w) return w.id; const cid = await rpc('soc_admin_cmd', { p_target:id, p_game:'all', p_kind:'watch', p_data:{}, p_minutes:120 }); await load(true); toast('👁 Watch started (2 hours)'); return cid; };
+  if (id === S.me) { $('#spMap').disabled = $('#spScr').disabled = true; $('#spMap').title = $('#spScr').title = "That's you"; }
+  $('#spMap').onclick = async () => { const cid = await ensureWatch(); liveFeed(cid, id); };
+  $('#spScr').onclick = async () => { const tab = window.open('about:blank', '_blank'); const cid = await ensureWatch(); const u = `/deadeye?view=${cid}&name=${encodeURIComponent(p.username || '')}`; if (tab) tab.location = u; else location.href = u; };
   if ($('#bb')) $('#bb').onclick = () => banBox(id);
   if ($('#ub')) $('#ub').onclick = async () => { await rpc('soc_admin_unban', { p_user:id }); toast('Unbanned'); await load(true); player(id); };
   if ($('#wa')) $('#wa').onclick = () => { openModal(`<h2 style="margin-top:0">👁 Watch ${esc(p.username || 'player')}</h2><p class="mut">Their game will report how they play (money, speed, headshots, every Deadeye match) to your Anti-cheat tab. Their screen shows nothing. Reports come in while they play.</p><label>For how long</label>
