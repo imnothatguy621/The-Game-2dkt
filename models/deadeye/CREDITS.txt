@@ -52,3 +52,5 @@ Simplified for crowds with meshoptimizer; clothes, faces and hair are added in t
 
 qchars/*.glb "Ultimate Animated Character Pack" by Quaternius (quaternius.com), CC0 1.0 (public domain)
           https://opengameart.org/content/animated-characters-pack  (26 characters converted from FBX to glTF and quantized; q-anims.glb holds the shared animations)
+
+Sci-fi guns (Deadeye energy weapons): Quaternius, Sci-Fi Essentials Kit, CC0 - https://quaternius.com/packs/scifiessentialskit.html
