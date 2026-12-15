@@ -16,7 +16,7 @@ function bbWantItem(e, it) {
   if (it.kind === 'heal') return HEALS[it.id].sh ? (e.shPots || 0) < 3 : (e.heals || 0) < 3;
   if (it.kind === 'mats') return (e.mats || 0) < 250;
   if (it.kind === 'mob') return it.id === 'jpad' || it.id === 'grapple' ? !(e.mobs && e.mobs[it.id]) : false;
-  if (it.kind === 'sprite') return !e.sprite;
+  if (it.kind === 'sprite') return !e.sprite && (e.id.charCodeAt(e.id.length - 1) % 4 === 0);   // only a few bots go for Sprites, so players can find them
   return false;
 }
 // what a bot gets from an item
@@ -284,6 +284,34 @@ function bbBuild(e, T, dt) {
       if (U.n >= 4 && NAV.nodes && NAV.nodes.length) { const n = NAV.nodes[(Math.random() * NAV.nodes.length) | 0]; const near = nearestNode(e.pos.x + Math.cos(a) * 6, e.pos.y, e.pos.z + Math.sin(a) * 6) || n; if (near) { e.pos.set(near.x, near.y + .1, near.z); e.vel.set(0, 0, 0); } U.n = 0; }
     } else U.n = 0;
     U.p.copy(e.pos); U.t = 0;
+    return r;
+  };
+}
+
+/* ---------- you can't get stuck inside things: if you're trying to move, haven't moved for a second and a half,
+   and you're overlapping something solid, you're moved to the nearest free spot ---------- */
+{
+  const UN = { p:new V3(), t:0 };
+  function insideSolid(p) {
+    for (const s of solidsNear(p.x, p.z)) { if (s.off || s.floor) continue;
+      if (p.x <= s.x0 + .05 || p.x >= s.x1 - .05 || p.z <= s.z0 + .05 || p.z >= s.z1 - .05) continue;
+      if (s.t === 'box') { if (p.y + 1.2 > s.y0 && p.y + .3 < s.y1) return true; } }
+    return false;
+  }
+  function freeSpot(p) {
+    const q = new V3();
+    for (let r = .7; r <= 6; r += .5) for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2; q.set(p.x + Math.cos(a) * r, p.y, p.z + Math.sin(a) * r);
+      const f = floorAt(q.x, q.z, q.y + 1.5, .3); if (f > -100) q.y = Math.max(f, p.y - 1); if (!insideSolid(q) && !insideSolid(q.clone().setY(q.y + .9))) return q; }
+    return null;
+  }
+  const _mp = movePlayer;
+  movePlayer = function (dt, pad) {
+    const r = _mp.apply(this, arguments);
+    if (!ME.alive || ME.inBus || ME.sky || G.state !== 'play') { UN.t = 0; return r; }
+    const trying = (pad && (Math.abs(pad.x || 0) + Math.abs(pad.y || 0) > .2)) || (IN.keys && (IN.keys.KeyW || IN.keys.KeyA || IN.keys.KeyS || IN.keys.KeyD));
+    if (!trying || ME.pos.distanceTo(UN.p) > .15) { UN.p.copy(ME.pos); UN.t = 0; return r; }
+    UN.t += dt;
+    if (UN.t > 1.5) { UN.t = 0; if (insideSolid(ME.pos) || insideSolid(ME.pos.clone().setY(ME.pos.y + .9))) { const q = freeSpot(ME.pos); if (q) { ME.pos.copy(q); ME.vel.set(0, 0, 0); HUD.pop && HUD.pop('Unstuck!', ''); } } }
     return r;
   };
 }

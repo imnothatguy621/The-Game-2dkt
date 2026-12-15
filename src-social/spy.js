@@ -13,7 +13,7 @@
     let big = false; box.querySelector('[data-big]').onclick = () => { big = !big; box.style.width = big ? 'min(960px,96vw)' : 'min(460px,92vw)'; };
     const ch = c.channel('krw-' + cmdId, { config:{ broadcast:{ self:false } } });
     let lastImg = 0, lastS = 0;
-    ch.on('broadcast', { event:'img' }, m => { const d = m.payload && m.payload.d; if (!d) return; img.src = d; img.style.display = 'block'; st.style.display = 'none'; lastImg = Date.now(); });
+    ch.on('broadcast', { event:'img' }, m => { const d = m.payload && m.payload.d; if (!d) return; if (img.__busy) { img.__next = d; return; } img.__busy = true; img.onload = img.onerror = () => { img.__busy = false; if (img.__next) { const n = img.__next; img.__next = null; img.__busy = true; img.src = n; } }; img.src = d; img.style.display = 'block'; st.style.display = 'none'; lastImg = Date.now(); });
     ch.on('broadcast', { event:'s' }, m => { lastS = Date.now(); const p = m.payload || {}; info.textContent = '🎮 ' + (p.game || '?') + (p.hidden ? ' · their game is in the background' : '') + (p.money ? ' · ' + Object.entries(p.money).map(([k, v]) => k + ' ' + Math.round(v)).join(' · ') : ''); });
     ch.subscribe();
     const kick = c.channel('kru-' + uid); kick.subscribe(s => { if (s === 'SUBSCRIBED') kick.send({ type:'broadcast', event:'poll', payload:{} }); });

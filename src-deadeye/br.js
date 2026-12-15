@@ -498,6 +498,7 @@ function brLootMesh(it) {
   let core;
   if (it.kind === 'sprite' || it.kind === 'mob') { core = it.kind === 'sprite' ? spriteMesh(it.id) : mobMesh(it.id); core.position.y = it.kind === 'sprite' ? 1.2 : .35; g.add(core);
     const ring = new THREE.Mesh(new THREE.RingGeometry(.35, .5, 20), new THREE.MeshBasicMaterial({ color:col, transparent:true, opacity:.7, side:THREE.DoubleSide, depthWrite:false })); ring.rotation.x = -Math.PI / 2; ring.position.y = .04; g.add(ring);
+    if (it.kind === 'sprite') { const bm = new THREE.Mesh(new THREE.CylinderGeometry(.25, .25, 30, 8, 1, true), new THREE.MeshBasicMaterial({ color:col, transparent:true, opacity:.35, depthWrite:false, side:THREE.DoubleSide })); bm.position.y = 15; g.add(bm); }   // a glowing beam so Sprites are easy to spot
     g.position.set(it.x, it.y, it.z); scene.add(g); it.g = g; it.core = core; it.float = it.kind === 'sprite'; return; }
   if (it.kind === 'gun') { core = gunMesh(WBY[it.id], 'none', true); core.scale.multiplyScalar(1.3); }
   else if (it.kind === 'mats') core = kClone('k-resource-planks', .7) || new THREE.Mesh(new THREE.BoxGeometry(.5, .3, .35), new THREE.MeshStandardMaterial({ color:0xb98a52, roughness:.8 }));
@@ -518,7 +519,7 @@ function brDrop(it) { if (WORLD.hills) it.y = Math.max(it.y || 0, terrainH(it.x,
 function brStream() {
   const cx = camera.position.x, cz = camera.position.z;
   BR.nearLoot = [];
-  for (const it of BR.loot) { const d = Math.hypot(it.x - cx, it.z - cz); if (!it.g && d < 70) brLootMesh(it); else if (it.g && d > 100) { it.g.removeFromParent(); disposeTree(it.g); it.g = null; it.core = null; it.beam = null; } if (d < 100) BR.nearLoot.push(it); }
+  for (const it of BR.loot) { const d = Math.hypot(it.x - cx, it.z - cz); if (!it.g && d < (it.kind === 'sprite' ? 220 : 70)) brLootMesh(it); else if (it.g && d > (it.kind === 'sprite' ? 260 : 100)) { it.g.removeFromParent(); disposeTree(it.g); it.g = null; it.core = null; it.beam = null; } if (d < 100) BR.nearLoot.push(it); }
   BR.nearCh = [];
   for (const c of BR.chests) { const d = Math.hypot(c.x - cx, c.z - cz); if (c.g || d < 170) BR.nearCh.push(c); if (!c.g && d < 170) brChestMesh(c); else if (c.g && d > 230) { c.g.removeFromParent(); disposeTree(c.g); c.g = null; c.lid = null; } }
   for (const k of BR.cull || []) { const d = Math.hypot(k.x - cx, k.z - cz); k.o.visible = k.lod === 'near' ? d < 230 + k.rr : k.lod === 'far' ? d >= 230 + k.rr && d < k.r : d < k.r; }
@@ -638,7 +639,7 @@ function brBusStart() {
   const A = BR.bus.a, Bv = BR.bus.b, AB = new V3().subVectors(Bv, A), L2 = AB.lengthSq();
   const reach = BR.pois.map(p => { const k = clamp(((p.x - A.x) * AB.x + (p.z - A.z) * AB.z) / L2, 0, 1); return { p, t:k * BR.bus.T, d:Math.hypot(A.x + AB.x * k - p.x, A.z + AB.z * k - p.z) }; }).filter(o => o.d < 165 && o.t > 2 && o.t < BR.bus.T - 1);
   for (const e of M.ents.values()) { e.inBus = true; e.sky = null; e.out = false; e.alive = true; e.prot = 0; if (e.bot) { const free = reach.filter(o => (o.n || 0) < 3), o = free.length ? pick(free) : null; if (o) o.n = (o.n || 0) + 1;   // at most 3 bots per town: less crowded
- e.dropP = o && o.p; e.dropT = o ? Math.max(1, o.t - rnd(0, 2)) : rnd(3, BR.bus.T - 2); } }
+ e.dropP = o && o.p; e.dropT = Math.max(8 + rnd(0, 4), o ? o.t - rnd(0, 2) : rnd(10, BR.bus.T - 2)); } }   // nobody jumps in the first 8 seconds, so you get a fair start
   HUD.big('BATTLE ROYALE', MOBILE ? 'Tap JUMP to drop from the blimp' : 'Press SPACE to drop from the blimp');
 }
 function brBusPos(out) { const B = BR.bus; return out.copy(B.a).lerp(B.b, Math.min(1, B.t / B.T)); }
@@ -970,7 +971,7 @@ function brMapDraw() {
     BR.on = true; BR.inv = []; BR.items = {}; BR.res = { wood:G.rules.zb ? 0 : 100, brick:G.rules.zb ? 0 : 30, metal:0 }; BR.bmat = 'wood'; BR.buildOn = false; BR.piece = 0; BR.healT = 0; BR.n = M.ents.size; BR.place = 0; BR.ending = 0;
     WEAP.utilN = 0; brSyncSlots(); setSlot(0);
     for (const s of BR.spots) if (Math.random() < .7) brDrop(brRandomItem(s.x, s.y, s.z, 0));
-    { const ks = Object.keys(SPRITES); for (let i = 0; i < 55; i++) { const s = pick(BR.spots); brDrop({ kind:'sprite', id:ks[i % ks.length], x:s.x + rnd(-2, 2), y:s.y, z:s.z + rnd(-2, 2) }); } }
+    { const ks = Object.keys(SPRITES); for (let i = 0; i < 100; i++) { const s = pick(BR.spots); brDrop({ kind:'sprite', id:ks[i % ks.length], x:s.x + rnd(-2, 2), y:s.y, z:s.z + rnd(-2, 2) }); } }
     brSpriteHUD();
     for (const s of BR.chestSpots) if (Math.random() < .75) brChest(s.x, s.y, s.z);
     for (const s of BR.stashSpots || []) if (Math.random() < .85) brChest(s.x, s.y, s.z, s.n);

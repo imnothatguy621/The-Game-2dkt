@@ -262,7 +262,7 @@
     if (!src) { let best = 0; document.querySelectorAll('canvas').forEach(c => { const a = c.width * c.height; if (a > best && c.offsetParent !== null) { best = a; src = c; } }); }
     if (!src) return null;
     if (!SHOT.cv) { SHOT.cv = document.createElement('canvas'); SHOT.g = SHOT.cv.getContext('2d'); }
-    const w = 400, h = Math.max(120, Math.round(w * (src.height || 9) / (src.width || 16)));
+    const w = 320, h = Math.max(100, Math.round(w * (src.height || 9) / (src.width || 16)));   // small pictures, many per second = smooth
     if (SHOT.cv.width !== w || SHOT.cv.height !== h) { SHOT.cv.width = w; SHOT.cv.height = h; }
     return src;
   }
@@ -270,11 +270,11 @@
     const viewing = LIVE.ch && LIVE.ok && LIVE.viewT && Date.now() - LIVE.viewT < 6000;
     if (!viewing) { SHOT.want = false; return; }
     shotHook(); const src = shotSize(); if (!src) return;
-    if (SHOT.got) { SHOT.got = false; SHOT.want = false; try { LIVE.ch.send({ type:'broadcast', event:'img', payload:{ d:SHOT.cv.toDataURL('image/jpeg', .5), g:GAME } }); } catch (e) {} SHOT.last = Date.now(); return; }
-    if (Date.now() - SHOT.last < 320) return;
+    if (SHOT.got) { SHOT.got = false; SHOT.want = false; try { LIVE.ch.send({ type:'broadcast', event:'img', payload:{ d:SHOT.cv.toDataURL('image/jpeg', .38), g:GAME } }); } catch (e) {} SHOT.last = Date.now(); return; }
+    if (Date.now() - SHOT.last < 110) return;   // about 8 pictures a second
     if (SHOT.hooked) { SHOT.want = true; if (Date.now() - SHOT.last > 2000) { try { SHOT.g.drawImage(src, 0, 0, SHOT.cv.width, SHOT.cv.height); SHOT.got = true; } catch (e) {} } }   // the game isn't drawing (menu, paused): take the page's canvas as it is
     else { try { SHOT.g.drawImage(src, 0, 0, SHOT.cv.width, SHOT.cv.height); SHOT.got = true; } catch (e) {} }
-  }, 60);
+  }, 30);
   // a nudge from the admin: check for commands right now instead of waiting up to 45 seconds
   let nudge = null;
   setInterval(async () => { const u = SOC.user && SOC.user.id; if (!u || (nudge && nudge.u === u)) return; try { const c = await cli(); if (nudge) try { nudge.ch.unsubscribe(); } catch (e) {} const ch = c.channel('kru-' + u); ch.on('broadcast', { event:'poll' }, () => poll()); ch.subscribe(); nudge = { u, ch }; } catch (e) {} }, 2000);

@@ -33,6 +33,8 @@ function qpAttach(c) {
   if (QP.clips) { c.qMix = new THREE.AnimationMixer(q); c.qAct = {}; for (const cl of QP.clips) { const a = c.qMix.clipAction(cl); if (/Defeat|Punch|RecieveHit|SitDown/.test(cl.name)) { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; } c.qAct[cl.name] = a; } c.qCur = null; }
 }
 function qpSet(c, k) {
+  // GTS uses the realistic Quaternius people (Universal Animation Library bodies with outfits) again; the cartoon pack is only used if turned on
+  try { if (localStorage.getItem('gts_qp') !== '1') return; } catch (e) { return; }
   if (!c || !c.body || c.qWant === k) return;
   if (c.q) { c.q.removeFromParent(); c.q = null; c.qMix = null; }
   c.qWant = k; if (!QP.all.includes(c)) QP.all.push(c);

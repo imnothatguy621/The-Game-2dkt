@@ -3,7 +3,7 @@
 <head>
 <!--LITE-START-->
 <script>
-window.KR_BUILD = "1797323904";
+window.KR_BUILD = "1797325990";
 /* iPad Safari zooms the whole page in when you tap a text box with writing smaller than 16px, and it stays zoomed.
    Text boxes are 16px everywhere, so that never happens. */
 (function () { try { var st = document.createElement('style'); st.textContent = 'html{-webkit-text-size-adjust:100%;text-size-adjust:100%}input,select,textarea{font-size:16px!important}'; (document.head || document.documentElement).appendChild(st); } catch (e) {} })();
@@ -111,9 +111,6 @@ window.KR_BUILD = "1797323904";
 
 </script>
 <!--LITE-END-->
-
-
-
 
 <meta charset="utf-8">
 <script>
@@ -7875,6 +7872,8 @@ function qpAttach(c) {
   if (QP.clips) { c.qMix = new THREE.AnimationMixer(q); c.qAct = {}; for (const cl of QP.clips) { const a = c.qMix.clipAction(cl); if (/Defeat|Punch|RecieveHit|SitDown/.test(cl.name)) { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; } c.qAct[cl.name] = a; } c.qCur = null; }
 }
 function qpSet(c, k) {
+  // GTS uses the realistic Quaternius people (Universal Animation Library bodies with outfits) again; the cartoon pack is only used if turned on
+  try { if (localStorage.getItem('gts_qp') !== '1') return; } catch (e) { return; }
   if (!c || !c.body || c.qWant === k) return;
   if (c.q) { c.q.removeFromParent(); c.q = null; c.qMix = null; }
   c.qWant = k; if (!QP.all.includes(c)) QP.all.push(c);
@@ -8589,6 +8588,212 @@ function winCut() {
   misWin = function (M) { const fresh = MIS === M && !M.won; _mw.apply(this, arguments); if (fresh && G.state === 'play' && !TALK) winCut(); };
 }
 
+/* ================= finding your way: a full city map (🗺 or M) with every landmark named — tap one to get a route arrow and beam —
+   and big floating name signs above the landmarks you can see from far away ================= */
+const LMK = { list:null, wp:null, signs:[], open:false };
+function lmkList() {
+  if (LMK.list) return LMK.list;
+  const P = WORLD.places, L = [];
+  const add = (k, n, ic, col) => { const p = P[k]; if (p && isFinite(p.x)) L.push({ k, n, ic, col, x:p.x, z:p.z }); };
+  add('hideout', 'Your Garage', '🏠', '#ff3fa4'); add('bank', 'Neon Bay Bank', '💰', '#20c060'); add('jewel', 'Sparkle Diamonds', '💎', '#1aa8d8');
+  add('police', 'Police Station', '🚓', '#3a6bff'); add('hospital', 'Hospital', '🏥', '#ffffff'); add('guns', 'Gun Shop', '🔫', '#ff5a3d');
+  add('clothes', 'Clothes Shop', '👕', '#ff6fb3'); add('docks', 'The Docks', '⚓', '#ffb347'); add('turf', 'Viper Turf', '🐍', '#57e07a');
+  add('office', 'Viper Office', '🏢', '#57e07a'); add('airport', 'Airport', '✈️', '#9ad0ff'); add('suburbs', 'Suburbs', '🏡', '#c8e6a0');
+  if (P.pier) L.push({ k:'pier', n:'The Pier', ic:'🛥️', col:'#6fd3ff', x:(P.pier.x0 + P.pier.x1) / 2, z:(P.pier.z0 + P.pier.z1) / 2 });
+  if (typeof HOUSES !== 'undefined') HOUSES.forEach((H, i) => L.push({ k:'house' + i, n:H.n || 'House for sale', ic:'🔑', col:'#ffd23f', x:H.x, z:H.z, small:true }));
+  if (typeof RACES !== 'undefined') RACES.forEach((r, i) => L.push({ k:'race' + i, n:r.n || 'Street race', ic:'🏁', col:'#ffffff', x:r.x, z:r.z, small:true }));
+  return LMK.list = L;
+}
+/* ---------- the guide arrow can also point at a spot you picked on the map ---------- */
+{
+  const _gt = guideTarget;
+  guideTarget = function () {
+    if (LMK.wp && !(RACE.on || TAXI.on || (MIS && MIS.tgt))) { const h = HERO.car ? HERO.car.pos : HERO.pos; if (Math.hypot(LMK.wp.x - h.x, LMK.wp.z - h.z) < 14) { hint && hint('📍 You made it: ' + LMK.wp.n); LMK.wp = null; return null; } return { x:LMK.wp.x, z:LMK.wp.z, n:'📍 ' + LMK.wp.n }; }
+    return _gt();
+  };
+}
+/* ---------- floating signs ---------- */
+function lmkSigns() {
+  if (LMK.signs.length) return;
+  for (const l of lmkList()) { if (l.small) continue;
+    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128; const g = cv.getContext('2d');
+    g.fillStyle = 'rgba(10,14,30,.72)'; const r = 30; g.beginPath(); g.moveTo(r, 8); g.arcTo(504, 8, 504, 120, r); g.arcTo(504, 120, 8, 120, r); g.arcTo(8, 120, 8, 8, r); g.arcTo(8, 8, 504, 8, r); g.fill();
+    g.strokeStyle = l.col; g.lineWidth = 6; g.stroke(); g.font = '800 54px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.fillText(l.ic + ' ' + l.n, 256, 66, 480);
+    const tx = new THREE.CanvasTexture(cv); tx.encoding = THREE.sRGBEncoding; tx.anisotropy = 4;
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map:tx, transparent:true, depthTest:false, fog:false })); s.renderOrder = 20;
+    s.position.set(l.x, floorY(l.x, l.z) + 26, l.z); s.scale.set(22, 5.5, 1); scene.add(s); LMK.signs.push({ s, l }); }
+}
+function lmkSignTick() {
+  if (!LMK.signs.length) { if (WORLD.places && WORLD.places.bank) lmkSigns(); return; }
+  const p = camera.position, show = G.state === 'play' && !(typeof INT !== 'undefined' && INT.inside);
+  for (const { s } of LMK.signs) { const d = Math.hypot(s.position.x - p.x, s.position.z - p.z);
+    s.visible = show && d > 35 && d < 900;   // hidden when you're right there (no clutter) and when far away
+    const k = clamp(d / 140, 1, 4); s.scale.set(22 * k, 5.5 * k, 1); s.material.opacity = clamp((d - 35) / 40, 0, 1) * .95; }
+}
+/* ---------- the full map ---------- */
+function lmkMap() {
+  if (LMK.open) return lmkMapClose();
+  LMK.open = true; LMK.was = G.state; if (G.state === 'play') G.state = 'paused'; if (document.pointerLockElement) document.exitPointerLock();
+  const d = document.createElement('div'); d.id = 'lmkMap';
+  d.style.cssText = 'position:fixed;inset:0;z-index:40;background:rgba(6,10,20,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;font:700 14px system-ui,sans-serif;color:#fff';
+  d.innerHTML = '<div style="display:flex;gap:10px;align-items:center;margin-bottom:8px"><b style="font-size:20px">🗺 Neon Bay</b><span style="opacity:.75">Tap a place to get directions</span><button id="lmkX" style="margin-left:14px;background:#ff4d6a;color:#fff;border:0;border-radius:10px;padding:8px 14px;font-weight:800">✕ Close</button></div><canvas id="lmkC" style="border-radius:14px;touch-action:none;max-width:96vw;max-height:80vh"></canvas>';
+  document.body.appendChild(d); $('lmkX').onclick = lmkMapClose;
+  const cv = $('lmkC'), S = Math.min(innerWidth * .96, innerHeight * .8), dpr = Math.min(2, devicePixelRatio || 1); cv.width = S * dpr; cv.height = S * dpr; cv.style.width = cv.style.height = S + 'px';
+  const g = cv.getContext('2d'); g.scale(dpr, dpr);
+  // the area to show: the city plus every landmark
+  const L = lmkList(); let x0 = WORLD.lo, x1 = WORLD.hi, z0 = WORLD.lo, z1 = WORLD.hi;
+  for (const l of L) { x0 = Math.min(x0, l.x); x1 = Math.max(x1, l.x); z0 = Math.min(z0, l.z); z1 = Math.max(z1, l.z); }
+  const pad = 60; x0 -= pad; x1 += pad; z0 -= pad; z1 += pad; const span = Math.max(x1 - x0, z1 - z0), k = S / span, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+  const M = (x, z) => [S / 2 + (x - cx) * k, S / 2 + (z - cz) * k];
+  const draw = () => {
+    g.fillStyle = '#2c4a2a'; g.fillRect(0, 0, S, S);
+    { const a = M(WORLD.seaX, -4000), b = M(5000, 4000); g.fillStyle = '#1f5f8f'; g.fillRect(a[0], 0, S, S); }
+    g.strokeStyle = '#d9d2c8'; g.lineWidth = Math.max(1.5, 10 * k); g.beginPath();
+    for (const a of WORLD.lines) { let s = M(a, WORLD.lo), e = M(a, WORLD.hi); g.moveTo(...s); g.lineTo(...e); s = M(WORLD.lo, a); e = M(WORLD.hi, a); g.moveTo(...s); g.lineTo(...e); }
+    g.stroke();
+    for (const r of REG.roads) { const s = M(r[0], r[1]), e = M(r[2], r[3]); g.lineWidth = Math.max(1.5, r[4] * k); g.beginPath(); g.moveTo(...s); g.lineTo(...e); g.stroke(); }
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (const l of L) { const [X, Y] = M(l.x, l.z), r = l.small ? 9 : 14;
+      g.fillStyle = l === LMK.sel || (LMK.wp && LMK.wp.k === l.k) ? '#ffd23f' : 'rgba(10,14,30,.85)'; g.strokeStyle = l.col; g.lineWidth = 3; g.beginPath(); g.arc(X, Y, r, 0, 7); g.fill(); g.stroke();
+      g.font = (l.small ? 11 : 16) + 'px system-ui'; g.fillText(l.ic, X, Y + 1);
+      if (!l.small) { g.font = '800 12px system-ui,sans-serif'; g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,.8)'; g.strokeText(l.n, X, Y + r + 10); g.fillStyle = '#fff'; g.fillText(l.n, X, Y + r + 10); } }
+    // you
+    const h = HERO.car ? HERO.car.pos : HERO.pos, [hx, hy] = M(h.x, h.z), ya = HERO.car ? HERO.car.yaw : HERO.yaw;
+    g.save(); g.translate(hx, hy); g.rotate(-ya + Math.PI); g.fillStyle = HERO.col || '#fff'; g.strokeStyle = '#000'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(0, -12); g.lineTo(-8, 9); g.lineTo(0, 5); g.lineTo(8, 9); g.closePath(); g.fill(); g.stroke(); g.restore();
+    g.font = '800 11px system-ui'; g.fillStyle = '#fff'; g.fillText('YOU', hx, hy + 20);
+  };
+  draw();
+  cv.addEventListener('pointerdown', ev => {
+    const b = cv.getBoundingClientRect(), mx = (ev.clientX - b.left) * S / b.width, my = (ev.clientY - b.top) * S / b.height;
+    let best = null, bd = 30; for (const l of L) { const [X, Y] = M(l.x, l.z), dd = Math.hypot(X - mx, Y - my); if (dd < bd) { bd = dd; best = l; } }
+    if (best) { LMK.wp = best; draw(); setTimeout(lmkMapClose, 350); if (typeof hint === 'function') hint('📍 Follow the arrow to ' + best.n); }
+    else { const x = cx + (mx - S / 2) / k, z = cz + (my - S / 2) / k; LMK.wp = { k:'pin', n:'Your pin', x, z }; draw(); setTimeout(lmkMapClose, 350); }
+  });
+}
+function lmkMapClose() { LMK.open = false; const d = $('lmkMap'); if (d) d.remove(); if (G.state === 'paused' && LMK.was === 'play') { G.state = 'play'; if (!TOUCH && canvas.requestPointerLock) try { canvas.requestPointerLock(); } catch (e) {} } }
+addEventListener('keydown', e => { if (e.target && /INPUT/.test(e.target.tagName)) return; if (e.code === 'KeyM' && (G.state === 'play' || LMK.open)) { e.preventDefault(); lmkMap(); } });
+// a 🗺 button under the minimap (works on iPad and with a mouse)
+setInterval(() => {
+  let b = $('lmkB'); const on = G.state === 'play';
+  if (!b) { b = document.createElement('button'); b.id = 'lmkB'; b.textContent = '🗺 Map'; b.style.cssText = 'position:fixed;z-index:8;left:calc(14px + env(safe-area-inset-left));font:800 14px system-ui;padding:7px 12px;border-radius:12px;border:1px solid #fff6;background:rgba(10,14,30,.7);color:#fff';
+    b.onclick = e => { e.stopPropagation(); lmkMap(); }; document.body.appendChild(b); }
+  const r = $('radar'); if (r) { const rb = r.getBoundingClientRect(); b.style.top = (rb.bottom + 8) + 'px'; b.style.left = (rb.left + rb.width / 2 - 40) + 'px'; }
+  b.hidden = !on;
+}, 400);
+{ const _rd = radarDraw; radarDraw = function () { _rd.apply(this, arguments); try { lmkSignTick(); if (LMK.wp) { /* a pin on the minimap too */ } } catch (e) {} }; }
+
+/* ================= going inside buildings: walk up to the front of any building and press E (✋ on iPad).
+   Inside is a room (apartment, shop or office, picked by the building) with furniture and something to find.
+   The rooms are built once far outside the city; going in moves you there, the door brings you back. ================= */
+const INT = { blds:[], rooms:[], inside:null, built:false, looted:new Set() };
+const INT_ORG = { x:0, z:0, ok:false };
+// somewhere empty inside the map (the game keeps you inside its edges): no buildings, flat ground
+function intFindSpot() {
+  if (INT_ORG.ok) return; const L = WORLD.half - 120;
+  for (let tries = 0; tries < 400; tries++) { const x = (Math.random() * 2 - 1) * L, z = (Math.random() * 2 - 1) * L;
+    if (x > WORLD.seaX - 250) continue; let clear = true; const f0 = floorY(x, z);
+    for (const b of COL.boxes) if (b.x1 > x - 140 && b.x0 < x + 140 && b.z1 > z - 30 && b.z0 < z + 30) { clear = false; break; }
+    if (!clear) continue; let flat = true; for (let dx = -130; dx <= 130; dx += 26) for (const dz of [-20, 0, 20]) if (Math.abs(floorY(x + dx, z + dz) - f0) > .6) flat = false;
+    if (!flat) continue; INT_ORG.x = x; INT_ORG.z = z; INT_ORG.y = f0; INT_ORG.ok = true; return; }
+}
+{
+  const _fy = floorY;
+  floorY = function (x, z) { if (INT_ORG.ok && INT.built && Math.abs(z - INT_ORG.z) < 8 && Math.abs(x - INT_ORG.x) < 120) return INT_ORG.y; return _fy(x, z); };
+}
+function intBox(g, mat, w, h, d, x, y, z, solid) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y + h / 2, z); m.castShadow = m.receiveShadow = true; g.add(m);
+  if (solid) colAdd(x - w / 2, x + w / 2, z - d / 2, z + d / 2, INT_ORG.y + y + h, 'int');
+  return m;
+}
+function intBuild() {
+  if (INT.built) return; intFindSpot(); if (!INT_ORG.ok) return; INT.built = true;
+  const M = (c, map, rep) => new THREE.MeshStandardMaterial({ color:c, roughness:.85, map:map ? ptex(map, rep || 1) : null });
+  const wallM = M(0xe8dccb, 'plaster', 2), floorM = M(0xa0724a, 'planks', 3), tileM = M(0xd8d8d8, 'tiles', 4), ceilM = M(0xf2efe8);
+  const wood = M(0x6b4a2e, 'planks', 1), fabric = M(0x3a5a8a), fabric2 = M(0x8a3a4a), metal = new THREE.MeshStandardMaterial({ color:0x9aa3ad, roughness:.35, metalness:.6 }), black = M(0x16181c), white = M(0xf4f4f4), green = M(0x2f7a3a);
+  const kinds = ['flat', 'shop', 'office'];
+  kinds.forEach((kind, i) => {
+    const ox = INT_ORG.x + (i - 1) * 40, oz = INT_ORG.z, W = 16, D = 12, H = 3.6, g = new THREE.Group(); g.position.y = INT_ORG.y; scene.add(g);
+    // floor, ceiling, four walls (a gap in the front wall for the door)
+    const fl = new THREE.Mesh(new THREE.PlaneGeometry(W, D), kind === 'shop' ? tileM : kind === 'office' ? M(0x55606e, 'concrete', 3) : floorM); fl.rotation.x = -Math.PI / 2; fl.position.set(ox, .01, oz); fl.receiveShadow = true; g.add(fl);
+    const ce = new THREE.Mesh(new THREE.PlaneGeometry(W, D), ceilM); ce.rotation.x = Math.PI / 2; ce.position.set(ox, H, oz); g.add(ce);
+    intBox(g, wallM, W, H, .3, ox, 0, oz - D / 2, true);                       // back
+    intBox(g, wallM, .3, H, D, ox - W / 2, 0, oz, true); intBox(g, wallM, .3, H, D, ox + W / 2, 0, oz, true);
+    intBox(g, wallM, W / 2 - 1, H, .3, ox - W / 4 - .5, 0, oz + D / 2, true); intBox(g, wallM, W / 2 - 1, H, .3, ox + W / 4 + .5, 0, oz + D / 2, true);
+    intBox(g, wallM, 2, H - 2.4, .3, ox, 2.4, oz + D / 2, false);
+    // the way out: a glowing door frame
+    const door = intBox(g, new THREE.MeshStandardMaterial({ color:0x2a1a10, emissive:0x3a2a10 }), 2, 2.4, .1, ox, 0, oz + D / 2 + .25, false);
+    colAdd(ox - 1, ox + 1, oz + D / 2 + .2, oz + D / 2 + .6, INT_ORG.y + 3, 'int');
+    // lights
+    for (const lx of [-W / 4, W / 4]) { const L = new THREE.PointLight(0xffe2b8, 1.1, 14, 1.6); L.position.set(ox + lx, H - .3, oz); g.add(L); intBox(g, new THREE.MeshBasicMaterial({ color:0xfff3d6 }), .9, .06, .9, ox + lx, H - .07, oz, false); }
+    // furniture
+    if (kind === 'flat') {
+      intBox(g, fabric, 3.2, .8, 1, ox - 4, 0, oz - D / 2 + 1.2, true); intBox(g, fabric, 3.2, .9, .3, ox - 4, .4, oz - D / 2 + .75, false);   // sofa
+      intBox(g, wood, 1.6, .45, .9, ox - 4, 0, oz - 2.6, true);                                                                             // coffee table
+      intBox(g, black, 2.2, 1.2, .1, ox - 4, 1.1, oz + 1.2, false); intBox(g, wood, 2.4, .6, .5, ox - 4, 0, oz + 1.4, true);                 // TV + stand
+      intBox(g, white, 2.2, .5, 3, ox + 5, 0, oz - D / 2 + 2, true); intBox(g, fabric2, 2.2, .2, 2.4, ox + 5, .5, oz - D / 2 + 2.3, false);  // bed
+      intBox(g, wood, 3.4, .95, .7, ox + 4.5, 0, oz + D / 2 - 1.2, true);                                                                   // kitchen counter
+      intBox(g, green, .5, 1.3, .5, ox - 7, 0, oz + D / 2 - 1, true);                                                                      // plant
+    } else if (kind === 'shop') {
+      for (const sx of [-5, -1.5, 2]) { intBox(g, metal, 2.6, 1.8, .6, ox + sx, 0, oz - 1, true);                                           // shelves full of stuff
+        for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) intBox(g, M([0xff5a3d, 0x3ddc84, 0x4ea1ff, 0xffd23f][(r + c) % 4]), .45, .35, .35, ox + sx - .9 + c * .6, .3 + r * .55, oz - 1, false); }
+      intBox(g, wood, 3, 1, .8, ox + 5, 0, oz + 2.5, true); intBox(g, black, .5, .4, .4, ox + 5.6, 1, oz + 2.5, false);                    // till
+      intBox(g, white, 1.4, 2, .9, ox - 6.8, 0, oz - D / 2 + .8, true);                                                                    // fridge
+    } else {
+      for (const dx of [-5, 0, 5]) for (const dz of [-2.5, 1.5]) { intBox(g, wood, 1.8, .75, .9, ox + dx, 0, oz + dz, true); intBox(g, black, .7, .45, .05, ox + dx, .75, oz + dz - .2, false); intBox(g, fabric, .55, .5, .55, ox + dx, 0, oz + dz + .8, false); }
+      intBox(g, metal, 1, 1.9, .6, ox + 7.2, 0, oz - D / 2 + .7, true); intBox(g, green, .5, 1.3, .5, ox - 7.2, 0, oz - D / 2 + .8, true);
+    }
+    INT.rooms.push({ kind, ox, oz, W, D, door:{ x:ox, z:oz + D / 2 - 1.2 }, g });
+  });
+}
+function intLootMesh(R) {
+  if (R.loot) { R.loot.removeFromParent(); R.loot = null; }
+  const m = new THREE.Mesh(new THREE.BoxGeometry(.5, .3, .35), new THREE.MeshStandardMaterial({ color:0x3ddc84, emissive:0x1a6a3a }));
+  const spots = R.kind === 'flat' ? [[-4, -2.6, .5], [5, -4, .75], [4.5, 4.8, 1]] : R.kind === 'shop' ? [[5, 2.5, 1.05], [-6.8, -5, .1]] : [[-5, -2.5, .8], [5, 1.5, .8], [7.2, -5.3, 1.95]];
+  const s = spots[(Math.random() * spots.length) | 0]; m.position.set(R.ox + s[0], INT_ORG.y + s[2] + .15, R.oz + s[1]); scene.add(m); R.loot = m;
+}
+function intEnter(b, idx) {
+  intBuild(); if (!INT.built) { toast('Can\'t go in here right now'); return; }
+  const R = INT.rooms[idx % INT.rooms.length];
+  INT.inside = { R, back:{ x:b.ox, z:b.oz, yaw:b.face }, idx };
+  HERO.pos.set(R.door.x, INT_ORG.y, R.door.z - 4.5); HERO.yaw = Math.PI; HERO.vel && HERO.vel.set(0, 0, 0); CAM.yaw = 0;
+  if (!INT.looted.has(idx)) intLootMesh(R); else if (R.loot) { R.loot.removeFromParent(); R.loot = null; }
+  toast(R.kind === 'flat' ? '🏠 You went inside an apartment' : R.kind === 'shop' ? '🛒 You went inside a shop' : '🏢 You went inside an office');
+}
+function intLeave() {
+  const I = INT.inside; if (!I) return; INT.inside = null;
+  HERO.pos.set(I.back.x, floorY(I.back.x, I.back.z), I.back.z); HERO.yaw = I.back.yaw; CAM.yaw = I.back.yaw + Math.PI;
+  if (I.R.loot) { I.R.loot.removeFromParent(); I.R.loot = null; }
+}
+function intTick() {
+  const h = HERO; if (G.state !== 'play' || !h.c || h.dead) return;
+  if (INT.inside) {
+    const I = INT.inside, R = I.R;
+    if (R.loot) { R.loot.rotation.y += .05; if (Math.hypot(h.pos.x - R.loot.position.x, h.pos.z - R.loot.position.z) < 1.3) {
+      const got = Math.round(rnd(60, 400)); h.cash = (h.cash || 0) + got; INT.looted.add(I.idx); R.loot.removeFromParent(); R.loot = null; toast('💵 Found $' + got + ' (stash it at your garage)'); if (typeof sfx === 'function') try { sfx('cash'); } catch (e) {} } }
+    if (Math.hypot(h.pos.x - R.door.x, h.pos.z - R.door.z) < 1.8) { showPrompt('🚪 Go back outside' + (TOUCH ? '' : ' (E)'), 'int'); if (pressed('KeyE')) { hidePrompt('int'); intLeave(); } }
+    else hidePrompt('int');
+    if (h.car || Math.abs(h.pos.z - INT_ORG.z) > 30) INT.inside = null;   // somehow left (respawn, mission teleport)
+    return;
+  }
+  if (h.car || (typeof PROMPT !== 'undefined' && PROMPT.who && PROMPT.who !== 'int' && !$('prompt').hidden)) { hidePrompt('int'); return; }
+  // standing right against the wall of a building (any side): you can go in
+  if (performance.now() - (INT.scanT || 0) > 200) { INT.scanT = performance.now(); INT.near = null;
+    for (let i = 0; i < COL.boxes.length; i++) { const b = COL.boxes[i]; if (b.tag !== 'bld' || b.y1 < 6 || h.pos.y > 1.5) continue;
+      const cx = clamp(h.pos.x, b.x0, b.x1), cz = clamp(h.pos.z, b.z0, b.z1), d = Math.hypot(h.pos.x - cx, h.pos.z - cz); if (d > 1.4) continue;
+      const nx = h.pos.x - cx, nz = h.pos.z - cz, L = Math.hypot(nx, nz) || 1;   // the outside spot to come back to
+      INT.near = { i, ox:cx + nx / L * 1.6, oz:cz + nz / L * 1.6, face:Math.atan2(nx, nz) }; break; } }
+  const best = INT.near, bi = best ? best.i : -1;
+  if (best) { showPrompt('🚪 Go inside' + (TOUCH ? ' (tap ✋)' : ' (E)'), 'int'); if (pressed('KeyE')) { hidePrompt('int'); intEnter(best, bi); } }
+  else hidePrompt('int');
+}
+{ const _ht = hudTick; hudTick = function (dt) { const r = _ht.apply(this, arguments); try { intTick(); } catch (e) {} return r; }; }
+// inside, the camera stays within the room's walls
+{ const _ct = camTick; camTick = function (dt) { const r = _ct.apply(this, arguments);
+  const I = INT.inside; if (I) { const R = I.R, p = camera.position, y0 = INT_ORG.y;
+    const cx = clamp(p.x, R.ox - R.W / 2 + .4, R.ox + R.W / 2 - .4), cz = clamp(p.z, R.oz - R.D / 2 + .4, R.oz + R.D / 2 - .4), cy = clamp(p.y, y0 + .5, y0 + 3.3);
+    if (cx !== p.x || cz !== p.z || cy !== p.y) { p.set(cx, cy, cz); const h = HERO.pos; camera.lookAt(h.x, h.y + 1.4, h.z); } }
+  return r; }; }
+
 </script>
 <!--SOCIAL-START-->
 <script>
@@ -9241,7 +9446,7 @@ function winCut() {
     if (!src) { let best = 0; document.querySelectorAll('canvas').forEach(c => { const a = c.width * c.height; if (a > best && c.offsetParent !== null) { best = a; src = c; } }); }
     if (!src) return null;
     if (!SHOT.cv) { SHOT.cv = document.createElement('canvas'); SHOT.g = SHOT.cv.getContext('2d'); }
-    const w = 400, h = Math.max(120, Math.round(w * (src.height || 9) / (src.width || 16)));
+    const w = 320, h = Math.max(100, Math.round(w * (src.height || 9) / (src.width || 16)));   // small pictures, many per second = smooth
     if (SHOT.cv.width !== w || SHOT.cv.height !== h) { SHOT.cv.width = w; SHOT.cv.height = h; }
     return src;
   }
@@ -9249,11 +9454,11 @@ function winCut() {
     const viewing = LIVE.ch && LIVE.ok && LIVE.viewT && Date.now() - LIVE.viewT < 6000;
     if (!viewing) { SHOT.want = false; return; }
     shotHook(); const src = shotSize(); if (!src) return;
-    if (SHOT.got) { SHOT.got = false; SHOT.want = false; try { LIVE.ch.send({ type:'broadcast', event:'img', payload:{ d:SHOT.cv.toDataURL('image/jpeg', .5), g:GAME } }); } catch (e) {} SHOT.last = Date.now(); return; }
-    if (Date.now() - SHOT.last < 320) return;
+    if (SHOT.got) { SHOT.got = false; SHOT.want = false; try { LIVE.ch.send({ type:'broadcast', event:'img', payload:{ d:SHOT.cv.toDataURL('image/jpeg', .38), g:GAME } }); } catch (e) {} SHOT.last = Date.now(); return; }
+    if (Date.now() - SHOT.last < 110) return;   // about 8 pictures a second
     if (SHOT.hooked) { SHOT.want = true; if (Date.now() - SHOT.last > 2000) { try { SHOT.g.drawImage(src, 0, 0, SHOT.cv.width, SHOT.cv.height); SHOT.got = true; } catch (e) {} } }   // the game isn't drawing (menu, paused): take the page's canvas as it is
     else { try { SHOT.g.drawImage(src, 0, 0, SHOT.cv.width, SHOT.cv.height); SHOT.got = true; } catch (e) {} }
-  }, 60);
+  }, 30);
   // a nudge from the admin: check for commands right now instead of waiting up to 45 seconds
   let nudge = null;
   setInterval(async () => { const u = SOC.user && SOC.user.id; if (!u || (nudge && nudge.u === u)) return; try { const c = await cli(); if (nudge) try { nudge.ch.unsubscribe(); } catch (e) {} const ch = c.channel('kru-' + u); ch.on('broadcast', { event:'poll' }, () => poll()); ch.subscribe(); nudge = { u, ch }; } catch (e) {} }, 2000);
@@ -9319,7 +9524,7 @@ function winCut() {
     let big = false; box.querySelector('[data-big]').onclick = () => { big = !big; box.style.width = big ? 'min(960px,96vw)' : 'min(460px,92vw)'; };
     const ch = c.channel('krw-' + cmdId, { config:{ broadcast:{ self:false } } });
     let lastImg = 0, lastS = 0;
-    ch.on('broadcast', { event:'img' }, m => { const d = m.payload && m.payload.d; if (!d) return; img.src = d; img.style.display = 'block'; st.style.display = 'none'; lastImg = Date.now(); });
+    ch.on('broadcast', { event:'img' }, m => { const d = m.payload && m.payload.d; if (!d) return; if (img.__busy) { img.__next = d; return; } img.__busy = true; img.onload = img.onerror = () => { img.__busy = false; if (img.__next) { const n = img.__next; img.__next = null; img.__busy = true; img.src = n; } }; img.src = d; img.style.display = 'block'; st.style.display = 'none'; lastImg = Date.now(); });
     ch.on('broadcast', { event:'s' }, m => { lastS = Date.now(); const p = m.payload || {}; info.textContent = '🎮 ' + (p.game || '?') + (p.hidden ? ' · their game is in the background' : '') + (p.money ? ' · ' + Object.entries(p.money).map(([k, v]) => k + ' ' + Math.round(v)).join(' · ') : ''); });
     ch.subscribe();
     const kick = c.channel('kru-' + uid); kick.subscribe(s => { if (s === 'SUBSCRIBED') kick.send({ type:'broadcast', event:'poll', payload:{} }); });
