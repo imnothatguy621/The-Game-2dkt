@@ -43,14 +43,24 @@ sky.renderOrder = -10; sky.scale.setScalar(camera.far * .9); sky.frustumCulled =
 scene.fog = new THREE.Fog(0xf2a07a, SET.q >= 2 ? 260 : 200, SET.q >= 2 ? 1500 : 950);
 const hemi = new THREE.HemisphereLight(0xffd7b8, 0x4a3a6a, .75); scene.add(hemi);
 const sunL = new THREE.DirectionalLight(0xffc48a, 2.1); sunL.position.copy(SUN).multiplyScalar(300); scene.add(sunL); scene.add(sunL.target);
-if (renderer.shadowMap.enabled) { sunL.castShadow = true; const s = sunL.shadow; s.mapSize.set(SET.q >= 2 ? 2048 : 1024, SET.q >= 2 ? 2048 : 1024); s.camera.left = s.camera.bottom = SET.q >= 2 ? -110 : -60; s.camera.right = s.camera.top = SET.q >= 2 ? 110 : 60; s.camera.far = 900; s.bias = -.0006; s.normalBias = .04; }
+if (renderer.shadowMap.enabled) { sunL.castShadow = true; const s = sunL.shadow; s.mapSize.set(SET.q >= 2 ? 2048 : 1024, SET.q >= 2 ? 2048 : 1024); s.camera.left = s.camera.bottom = SET.q >= 2 ? -110 : -60; s.camera.right = s.camera.top = SET.q >= 2 ? 110 : 60; s.camera.far = 900; s.bias = -.0012; s.normalBias = .14; }
 // bloom for the neon signs and headlights
 let COMP = null;
 function setupPost() {
   if (SET.q < 1 || !THREE.EffectComposer) return;
   // the scene is drawn into a multisampled target (4x anti-aliasing) so edges stay smooth even with bloom on
   try { const gl2 = renderer.capabilities.isWebGL2, rt = gl2 && THREE.WebGLMultisampleRenderTarget ? new THREE.WebGLMultisampleRenderTarget(innerWidth, innerHeight, { minFilter:THREE.LinearFilter, magFilter:THREE.LinearFilter, format:THREE.RGBAFormat }) : undefined; if (rt) rt.samples = SET.q >= 2 ? 4 : 2;
-    COMP = new THREE.EffectComposer(renderer, rt); COMP.addPass(new THREE.RenderPass(scene, camera)); const b = new THREE.UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), .55, .5, .95); COMP.addPass(b); COMP.bloom = b; } catch (e) { COMP = null; }
+    COMP = new THREE.EffectComposer(renderer, rt); COMP.addPass(new THREE.RenderPass(scene, camera)); const b = new THREE.UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), .55, .5, .95); COMP.addPass(b); COMP.bloom = b;
+    // colour grading: a touch more colour and contrast, warm light and cool shadows, darker corners (like a film camera)
+    if (THREE.ShaderPass) { const gp = new THREE.ShaderPass({ uniforms:{ tDiffuse:{ value:null }, uAmt:{ value:1 } }, vertexShader:'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      fragmentShader:`uniform sampler2D tDiffuse; uniform float uAmt; varying vec2 vUv;
+        void main(){ vec4 t = texture2D(tDiffuse, vUv); vec3 c = t.rgb; float l = dot(c, vec3(.2126, .7152, .0722));
+          vec3 g = mix(vec3(l), c, 1.14);                                         // saturation
+          g = mix(g, g * vec3(.93, 1., 1.08), (1. - smoothstep(.0, .35, l)) * .6);  // cool shadows
+          g = mix(g, g * vec3(1.06, 1.0, .93), smoothstep(.45, 1., l) * .5);       // warm highlights
+          g = (g - .5) * 1.06 + .5;                                               // contrast
+          vec2 d = vUv - .5; g *= 1. - dot(d, d) * .55;                           // vignette
+          gl_FragColor = vec4(mix(c, max(g, 0.), uAmt), t.a); }` }); COMP.addPass(gp); COMP.grade = gp; } } catch (e) { COMP = null; }
 }
 // sharpness: full resolution up to 2x (1.6x on Balanced), lowered a little only while the device is struggling
 const DYN = { max:Math.min(devicePixelRatio || 1, SET.q >= 2 ? 2 : SET.q === 1 ? 1.6 : 1), pr:0, acc:0, n:0, t:0 }; DYN.pr = DYN.max;

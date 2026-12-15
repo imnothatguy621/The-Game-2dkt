@@ -77,21 +77,34 @@
     addEventListener('load', function () { setTimeout(check, 1500); });
   } catch (e) {}
 })();
-/* the offline helper says a newer version just finished downloading: offer to switch to it */
+/* updates are required: when a new version is out, everyone moves to it (a short notice, then the page reloads) */
 (function () {
-  try { if (!navigator.serviceWorker) return;
-    navigator.serviceWorker.addEventListener('message', function (e) {
-      if (!e.data || e.data.t !== 'kr-updated' || document.getElementById('krUpd')) return;
-      var d = document.createElement('div'); d.id = 'krUpd';
-      d.style.cssText = 'position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:100004;background:#2f7cff;color:#fff;font:800 15px system-ui,sans-serif;padding:10px 16px;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.4);cursor:pointer';
-      d.textContent = '✨ A new version is ready. Tap to update'; d.onclick = function () { location.reload(); };
-      (document.body || document.documentElement).appendChild(d);
-    });
-  } catch (e) {}
+  function go() {
+    if (document.getElementById('krUpd')) return;
+    var d = document.createElement('div'); d.id = 'krUpd';
+    d.style.cssText = 'position:fixed;inset:0;z-index:100006;background:rgba(10,14,30,.94);color:#fff;font:800 20px system-ui,sans-serif;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px';
+    d.innerHTML = '✨ Updating to the new version…<br><small style="font-weight:600;font-size:14px;opacity:.8">Your saved progress is kept</small>';
+    (document.body || document.documentElement).appendChild(d);
+    setTimeout(function () { location.reload(); }, 2500);
+  }
+  try { if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', function (e) { if (e.data && e.data.t === 'kr-updated') go(); }); } catch (e) {}
+  // also check every few minutes (and when you come back to the tab) whether a newer version has been put online
+  var first = null, busy = false;
+  function check() {
+    if (busy || navigator.onLine === false) return; busy = true;
+    fetch('/sw.js', { cache:'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
+      busy = false; var m = /VERSION\s*=\s*'([^']+)'/.exec(t || ''); if (!m) return;
+      if (first === null) { first = m[1]; return; }
+      if (m[1] !== first) { try { navigator.serviceWorker && navigator.serviceWorker.getRegistration().then(function (g) { g && g.update(); }); } catch (e) {} go(); }
+    }).catch(function () { busy = false; });
+  }
+  setTimeout(check, 4000); setInterval(check, 180000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) check(); });
 })();
 
 </script>
 <!--LITE-END-->
+
 
 
 

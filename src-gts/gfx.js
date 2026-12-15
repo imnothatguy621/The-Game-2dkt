@@ -13,7 +13,7 @@ function canvasTex(w, h, draw, srgb) { const cv = document.createElement('canvas
 function makeEnv() {
   // a painted sunset panorama (sky on top, dark city skyline in the middle, ground below), turned into reflections
   try { const t = canvasTex(512, 256, (g, w, h) => {
-      const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#4a5a92'); gr.addColorStop(.32, '#a888ac'); gr.addColorStop(.47, '#e0a880'); gr.addColorStop(.5, '#6a5a70'); gr.addColorStop(.56, '#3a3240'); gr.addColorStop(1, '#2a2630'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+      const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#4a5a92'); gr.addColorStop(.32, '#a888ac'); gr.addColorStop(.47, '#f0b48a'); gr.addColorStop(.5, '#b08a8c'); gr.addColorStop(.56, '#5a4a5e'); gr.addColorStop(1, '#2a2630'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
       g.fillStyle = 'rgba(40,32,52,.9)'; for (let x = 0; x < w; x += 6 + Math.random() * 10) { const bh = 6 + Math.random() * 26; g.fillRect(x, h * .5 - bh, 5 + Math.random() * 8, bh); }
       const sx = w * .62, sy = h * .4, sg = g.createRadialGradient(sx, sy, 0, sx, sy, 40); sg.addColorStop(0, 'rgba(255,240,210,1)'); sg.addColorStop(1, 'rgba(255,200,140,0)'); g.fillStyle = sg; g.fillRect(sx - 40, sy - 40, 80, 80);
     }, true);
@@ -212,7 +212,7 @@ function facadeMat() {
       vFC = (modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.)).xyz; vFS = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));`);
     sh.fragmentShader = 'uniform sampler2D tBrick, tPlas, tConc; varying vec4 vSt; varying vec3 vFW; varying vec3 vFN; varying vec3 vFC; varying vec3 vFS;\nfloat fh1(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }\n' + sh.fragmentShader
       .replace('#include <map_fragment>', `
-        vec3 N = normalize(vFN); float y = vFW.y - .2; float glass = 0., lit = 0., frame = 0.;
+        vec3 N = normalize(vFN); float y = vFW.y - .2; float glass = 0., lit = 0., frame = 0.; vec3 gRoom = vec3(.03, .04, .05); float gShop = 0.; vec3 gShopC = vec3(1.);
         vec3 wallC;
         if (N.y > .6) { wallC = pow(texture2D(tConc, vFW.xz * .15).rgb, vec3(2.2)) * vec3(.32, .31, .3); }   // flat roof
         else {
@@ -224,25 +224,33 @@ function facadeMat() {
           // windows: a frame round each pane, the pane is glass
           float ww = mix(.5, .86, tall), wh = mix(.52, .82, tall);
           // soft edges sized to the pixel, and far away the pattern melts into its average (no shimmering)
-          vec2 fw = fwidth(vec2(u / cw, y / fh)) + 1e-4; float far = smoothstep(.12, .4, max(fw.x, fw.y));
+          float cd = length(vFW - cameraPosition); vec2 fw = vec2(cd * .0011 / cw, cd * .0011 / fh) + 1e-4; float far = smoothstep(.12, .4, max(fw.x, fw.y));   // pixel size from the distance (steadier than fwidth on some GPUs)
           float inX = 1. - smoothstep(ww * .5 - fw.x, ww * .5 + fw.x, abs(cx - .5)), inY = 1. - smoothstep(wh * .5 - fw.y, wh * .5 + fw.y, abs(fy - .56));
           float fX = 1. - smoothstep(ww * .5 + .05 - fw.x, ww * .5 + .05 + fw.x, abs(cx - .5)), fY = 1. - smoothstep(wh * .5 + .06 - fw.y, wh * .5 + .06 + fw.y, abs(fy - .56));
           glass = mix(inX * inY, ww * wh * .9, far); frame = mix(fX * fY * (1. - inX * inY), .1, far);
           // ledges between floors
           float ledge = (1. - step(.06, fy)) * (1. - far); wallC *= 1. - ledge * .35;
           // shop fronts at street level, with a dark band for the signs above
-          if (y < fh * 1.25) { float sx = fract(u / 6.5); glass = step(.6, y) * step(y, 3.3) * (1. - step(.46, abs(sx - .5))); frame = (1. - glass) * step(y, 3.5) * (1. - step(.49, abs(sx - .5))); if (y > 3.5 && y < 4.4) wallC = vec3(.04, .04, .05); }
+          if (y < fh * 1.25) { float sx = fract(u / 6.5), shop = floor(u / 6.5); glass = step(.6, y) * step(y, 3.3) * (1. - step(.46, abs(sx - .5))); gShop = glass * step(.3, fh1(vec3(shop, vSt.w * 13., 2.))); gShopC = mix(vec3(1., .8, .55), vec3(.7, .9, 1.), step(.7, fh1(vec3(shop, 5., vSt.x * 17.)))); frame = (1. - glass) * step(y, 3.5) * (1. - step(.49, abs(sx - .5))); if (y > 3.5 && y < 4.4) wallC = vec3(.04, .04, .05); }
           // the very top of the wall: a cornice
           float topY = vFC.y + vFS.y * .5 - .2; if (y > topY - .9 - .2) { wallC = mix(wallC, vec3(.55, .53, .5) * .5, .7); glass = 0.; frame = 0.; }
           wallC *= mix(.6, 1., smoothstep(0., 2.5, y));        // darker where it meets the street
-          lit = glass * step(.88, fh1(vec3(fl, col, vSt.w * 91.))) * step(fh * 1.25, y) * (1. - far * .6);
+          float rnd = fh1(vec3(fl, col, vSt.w * 91.));
+          lit = glass * step(.74, rnd) * step(fh * 1.25, y) * (1. - far * .6);
+          // a room behind each window: its own wall colour, a darker floor, a lighter ceiling and sometimes half-drawn blinds
+          float r2 = fh1(vec3(col, fl * 1.7, vSt.x * 53.)), r3 = fh1(vec3(fl * 3.1, col * .7, 7.));
+          vec3 room = mix(vec3(.22, .17, .13), vec3(.13, .16, .2), r2) * (.5 + r3 * .9);
+          room *= mix(.55, 1.25, smoothstep(.25, .9, fy));                       // ceiling brighter than floor
+          float blind = step(.72, r3) * step(1. - (r2 * .5 + .2), fy);           // blinds pulled down part way
+          room = mix(room, vec3(.16, .145, .12), blind * .7);
+          gRoom = mix(room, vec3(.12, .15, .19), tall * .5);
         }
-        vec3 glassC = mix(vec3(.025, .035, .05), vec3(.06, .075, .09), vSt.y);
+        vec3 glassC = gRoom;
         diffuseColor.rgb = mix(mix(wallC, vec3(.75, .74, .72) * .45, frame), glassC, glass);
-        float gGlass = glass, gLit = lit;`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(.86, .06, gGlass);')
-      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor = gGlass * .9;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += vec3(1., .66, .34) * .45 * gLit;');
+        float gGlass = glass, gLit = lit, gS = gShop; vec3 gSC = gShopC;`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(.86, .12, gGlass);')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor = gGlass * .12;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += mix(vec3(1., .66, .34), vec3(.75, .85, 1.), step(.93, fract(gLit * 7.31 + vFW.y * .01))) * .6 * gLit + gSC * gS * (.22 + .3 * smoothstep(.6, 3., vFW.y)) * (1. - .55 * step(.82, fract(vFW.y * 1.4))) * (.7 + .3 * fh1(floor(vFW * .9)));');
   };
   m.extensions = { derivatives:true }; m.customProgramCacheKey = () => 'gtsFacade'; return m;
 }
