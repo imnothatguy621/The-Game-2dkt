@@ -49,3 +49,6 @@ gts.glb   for GTS: "City Kit (Commercial)" 2.1 and "City Kit (Roads)" 2.2 by Ken
 GTS people (people/h-male*.glb, h-female*.glb, h-anims2.glb): Quaternius "Universal Animation Library" and
 "Universal Animation Library 2" (mannequins + animations), CC0 1.0. https://quaternius.com - via opengameart.org.
 Simplified for crowds with meshoptimizer; clothes, faces and hair are added in the game's code.
+
+qchars/*.glb "Ultimate Animated Character Pack" by Quaternius (quaternius.com), CC0 1.0 (public domain)
+          https://opengameart.org/content/animated-characters-pack  (26 characters converted from FBX to glTF and quantized; q-anims.glb holds the shared animations)

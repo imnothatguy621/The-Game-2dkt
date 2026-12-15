@@ -9,7 +9,7 @@ def walk(d):
             out.append('/' + os.path.relpath(os.path.join(root, f), R).replace(os.sep, '/'))
     return sorted(out)
 dd = walk('models/deadeye')
-gts_only = lambda p: p.startswith('/models/deadeye/people/') or p == '/models/deadeye/gts.glb'
+gts_only = lambda p: p.startswith('/models/deadeye/people/') or p.startswith('/models/deadeye/qchars/') or p == '/models/deadeye/gts.glb'   # (qchars download when worn, not for offline)
 gts_uses = ('/models/deadeye/gts.glb', '/models/deadeye/cars.glb', '/models/deadeye/props.glb', '/models/deadeye/guns.glb')
 data = {
   'pages': ['/', '/games', '/deadeye', '/gts', '/skywarden'],

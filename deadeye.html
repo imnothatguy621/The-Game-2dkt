@@ -1,6 +1,98 @@
 <!doctype html>
 <html lang="en">
 <head>
+<!--LITE-START-->
+<script>
+/* iPad Safari zooms the whole page in when you tap a text box with writing smaller than 16px, and it stays zoomed.
+   Text boxes are 16px everywhere, so that never happens. */
+(function () { try { var st = document.createElement('style'); st.textContent = 'html{-webkit-text-size-adjust:100%;text-size-adjust:100%}input,select,textarea{font-size:16px!important}'; (document.head || document.documentElement).appendChild(st); } catch (e) {} })();
+/* Lite mode for older iPads. If a game page crashed while loading last time (usually the iPad ran out of memory),
+   the next load turns on the lightest graphics in every game. It stays on for this device;
+   the note at the top lets you switch it off again. */
+(function () {
+  try {
+    var K = 'kr_boot', now = Date.now(), page = location.pathname, ls = localStorage;
+    var q = /[?&]lite=(1|0)/.exec(location.search); if (q) ls.setItem('kr_lite', q[1]);
+    var prev = null; try { prev = JSON.parse(ls.getItem(K) || 'null'); } catch (e) {}
+    var crashed = prev && prev.p === page && now - prev.t < 300000 && !prev.ok;
+    var fresh = false;
+    if (crashed && ls.getItem('kr_lite') !== '1' && ls.getItem('kr_lite') !== '0') { ls.setItem('kr_lite', '1'); fresh = true; }
+    window.KR_LITE = ls.getItem('kr_lite') === '1';
+    // marked as "loading" until the page has run for a while; a crash leaves the mark behind
+    ls.setItem(K, JSON.stringify({ p:page, t:now }));
+    var ok = function () { try { ls.setItem(K, JSON.stringify({ p:page, t:now, ok:1 })); } catch (e) {} };
+    setTimeout(ok, 45000); addEventListener('pagehide', ok);
+    if (window.KR_LITE) addEventListener('DOMContentLoaded', function () {
+      var d = document.createElement('div');
+      d.style.cssText = 'position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:99999;background:rgba(20,24,32,.92);color:#fff;font:600 14px system-ui,sans-serif;padding:9px 14px;border-radius:12px;box-shadow:0 4px 14px rgba(0,0,0,.4);max-width:92vw;text-align:center';
+      d.innerHTML = (fresh ? 'This iPad ran out of memory, so <b>Lite mode</b> is on now. ' : '<b>Lite mode</b> is on (lighter graphics). ') + '<u style="cursor:pointer">Turn off</u> <span style="opacity:.6;margin-left:8px;cursor:pointer">✕</span>';
+      d.querySelector('u').onclick = function () { ls.setItem('kr_lite', '0'); location.reload(); };
+      d.querySelector('span').onclick = function () { d.remove(); };
+      document.body.appendChild(d); setTimeout(function () { d.remove(); }, fresh ? 15000 : 6000);
+    });
+  } catch (e) {}
+})();
+/* Loading helper: if something goes wrong or loading gets stuck, show what it was on screen,
+   so it can be read off any device (no developer tools needed). */
+(function () {
+  try {
+    var errs = [], pend = {}, done = 0, t0 = Date.now(), box = null;
+    var short = function (u) { u = String(u); return u.replace(location.origin, '').split('?')[0].slice(-60); };
+    var show = function (title) {
+      if (!document.body) return;
+      if (!box) { box = document.createElement('div'); box.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:100000;background:rgba(120,10,20,.94);color:#fff;font:13px/1.4 ui-monospace,Menlo,monospace;padding:10px 12px;border-radius:10px;max-height:45vh;overflow:auto;white-space:pre-wrap'; box.onclick = function () { box.remove(); box = null; }; document.body.appendChild(box); }
+      var p = Object.keys(pend);
+      box.textContent = title + '\n' + navigator.userAgent.replace(/.*OS ([\d_]+).*/, 'iOS $1') + ' · ' + Math.round((Date.now() - t0) / 1000) + 's · files done ' + done +
+        (p.length ? '\nStill loading: ' + p.slice(0, 6).map(short).join(', ') : '') + (errs.length ? '\nErrors:\n- ' + errs.slice(-6).join('\n- ') : '') + '\n(tap to hide)';
+    };
+    window.krDiag = show;
+    addEventListener('error', function (e) {
+      if (e.target && e.target !== window && (e.target.src || e.target.href)) errs.push('file failed: ' + short(e.target.src || e.target.href));
+      else errs.push((e.message || 'error') + (e.filename ? ' @' + short(e.filename) + ':' + e.lineno : ''));
+      show('⚠ Something went wrong');
+    }, true);
+    addEventListener('unhandledrejection', function (e) { var r = e.reason; errs.push('promise: ' + (r && (r.message || r.type) || String(r)).slice(0, 160)); show('⚠ Something went wrong'); });
+    var track = function (u) { pend[u] = 1; return function (ok) { delete pend[u]; done++; if (ok === false) { errs.push('file failed: ' + short(u)); } }; };
+    var X = XMLHttpRequest.prototype, oo = X.open, os = X.send;
+    X.open = function (m, u) { this.__u = u; return oo.apply(this, arguments); };
+    X.send = function () { var fin = track(this.__u), x = this; x.addEventListener('loadend', function () { fin(x.status > 0 && x.status < 400); }); return os.apply(this, arguments); };
+    if (window.fetch) { var of = window.fetch; window.fetch = function (r) { var u = typeof r === 'string' ? r : r && r.url, fin = track(u); return of.apply(this, arguments).then(function (res) { fin(res.ok || res.type === 'opaque'); return res; }, function (er) { fin(false); throw er; }); }; }
+    // if the page is still loading files after 40 seconds, say which ones
+    setTimeout(function () { var p = Object.keys(pend).filter(function (u) { return !/supabase|realtime|\/api\//.test(u); }); if (p.length || errs.length) show('⏳ Loading is taking very long'); }, 40000);
+  } catch (e) {}
+})();
+/* Safari "Page Zoom" set above 100% for this site makes the whole game too big. A page can't undo that,
+   but it can notice it (the page is narrower than the screen) and say how to fix it. */
+(function () {
+  try {
+    var check = function () {
+      var land = innerWidth > innerHeight, sw = land ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
+      var z = sw / innerWidth; if (!(z > 1.12) || document.getElementById('krZoom')) return;
+      var d = document.createElement('div'); d.id = 'krZoom';
+      d.style.cssText = 'position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:100002;background:#ffd23f;color:#1a1200;font:700 15px system-ui,sans-serif;padding:10px 14px;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.4);max-width:94vw;text-align:center';
+      d.innerHTML = '🔍 Safari is zoomed in to about ' + Math.round(z * 100) + '% on this site.<br>Tap <b>aA</b> in the address bar, then the small <b>A</b> until it says <b>100%</b>. <u style="cursor:pointer;margin-left:6px">OK</u>';
+      d.querySelector('u').onclick = function () { d.remove(); };
+      document.body.appendChild(d);
+    };
+    addEventListener('load', function () { setTimeout(check, 1500); });
+  } catch (e) {}
+})();
+/* the offline helper says a newer version just finished downloading: offer to switch to it */
+(function () {
+  try { if (!navigator.serviceWorker) return;
+    navigator.serviceWorker.addEventListener('message', function (e) {
+      if (!e.data || e.data.t !== 'kr-updated' || document.getElementById('krUpd')) return;
+      var d = document.createElement('div'); d.id = 'krUpd';
+      d.style.cssText = 'position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:100004;background:#2f7cff;color:#fff;font:800 15px system-ui,sans-serif;padding:10px 16px;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.4);cursor:pointer';
+      d.textContent = '✨ A new version is ready. Tap to update'; d.onclick = function () { location.reload(); };
+      (document.body || document.documentElement).appendChild(d);
+    });
+  } catch (e) {}
+})();
+
+</script>
+<!--LITE-END-->
+
 <meta charset="utf-8">
 <script>
 // Safari with "Block All Cookies" (or some private modes) throws on localStorage/sessionStorage: use in-memory storage instead of crashing
@@ -9549,7 +9641,7 @@ function snapshot() {
 }
 function upsertEnt(m) {
   const id = M.lid(m.id); if (id === 'me') { ME.team = m.team; return; }
-  if (typeof SKIN_OF !== 'undefined' && /^([a-r]|x-[a-z]+)$/.test(m.sk || '')) SKIN_OF[m.name] = m.sk;
+  if (typeof SKIN_OF !== 'undefined' && /^([a-r]|x-[a-z]+|q-[a-z-]{2,30})$/.test(m.sk || '')) SKIN_OF[m.name] = m.sk;
   let e = M.ents.get(id);
   if (!e) e = makeEnt(id, { name:m.name, team:m.team, col:m.col, w:m.w, camo:m.camo, alive:false, isBot:!!m.bot });
   else if (e.team !== m.team || e.name !== m.name) { e.team = m.team; e.name = m.name; disposeOp(e.av); e.av = buildOperator(G.rules.teams ? TEAM_COLS[e.team] : e.col, e.name, e.w, e.camo); }
@@ -9668,7 +9760,7 @@ function hostWelcome(c, m, adm) {
       const tc = teamCounts(); const hum = [0, 0]; for (const e of M.ents.values()) if (!e.bot) hum[e.team]++;
       const team = G.rules.teams ? (hum[0] <= hum[1] ? 0 : 1) : 0;
       const name = String(m.name || 'Player').replace(/[^A-Za-z0-9_ ]/g, '').slice(0, 16) || 'Player';
-      if (typeof SKIN_OF !== 'undefined' && /^([a-r]|x-[a-z]+)$/.test(m.sk || '')) SKIN_OF[name] = m.sk;
+      if (typeof SKIN_OF !== 'undefined' && /^([a-r]|x-[a-z]+|q-[a-z-]{2,30})$/.test(m.sk || '')) SKIN_OF[name] = m.sk;
       const e = makeEnt(c.peer, { name, team, col:OP_COLS[(M.ents.size * 5) % OP_COLS.length], w:WBY[m.w] ? m.w : 'scout', camo:String(m.camo || 'none').slice(0, 10), alive:false });
       fillBots();
       c.send({ t:'welcome', you:c.peer, team, mode:G.mode, rules:G.rules, tl:G.timeLeft, hill:M.hillI, ents:[...M.ents.values()].filter(o => o !== e).map(meta), code:NET.code });
@@ -12875,6 +12967,98 @@ function xAccessories(A, k) {
 for (const k of LTD) { const X = XSKINS[k]; if (!COS.outfit.some(o => o.id === k)) COS.outfit.push({ id:k, n:X.n, r:5, p:LTD_PRICE[k], ltd:true, d:X.d }); }
 // the admin's own outfit: only admins own it (SHOP.owns), never in the shop
 if (!COS.outfit.some(o => o.id === 'x-admin')) COS.outfit.push({ id:'x-admin', n:XSKINS['x-admin'].n, r:5, p:0, admin:true, ltd:true, d:XSKINS['x-admin'].d });
+
+/* ================= Animated character outfits (Quaternius "Ultimate Animated Character Pack", CC0) =================
+   26 characters as Locker outfits. Wearing one replaces your blocky body for everyone in the match.
+   The blocky operator is still built underneath (name tag, gun, hit areas, everything the game expects);
+   its blocks are hidden and the animated character is drawn in their place, with the gun in its right hand.
+   Each character downloads only when someone in the match wears it (models/deadeye/qchars). */
+const QCH = {
+  list:[['soldier-male', 'Soldier', 900], ['soldier-female', 'Soldier (F)', 900], ['bluesoldier-male', 'Blue Ops', 900], ['bluesoldier-female', 'Blue Ops (F)', 900],
+    ['ninja-male', 'Ninja', 1200], ['ninja-female', 'Kunoichi', 1200], ['ninja-sand', 'Sand Ninja', 1200], ['knight-golden-male', 'Golden Knight', 1500], ['knight-golden-female', 'Golden Knight (F)', 1500],
+    ['cowboy-male', 'Cowboy', 1000], ['cowboy-female', 'Cowgirl', 1000], ['pirate-male', 'Pirate Captain', 1000], ['pirate-female', 'Pirate (F)', 1000], ['viking-male', 'Viking', 1100], ['viking-female', 'Shieldmaiden', 1100],
+    ['suit-male', 'Agent', 1300], ['suit-female', 'Agent (F)', 1300], ['wizard', 'Wizard', 1400], ['witch', 'Witch', 1400], ['elf', 'Elf', 900], ['goblin-male', 'Goblin', 800], ['zombie-male', 'Zombie', 800],
+    ['casual-male', 'Casual', 600], ['casual-female', 'Casual (F)', 600], ['worker-male', 'Builder', 700], ['doctor-male-young', 'Doctor', 700]],
+  model:{}, loading:{}, clips:null, clipsP:null,
+};
+const isQ = k => typeof k === 'string' && k.startsWith('q-');
+const qInGun = (m, A) => { for (let o = m; o; o = o.parent) { if (o === A.gunHolder) return true; if (o === A.root) return false; } return false; };
+// add them to the catalogue (the shop and the Locker)
+for (const [id, n, p] of QCH.list) if (!COS.outfit.some(o => o.id === 'q-' + id)) COS.outfit.push({ id:'q-' + id, n:n, r:p >= 1300 ? 4 : 3, p, d:'An animated character (Quaternius)', q:true });
+
+function qLoad(k) {
+  if (QCH.model[k] || QCH.loading[k]) return QCH.loading[k];
+  const L = new THREE.GLTFLoader();
+  if (!QCH.clipsP) QCH.clipsP = new Promise(res => L.load(ASSETS.base + 'qchars/q-anims.glb', g => { QCH.clips = g.animations; res(); }, null, () => res()));
+  return QCH.loading[k] = new Promise(res => L.load(ASSETS.base + 'qchars/' + k + '.glb', async g => {
+    await QCH.clipsP;
+    const s = g.scene; const b = new THREE.Box3().setFromObject(s), h = b.max.y - b.min.y || 1;
+    s.userData.scale = 1.85 / h; s.userData.lift = -b.min.y;
+    s.traverse(o => { if (o.isMesh) { o.geometry.userData.keep = true; o.castShadow = SET.shadows; o.frustumCulled = false; for (const m of [].concat(o.material)) { m.roughness = .85; m.metalness = 0; } } });
+    QCH.model[k] = s; res(s);
+    qRefresh(k);
+  }, null, () => res(null)));
+}
+// a character finished downloading: rebuild everyone who wears it (and the Locker pictures)
+function qRefresh(k) {
+  for (const e of M.ents.values()) { if (skinFor(e.name, e.col) !== k || !e.av || e.av.q) continue; const old = e.av; e.av = buildOperator(G.rules.teams ? TEAM_COLS[e.team] : e.col, e.name, e.w, e.camo); e.av.root.visible = old.root.visible; disposeOp(old); }
+  if (typeof TP !== 'undefined' && TP.av && !TP.av.q && SKIN_OF[PROG.name()] === k) TP.key = '';   // your own third-person body rebuilds next frame
+  for (const key in COSPIC.cache) if (key === 'outfit' + k) delete COSPIC.cache[key];
+  if (typeof UI !== 'undefined' && (UI.cur === 'shop' || UI.cur === 'locker')) UI.refresh();
+}
+{
+  // other players' outfits arrive over the network: allow the new ids
+  const _sf = skinFor;
+  skinFor = function (name, col) { const k = SKIN_OF[name]; if (isQ(k) && !(G.rules && G.rules.infect && col === TEAM_COLS[1])) return k; return _sf(name, col); };
+  const _bo = buildOperator;
+  buildOperator = function (col, name, wid, camo) {
+    const k = skinFor(name, col);
+    if (!isQ(k)) return _bo(col, name, wid, camo);
+    const A = _bo(col, '__q_base', wid, camo);   // blocky body underneath (hidden), keeps the gun, tag and hit areas
+    if (A.tag) { A.root.remove(A.tag); const t = nameSprite(name, col); t.position.y = 2.25; A.root.add(t); A.tag = t; }
+    const src = QCH.model[k];
+    if (!src) { qLoad(k); return A; }       // shows the blocky body until the character arrives
+    const hideIn = o => o.traverse(m => { if (m.isMesh && !qInGun(m, A)) m.visible = false; });
+    hideIn(A.body);
+    const q = THREE.SkeletonUtils.clone(src), s = src.userData.scale;
+    q.scale.setScalar(s); q.position.y = src.userData.lift * s; q.rotation.y = Math.PI;   // the model faces +z; ours face -z
+    A.root.add(q); A.q = q; A.qk = k;
+    q.traverse(o => { if (o.isBone && /^FistR$/.test(o.name)) A.qHand = o; if (o.isMesh) { o.castShadow = SET.shadows; o.userData.keep = true; } });
+    if (QCH.clips) { A.qMix = new THREE.AnimationMixer(q); A.qAct = {}; for (const c of QCH.clips) A.qAct[c.name] = A.qMix.clipAction(c); A.qCur = null; }
+    return A;
+  };
+  // keep the hidden blocks hidden; play the right animation; put the gun in the character's hand
+  const _ao = animOp, tmp = new THREE.Vector3();
+  const play = (A, n, fade, once) => { if (!A.qAct || A.qCur === n || !A.qAct[n]) return; const a = A.qAct[n]; a.reset(); a.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat); a.clampWhenFinished = !!once; a.fadeIn(fade || .2).play(); if (A.qCur && A.qAct[A.qCur]) A.qAct[A.qCur].fadeOut(fade || .2); A.qCur = n; };
+  animOp = function (e, dt) {
+    _ao(e, dt);
+    const A = e.av; if (!A || !A.q) return;
+    A.body.traverse(m => { if (m.isMesh && m.visible && !qInGun(m, A)) m.visible = false; });
+    const hs = Math.hypot(e.vel.x, e.vel.z);
+    if (!e.alive) play(A, 'Defeat', .15, true);
+    else if (hs > .6) { play(A, 'Walk', .2); if (A.qAct.Walk) A.qAct.Walk.timeScale = clamp(hs / 3.2, .7, 2.4); }
+    else play(A, e === ME || e.shootT > 0 ? 'Shoot_OneHanded' : 'Idle', .25);
+    if (A.qMix) A.qMix.update(dt);
+    // the body turns with the aim like the blocky one
+    A.q.rotation.y = Math.PI;
+    if (A.qHand && A.gunHolder && A.gunHolder.parent) { A.q.updateMatrixWorld(true); A.qHand.getWorldPosition(tmp); A.gunHolder.parent.worldToLocal(tmp); A.gunHolder.position.lerp(tmp, .6); }
+  };
+  // Locker pictures: wait for the character to download
+  const _cp = cosPic;
+  cosPic = function (kind, id) {
+    if (!(kind === 'outfit' && isQ(id))) return _cp(kind, id);
+    if (!QCH.model[id]) { qLoad(id); return ''; }
+    const key = kind + id; if (COSPIC.cache[key]) return COSPIC.cache[key];
+    try {
+      if (!COSPIC.r) { COSPIC.r = new THREE.WebGLRenderer({ antialias:true, alpha:true, preserveDrawingBuffer:true }); COSPIC.r.setSize(160, 160); COSPIC.r.outputEncoding = THREE.sRGBEncoding; }
+      const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 1.1)); const dl = new THREE.DirectionalLight(0xffffff, .8); dl.position.set(1, 2, 3); sc.add(dl);
+      const src = QCH.model[id], o = THREE.SkeletonUtils.clone(src), s = src.userData.scale; o.scale.setScalar(s); o.position.y = src.userData.lift * s; o.rotation.y = .5; sc.add(o);
+      if (QCH.clips) { const mx = new THREE.AnimationMixer(o), c = QCH.clips.find(c => c.name === 'Idle'); if (c) { mx.clipAction(c).play(); mx.update(.5); } }
+      const cam = new THREE.PerspectiveCamera(30, 1, .1, 50); cam.position.set(0, 1.1, 4.2); cam.lookAt(0, .95, 0);
+      COSPIC.r.render(sc, cam); return COSPIC.cache[key] = COSPIC.r.domElement.toDataURL('image/png');
+    } catch (e) { return ''; }
+  };
+}
 
 /* ================= see yourself: third-person camera (O, or the 👁 button) with your Locker outfit, pickaxe and glider,
    automatic while skydiving and gliding in Battle Royale; and a spinning 3D model in the Locker and Item Shop ================= */
