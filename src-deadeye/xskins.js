@@ -9,7 +9,7 @@ const XSKINS = {
   'x-neon':   { n:'Neon Racer', base:'n', fx:6, head:false, acc:['visor', 'wings'], d:'Black suit with pulsing neon lines' },
   'x-shadow': { n:'Shadow Phantom', base:'r', fx:7, head:true, acc:['horns', 'cape'], d:'Dark smoke with purple flames' },
   'x-circuit':{ n:'Circuit Bot', base:'g', fx:8, head:true, acc:['antenna', 'visor'], d:'Silver robot with glowing circuits' },
-  'x-admin':  { n:'👑 Overseer', base:'r', fx:9, head:true, acc:['crown', 'wings', 'aura'], admin:true, d:'Admin only. Black armour with flowing gold circuits, a crown and wings' },
+  'x-admin':  { n:'👑 Overseer', base:'r', fx:9, head:true, acc:['crown', 'bigwings', 'aura', 'orbit', 'eye', 'cape'], admin:true, d:'Admin only. Black and gold armour, a floating crown, huge glowing wings, orbiting gold shards, a watching eye and a royal cape' },
 };
 const XFX = { time:{ value:0 } };
 setInterval(() => { XFX.time.value = performance.now() / 1000; }, 33);
@@ -67,7 +67,7 @@ function xAccessories(A, k) {
   const B = new THREE.Group(); B.scale.setScalar(1 / S); B.position.set(0, tb.max.y * PT.scl.y, tb.min.z * PT.scl.z); A.torso.add(B);
   const glow = c => new THREE.MeshStandardMaterial({ color:c, emissive:c, emissiveIntensity:1.2, roughness:.3 });
   const gold = new THREE.MeshStandardMaterial({ color:0xffc83d, emissive:0x6a4a00, roughness:.25, metalness:.8 });
-  const col = { 'x-galaxy':0xb48cff, 'x-lava':0xff6a1a, 'x-holo':0x4ff0ff, 'x-gold':0xffc83d, 'x-frost':0x9fe0ff, 'x-neon':0x39ff9a, 'x-shadow':0xa24dff, 'x-circuit':0x3aa0ff }[k];
+  const col = { 'x-galaxy':0xb48cff, 'x-lava':0xff6a1a, 'x-holo':0x4ff0ff, 'x-gold':0xffc83d, 'x-frost':0x9fe0ff, 'x-neon':0x39ff9a, 'x-shadow':0xa24dff, 'x-circuit':0x3aa0ff, 'x-admin':0xffc83d }[k];
   for (const a of X.acc) {
     if (a === 'halo') { const r = new THREE.Mesh(new THREE.TorusGeometry(.2, .025, 8, 32), glow(col)); r.rotation.x = Math.PI / 2; r.position.y = .14; H.add(r); A.halo = r; }
     if (a === 'crown') { const c = new THREE.Group(); const ring = new THREE.Mesh(new THREE.CylinderGeometry(.17, .17, .07, 20, 1, true), k === 'x-frost' ? glow(col) : gold); ring.material.side = THREE.DoubleSide; c.add(ring);
@@ -76,10 +76,20 @@ function xAccessories(A, k) {
     if (a === 'horns') for (const sx of [-1, 1]) { const h = new THREE.Mesh(new THREE.ConeGeometry(.05, .22, 10), k === 'x-lava' ? glow(0xff5a10) : new THREE.MeshStandardMaterial({ color:0x1a0f22, emissive:0x40106a, roughness:.4 })); h.position.set(sx * .13, .05, 0); h.rotation.z = -sx * .45; H.add(h); }
     if (a === 'antenna') { const s = new THREE.Mesh(new THREE.CylinderGeometry(.008, .008, .2, 6), new THREE.MeshStandardMaterial({ color:0x9aa5b1, metalness:.6 })); s.position.y = .1; H.add(s); const b = new THREE.Mesh(new THREE.SphereGeometry(.035, 10, 8), glow(col)); b.position.y = .21; H.add(b); A.blink = b; }
     if (a === 'visor') { const v = new THREE.Mesh(new THREE.BoxGeometry((hb.max.x - hb.min.x) * PH.scl.x * S * .9, headH * .14, .03), glow(col)); v.position.set(0, -headH * .45, .015); F.add(v); }   // a glowing band across the eyes
-    if (a === 'cape') { const g = new THREE.PlaneGeometry(.42, .62, 1, 6); g.translate(0, -.31, 0); const c = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color:k === 'x-gold' ? 0xb0102a : 0x2a0a40, side:THREE.DoubleSide, roughness:.8, emissive:k === 'x-gold' ? 0x200008 : 0x18052a }));
+    if (a === 'cape') { const g = new THREE.PlaneGeometry(.42, .62, 1, 6); g.translate(0, -.31, 0); const c = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color:k === 'x-gold' ? 0xb0102a : k === 'x-admin' ? 0x0a0a10 : 0x2a0a40, side:THREE.DoubleSide, roughness:.8, emissive:k === 'x-gold' ? 0x200008 : k === 'x-admin' ? 0x3a2600 : 0x18052a }));
+      if (k === 'x-admin') { const trim = new THREE.Mesh(new THREE.BoxGeometry(.44, .03, .01), gold); trim.position.y = -.61; c.add(trim); }
       c.position.set(0, 0, -.03); c.rotation.x = -.12; B.add(c); A.cape = c; }
     if (a === 'wings') for (const sx of [-1, 1]) { const s = new THREE.Shape(); s.moveTo(0, 0); s.lineTo(.45 * sx, .25); s.lineTo(.38 * sx, -.05); s.lineTo(.5 * sx, -.2); s.lineTo(0, -.12);
       const w = new THREE.Mesh(new THREE.ShapeGeometry(s), new THREE.MeshBasicMaterial({ color:col, transparent:true, opacity:.75, side:THREE.DoubleSide, blending:THREE.AdditiveBlending, depthWrite:false })); w.scale.setScalar(1.3); w.position.set(sx * .05, -.08, -.06); B.add(w); (A.wings = A.wings || []).push(w); }
+    if (a === 'bigwings') for (const sx of [-1, 1]) { const wg = new THREE.Group(); wg.position.set(sx * .06, -.05, -.07);
+      for (let i = 0; i < 5; i++) { const s = new THREE.Shape(), L = .75 - i * .1; s.moveTo(0, 0); s.quadraticCurveTo(L * .5 * sx, .12, L * sx, .02); s.quadraticCurveTo(L * .55 * sx, -.04, 0, -.06);
+        const f = new THREE.Mesh(new THREE.ShapeGeometry(s, 8), new THREE.MeshBasicMaterial({ color:i % 2 ? 0xffe9a0 : col, transparent:true, opacity:.85 - i * .08, side:THREE.DoubleSide, blending:THREE.AdditiveBlending, depthWrite:false }));
+        f.rotation.z = sx * (.55 - i * .28); wg.add(f); }
+      B.add(wg); (A.wings = A.wings || []).push(wg); }
+    if (a === 'orbit') { const o = new THREE.Group(); for (let i = 0; i < 6; i++) { const d = new THREE.Mesh(new THREE.OctahedronGeometry(.045), glow(col)); const an = i / 6 * Math.PI * 2; d.position.set(Math.cos(an) * .55, (i % 2) * .15, Math.sin(an) * .55); o.add(d); }
+      o.position.y = 1.1; A.root.add(o); A.orbit = o; }
+    if (a === 'eye') { const e = new THREE.Group(); const ring = new THREE.Mesh(new THREE.TorusGeometry(.09, .015, 8, 24), gold); e.add(ring);
+      const iris = new THREE.Mesh(new THREE.SphereGeometry(.05, 12, 10), glow(0xfff2b0)); iris.scale.z = .4; e.add(iris); e.position.y = .42; H.add(e); A.eye = e; }
     if (a === 'aura') { const r = new THREE.Mesh(new THREE.RingGeometry(.45, .62, 32), new THREE.MeshBasicMaterial({ color:col, transparent:true, opacity:.55, blending:THREE.AdditiveBlending, depthWrite:false, side:THREE.DoubleSide })); r.rotation.x = -Math.PI / 2; r.position.y = .04; A.root.add(r); A.aura = r; }
   }
 }
@@ -92,7 +102,7 @@ function xAccessories(A, k) {
     if (!XSKINS[k] || !CHAR.parts) return _bo(col, name, wid, camo);
     // build it with the base outfit, then swap materials and add the extras
     const A = _bo(col, '__x_' + XSKINS[k].base, wid, camo);
-    if (A.tag) { A.root.remove(A.tag); const t = nameSprite(name, col); t.position.y = 2.25; A.root.add(t); A.tag = t; }
+    if (A.tag) { A.root.remove(A.tag); const t = nameSprite(name, col); t.position.y = k === 'x-admin' ? 2.6 : 2.25; A.root.add(t); A.tag = t; }
     const body = xskinMat(k, false), head = xskinMat(k, true);
     A.torso.traverse(o => { if (o.isMesh && !A.gunHolder.children.includes(o) && !isInGun(o, A)) o.material = o.parent === A.head || isChildOf(o, A.head) ? head : body; });
     for (const l of A.legs) l.traverse(o => { if (o.isMesh) o.material = body; });
@@ -107,7 +117,9 @@ function xAccessories(A, k) {
     for (const e of (typeof M !== 'undefined' ? M.ents.values() : [])) { const A = e.av; if (!A || !A.xskin) continue;
       if (A.halo) A.halo.rotation.z = t * 1.5; if (A.cape) A.cape.rotation.x = -.12 - Math.sin(t * 3 + e.pos.x) * .08 - Math.min(.6, Math.hypot(e.vel.x, e.vel.z) * .05);
       if (A.aura) { A.aura.rotation.z = t; A.aura.material.opacity = .35 + .25 * Math.sin(t * 3); } if (A.blink) A.blink.visible = Math.sin(t * 5) > -.3;
-      if (A.wings) A.wings.forEach((w, i) => w.rotation.y = (i ? -1 : 1) * (.25 + .12 * Math.sin(t * 4))); }
+      if (A.wings) A.wings.forEach((w, i) => w.rotation.y = (i ? -1 : 1) * (.25 + .12 * Math.sin(t * 4)));
+      if (A.orbit) { A.orbit.rotation.y = t * 1.2; A.orbit.children.forEach((d, i) => { d.rotation.x = t * 3 + i; d.position.y = (i % 2) * .15 + Math.sin(t * 2 + i) * .06; }); }
+      if (A.eye) { A.eye.position.y = .42 + Math.sin(t * 2) * .04; A.eye.rotation.y = Math.sin(t * .7) * .5; } }
   }, 50);
 }
 
