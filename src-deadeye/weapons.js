@@ -156,7 +156,7 @@ const VMLIGHT = new THREE.PointLight(0xffb85c, 0, 1.6, 2); vmScene.add(VMLIGHT);
 const vmSmall = w => w.pistol || w.fire === 'melee' || w.fire === 'util';
 function equipVM() {
   const w = WEAP.cur(); if (WEAP.vm) { VM.remove(WEAP.vm); disposeTree(WEAP.vm); }
-  WEAP.vm = gunMesh(w, PROG.camoFor(w.id)); WEAP.vm.scale.setScalar((vmSmall(w) ? .6 : .42) * (typeof BLCFG !== 'undefined' && BLCFG[w.id] && ASSETS.blasters ? (vmSmall(w) ? .7 : .62) : 1)); WEAP.vmW = w.id; VM.add(WEAP.vm);   // the chunky blasters sit a little smaller
+  WEAP.vm = gunMesh(w, PROG.camoFor(w.id)); WEAP.vm.scale.setScalar((vmSmall(w) ? .6 : .42) * ((typeof usesBlaster === 'function' && usesBlaster(w)) ? (vmSmall(w) ? .7 : .62) : 1)); WEAP.vmW = w.id; VM.add(WEAP.vm);   // the chunky blasters sit a little smaller
   WEAP.swapT = .2; WEAP.scope = 0; WEAP.holding = false; WEAP.spin = 0; WEAP.charge = 0; WEAP.burstQ = 0;
   if (WEAP.ammo[w.id] == null) WEAP.ammo[w.id] = w.mag;
   HUD.weapon();
@@ -572,7 +572,7 @@ function vmMotion(vm, w, F, dt) {
   const shake = F === 'spin' && IN.fire && WEAP.spin >= 1 ? rnd(-.004, .004) : 0;
   const sl = ME.slide > 0 ? 1 : 0, knife = w.fire === 'melee';
   // base pose: big and clear in the lower right (centred when aiming)
-  const bl = typeof BLCFG !== 'undefined' && BLCFG[w.id] && ASSETS.blasters;   // blasters: held a bit higher and closer so they sit clear of the HUD
+  const bl = (typeof usesBlaster === 'function' && usesBlaster(w));   // blasters: held a bit higher and closer so they sit clear of the HUD
   const bx = knife ? .13 : bl ? (small ? .085 : .09) : small ? .13 : .12, by = knife ? -.1 : bl ? (small ? -.075 : -.085) : small ? -.12 : -.115, bz = knife ? -.26 : bl ? (small ? -.2 : -.2) : small ? -.27 : -.25;
   const kr = knife && !(w.melee && w.melee.big) ? 1 : 0;   // short blades are held angled forward so you can see them
   vm.position.set(

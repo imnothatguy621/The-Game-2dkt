@@ -6634,7 +6634,7 @@ const VMLIGHT = new THREE.PointLight(0xffb85c, 0, 1.6, 2); vmScene.add(VMLIGHT);
 const vmSmall = w => w.pistol || w.fire === 'melee' || w.fire === 'util';
 function equipVM() {
   const w = WEAP.cur(); if (WEAP.vm) { VM.remove(WEAP.vm); disposeTree(WEAP.vm); }
-  WEAP.vm = gunMesh(w, PROG.camoFor(w.id)); WEAP.vm.scale.setScalar((vmSmall(w) ? .6 : .42) * (typeof BLCFG !== 'undefined' && BLCFG[w.id] && ASSETS.blasters ? (vmSmall(w) ? .7 : .62) : 1)); WEAP.vmW = w.id; VM.add(WEAP.vm);   // the chunky blasters sit a little smaller
+  WEAP.vm = gunMesh(w, PROG.camoFor(w.id)); WEAP.vm.scale.setScalar((vmSmall(w) ? .6 : .42) * ((typeof usesBlaster === 'function' && usesBlaster(w)) ? (vmSmall(w) ? .7 : .62) : 1)); WEAP.vmW = w.id; VM.add(WEAP.vm);   // the chunky blasters sit a little smaller
   WEAP.swapT = .2; WEAP.scope = 0; WEAP.holding = false; WEAP.spin = 0; WEAP.charge = 0; WEAP.burstQ = 0;
   if (WEAP.ammo[w.id] == null) WEAP.ammo[w.id] = w.mag;
   HUD.weapon();
@@ -7050,7 +7050,7 @@ function vmMotion(vm, w, F, dt) {
   const shake = F === 'spin' && IN.fire && WEAP.spin >= 1 ? rnd(-.004, .004) : 0;
   const sl = ME.slide > 0 ? 1 : 0, knife = w.fire === 'melee';
   // base pose: big and clear in the lower right (centred when aiming)
-  const bl = typeof BLCFG !== 'undefined' && BLCFG[w.id] && ASSETS.blasters;   // blasters: held a bit higher and closer so they sit clear of the HUD
+  const bl = (typeof usesBlaster === 'function' && usesBlaster(w));   // blasters: held a bit higher and closer so they sit clear of the HUD
   const bx = knife ? .13 : bl ? (small ? .085 : .09) : small ? .13 : .12, by = knife ? -.1 : bl ? (small ? -.075 : -.085) : small ? -.12 : -.115, bz = knife ? -.26 : bl ? (small ? -.2 : -.2) : small ? -.27 : -.25;
   const kr = knife && !(w.melee && w.melee.big) ? 1 : 0;   // short blades are held angled forward so you can see them
   vm.position.set(
@@ -8693,6 +8693,9 @@ const GUNCFG = {
 const _gunMeshProc = gunMesh;
 // two or three bold paint colours per gun, semi-gloss paint against matte gunmetal
 const PAINT = { ar:0x3f6fb6, burst:0x4ea1ff, shotgun:0xc0583a, shorty:0xd99a4e, uzi:0xe8b02e, handgun:0x9aa3ad, energy:0x18b6d6, epist:0x2fd3b0, paint:0xff5dc8, flare:0xff8a1a, exogun:0x41e6ff, permafrost:0x9fd0f0, daggers:0x7cff6b, scout:0x6f8a4e, apex:0xc79a5a, rail:0xe9edf0, viper:0x4f6a8c, phantom:0x7b5fc6, pulse:0x2a9d8f, tesla:0x3f7fe0, cannon:0xe07a2a, revolver:0x9aa3ad, burstp:0x46566a, karambit:0xd94f8a, bow:0x8a5632 };
+// real-world guns get real finishes: black polymer, tan, olive drab, dark grey; only sci-fi weapons keep bright paint
+const REAL = { ar:0x1c1e21, burst:0x5f5443, shotgun:0x23262a, shorty:0x2a2724, uzi:0x1a1b1d, handgun:0x1d1f22, scout:0x3d4433, apex:0x6b5b45, viper:0x26292d, cannon:0x2b2f2a, revolver:0x2b2d31, burstp:0x22252a, flare:0xd35a1c };
+for (const k in REAL) PAINT[k] = REAL[k];
 const GM = {};
 const gmat = (k, o) => GM[k] || (GM[k] = new (SET.q >= 1 ? THREE.MeshStandardMaterial : THREE.MeshLambertMaterial)(SET.q >= 1 ? o : { color:o.color, emissive:o.emissive || 0 }));
 function prepGunMats(root, w, camo, cfg) {
@@ -8707,9 +8710,9 @@ function prepGunMats(root, w, camo, cfg) {
     else if (camo === 'neon') m = new THREE.MeshBasicMaterial({ color:/metal/.test(n) ? 0xffffff : w.acc, wireframe:true });
     else if (/lightmetal/.test(n)) m = gmat('steel', { color:0xa3abb5, metalness:.6, roughness:.3 });
     else if (w.id === 'daggers' && /green/.test(n)) m = gmat('paint' + w.id, { color:paint, metalness:.12, roughness:.42 });
-    else if (/black|darkmetal|maindark|metal/.test(n)) m = gmat('gunmetal', { color:0x2f343c, metalness:.35, roughness:.5 });
+    else if (/black|darkmetal|maindark|metal/.test(n)) m = gmat('gunmetal', { color:REAL[w.id] ? 0x232629 : 0x2f343c, metalness:REAL[w.id] ? .55 : .35, roughness:REAL[w.id] ? .38 : .5 });
     else if (/wood/.test(n)) m = gmat('wood' + w.id, { color:w.id === 'burstp' ? 0x2f343c : w.id === 'karambit' || w.id === 'permafrost' || w.id === 'ar' ? paint : 0x8a5632, metalness:0, roughness:.6 });
-    else m = gmat('paint' + w.id, { color:paint, metalness:.12, roughness:.42 });
+    else m = gmat('paint' + w.id, REAL[w.id] ? { color:paint, metalness:.05, roughness:.62 } : { color:paint, metalness:.12, roughness:.42 });
     o.material = m; o.castShadow = false;
   });
 }
@@ -8818,7 +8821,9 @@ function blasterGun(w, camo, third) {
   return g;
 }
 const _gunMeshQ = gunMesh;
-gunMesh = function (w, camo, third) { return ASSETS.blasters && BLCFG[w.id] ? blasterGun(w, camo, third) : _gunMeshQ(w, camo, third); };
+// the realistic models win over the toy blasters whenever a gun has one (the blasters fill in for the rest)
+function usesBlaster(w) { const q = GUNCFG[w.id]; return !!(ASSETS.blasters && BLCFG[w.id] && !(q && ASSETS.guns && ASSETS.guns[q.m])); }
+gunMesh = function (w, camo, third) { return usesBlaster(w) ? blasterGun(w, camo, third) : _gunMeshQ(w, camo, third); };
 
 /* ---------- blocky characters (Kenney "Blocky Characters", CC0): 18 skins on one shared model ---------- */
 const CHAR = { parts:null, mats:{}, S:1.85 / 2.7 };
@@ -8902,7 +8907,7 @@ async function loadAssets() {
   ASSETS.ready = true;
   try {
     const g = await get('guns.glb'); ASSETS.guns = {}; for (const n of g.scene.children) ASSETS.guns[n.name] = n; g.scene.traverse(o => { if (o.geometry) o.geometry.userData.keep = true; });
-    for (const w of WDEF) { const c = GUNCFG[w.id]; if (c && !(ASSETS.blasters && BLCFG[w.id])) w.len = c.muz * c.s; }
+    for (const w of WDEF) { const c = GUNCFG[w.id]; if (c && !usesBlaster(w)) w.len = c.muz * c.s; }
     if (G.state !== 'menu') equipVM();
     for (const e of M.ents.values()) if (e.av && e.av.gunId) { e.av.gunId = null; setOpGun(e.av, e.w, e.camo); }
   } catch (e) { console.warn('guns', e); }
