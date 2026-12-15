@@ -96,11 +96,11 @@ function devName(ua) {
   const br = /Edg\//.test(ua) ? 'Edge' : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /FxiOS|Firefox/.test(ua) ? 'Firefox' : /Safari/.test(ua) ? 'Safari' : '';
   return (dev === 'iPad' ? '📱 ' : dev.startsWith('Mac') || /PC|computer|Chromebook/.test(dev) ? '💻 ' : '📱 ') + dev + (br ? ' · ' + br : '');
 }
-function ago(t) { const m = Math.round((Date.now() - new Date(t)) / 60000); return m < 2 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; }
+function devAgo(t) { const m = Math.round((Date.now() - new Date(t)) / 60000); return m < 2 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; }
 async function devDraw() {
   const L = $('#devL'); if (!L) return; let list = [];
   try { list = await rpc('soc_my_sessions'); } catch (e) { L.textContent = 'Could not load your devices.'; return; }
-  L.innerHTML = `<table><tr><th>Device</th><th>Signed in</th><th>Last used</th><th>Network</th><th></th></tr>${list.map(d => `<tr><td>${devName(d.device)}${d.current ? ' <b style="color:var(--grn)">(this one)</b>' : ''}</td><td>${new Date(d.created_at).toLocaleDateString()}</td><td>${ago(d.last_active)}</td><td class="mut">${esc(d.ip || '?')}</td><td>${d.current ? '' : `<button class="btn sm" data-endses="${d.id}">Sign out</button>`}</td></tr>`).join('')}</table>`;
+  L.innerHTML = `<table><tr><th>Device</th><th>Signed in</th><th>Last used</th><th>Network</th><th></th></tr>${list.map(d => `<tr><td>${devName(d.device)}${d.current ? ' <b style="color:var(--grn)">(this one)</b>' : ''}</td><td>${new Date(d.created_at).toLocaleDateString()}</td><td>${devAgo(d.last_active)}</td><td class="mut">${esc(d.ip || '?')}</td><td>${d.current ? '' : `<button class="btn sm" data-endses="${d.id}">Sign out</button>`}</td></tr>`).join('')}</table>`;
   L.querySelectorAll('[data-endses]').forEach(b => b.onclick = async () => { if (!confirm('Sign this device out?')) return; await rpc('soc_end_session', { p_id:b.dataset.endses }); toast('✅ Signed out'); devDraw(); });
 }
 
@@ -215,7 +215,7 @@ function draw() {
       <button class="btn" id="devForget" style="margin-left:8px">🧹 Forget THIS device</button></p></div>`;
     devDraw();
     $('#devAll').onclick = async () => { if (!confirm('Sign out every device except this one?')) return; const n = await rpc('soc_end_other_sessions'); toast('✅ Signed out ' + n + ' device' + (n === 1 ? '' : 's')); devDraw(); };
-    $('#devForget').onclick = () => window.KR_FORGET && KR_FORGET();
+    $('#devForget').onclick = () => { if (window.KR_FORGET) KR_FORGET(); else location.href = '/games?forget=1'; };
   } else if (S.tab === 'log') {
     const C = S.ov.cmds || [];
     app.innerHTML = top + `<div class="card"><h3>📜 Recently sent</h3>${C.length ? `<table><tr><th>What</th><th>To</th><th>Game</th><th>Got it</th><th>Ends</th><th></th></tr>${C.map(c => { const live = new Date(c.expires) > new Date(); return `<tr><td>${cmdText(c)}</td><td>${esc(c.username)}</td><td>${esc(GAMES[c.game] || c.game)}</td><td>${c.done}</td>
