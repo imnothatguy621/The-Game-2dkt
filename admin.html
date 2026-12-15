@@ -90,6 +90,20 @@ const hue = s => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCod
 const av = (name, on) => `<span class="av ${on ? 'on' : ''}" style="background:linear-gradient(135deg,hsl(${hue(name)},80%,58%),hsl(${(hue(name) + 50) % 360},80%,45%))">${esc(String(name || '?')[0].toUpperCase())}</span>`;
 async function rpc(fn, args) { const { data, error } = await SB.rpc(fn, args || {}); if (error) { toast('⚠ ' + error.message); throw error; } return data; }
 
+function devName(ua) {
+  ua = ua || '';
+  const dev = /iPad/.test(ua) ? 'iPad' : /iPhone/.test(ua) ? 'iPhone' : /Android/.test(ua) ? 'Android' : /Macintosh/.test(ua) ? 'Mac or iPad (desktop mode)' : /Windows/.test(ua) ? 'Windows PC' : /CrOS/.test(ua) ? 'Chromebook' : /Linux/.test(ua) ? 'Linux computer' : 'Unknown device';
+  const br = /Edg\//.test(ua) ? 'Edge' : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /FxiOS|Firefox/.test(ua) ? 'Firefox' : /Safari/.test(ua) ? 'Safari' : '';
+  return (dev === 'iPad' ? '📱 ' : dev.startsWith('Mac') || /PC|computer|Chromebook/.test(dev) ? '💻 ' : '📱 ') + dev + (br ? ' · ' + br : '');
+}
+function ago(t) { const m = Math.round((Date.now() - new Date(t)) / 60000); return m < 2 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; }
+async function devDraw() {
+  const L = $('#devL'); if (!L) return; let list = [];
+  try { list = await rpc('soc_my_sessions'); } catch (e) { L.textContent = 'Could not load your devices.'; return; }
+  L.innerHTML = `<table><tr><th>Device</th><th>Signed in</th><th>Last used</th><th>Network</th><th></th></tr>${list.map(d => `<tr><td>${devName(d.device)}${d.current ? ' <b style="color:var(--grn)">(this one)</b>' : ''}</td><td>${new Date(d.created_at).toLocaleDateString()}</td><td>${ago(d.last_active)}</td><td class="mut">${esc(d.ip || '?')}</td><td>${d.current ? '' : `<button class="btn sm" data-endses="${d.id}">Sign out</button>`}</td></tr>`).join('')}</table>`;
+  L.querySelectorAll('[data-endses]').forEach(b => b.onclick = async () => { if (!confirm('Sign this device out?')) return; await rpc('soc_end_session', { p_id:b.dataset.endses }); toast('✅ Signed out'); devDraw(); });
+}
+
 async function boot() {
   const { data } = await SB.auth.getSession(); const u = data.session && data.session.user;
   if (!u) { app.innerHTML = `<div class="center"><div style="font-size:60px">🔐</div><h2>Sign in first</h2><p class="mut">Open any game, sign in with your admin account, then come back here.</p><p><a class="btn pri" href="/games" style="text-decoration:none">Go to the games</a></p></div>`; return; }
@@ -97,7 +111,7 @@ async function boot() {
   let ok = false; try { ok = await rpc('soc_is_admin'); } catch (e) {}
   if (!ok) { app.innerHTML = `<div class="center"><div style="font-size:60px">🚫</div><h2>Admins only</h2><p class="mut">This account isn't an admin.</p></div>`; return; }
   $('#me').textContent = '🛡 Admin';
-  $('#tabs').innerHTML = [['home', '🏠 Home'], ['players', '👥 Players'], ['boards', '🏆 Leaderboards'], ['send', '😈 Admin abuse'], ['flags', '🚩 Anti-cheat'], ['bans', '🚫 Bans'], ['log', '📜 Sent']].map(([k, n]) => `<button data-t="${k}">${n}</button>`).join('');
+  $('#tabs').innerHTML = [['home', '🏠 Home'], ['players', '👥 Players'], ['boards', '🏆 Leaderboards'], ['send', '😈 Admin abuse'], ['flags', '🚩 Anti-cheat'], ['bans', '🚫 Bans'], ['log', '📜 Sent'], ['dev', '🔐 My devices']].map(([k, n]) => `<button data-t="${k}">${n}</button>`).join('');
   $('#tabs').onclick = e => { const b = e.target.closest('[data-t]'); if (b) { S.tab = b.dataset.t; draw(); } };
   await load(); setInterval(async () => { if ($('#modal').hidden) await load(true); }, 20000);
 }
@@ -193,6 +207,15 @@ function draw() {
       <div class="card"><h3>😈 Custom</h3><p class="mut" style="margin-top:-4px">Gifts, boosts and messages for you, one player, or everyone. They get it within a minute (or next time they open the game).</p><div id="form"></div></div>`;
     app.querySelectorAll('[data-q]').forEach(b => b.onclick = () => QUICK[+b.dataset.q][4]());
     cmdForm($('#form'), null);
+  } else if (S.tab === 'dev') {
+    app.innerHTML = top + `<div class="card"><h3>🔐 Devices signed in to your admin account</h3>
+      <p class="mut">If you see a device you don't know, or one you gave back (like a loaner iPad), tap <b>Sign out</b>. It is kicked out the next time it tries to do anything, and needs your passcode to get back in.</p>
+      <div id="devL" class="mut">Loading…</div>
+      <p style="margin-top:14px"><button class="btn" id="devAll" style="background:#ff4d6a">Sign out every other device</button>
+      <button class="btn" id="devForget" style="margin-left:8px">🧹 Forget THIS device</button></p></div>`;
+    devDraw();
+    $('#devAll').onclick = async () => { if (!confirm('Sign out every device except this one?')) return; const n = await rpc('soc_end_other_sessions'); toast('✅ Signed out ' + n + ' device' + (n === 1 ? '' : 's')); devDraw(); };
+    $('#devForget').onclick = () => window.KR_FORGET && KR_FORGET();
   } else if (S.tab === 'log') {
     const C = S.ov.cmds || [];
     app.innerHTML = top + `<div class="card"><h3>📜 Recently sent</h3>${C.length ? `<table><tr><th>What</th><th>To</th><th>Game</th><th>Got it</th><th>Ends</th><th></th></tr>${C.map(c => { const live = new Date(c.expires) > new Date(); return `<tr><td>${cmdText(c)}</td><td>${esc(c.username)}</td><td>${esc(GAMES[c.game] || c.game)}</td><td>${c.done}</td>
