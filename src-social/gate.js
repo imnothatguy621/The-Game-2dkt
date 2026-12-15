@@ -52,13 +52,16 @@
     if (SOC.user && admChecked !== SOC.user.id) checkAdmin();
     if (!SOC.user && window.KR_ADMIN) { window.KR_ADMIN = false; admChecked = null; dispatchEvent(new CustomEvent('kr-admin', { detail:false })); }
   }
+  let admTries = 0;
   async function checkAdmin() {
     const u = SOC.user; admChecked = u.id;
     try {
       const c = SOC.sb || await A.getClient(); const { data, error } = await c.rpc('soc_is_admin');
-      const on = !error && data === true;
+      if (error) throw error;   // e.g. sign-in token still refreshing: don't decide "not admin" from a failed call
+      const on = data === true;
       if (on !== !!window.KR_ADMIN) { window.KR_ADMIN = on; dispatchEvent(new CustomEvent('kr-admin', { detail:on })); }
-    } catch (e) { admChecked = null; }
+      if (!on) { admTries = (admTries || 0) + 1; if (admTries < 6) setTimeout(() => { if (admChecked === u.id) admChecked = null; }, 15000); }   // check again a few times
+    } catch (e) { setTimeout(() => { admChecked = null; }, 4000); }
   }
   // is the account server reachable? (it may be asleep or the device offline)
   async function reachable() {
