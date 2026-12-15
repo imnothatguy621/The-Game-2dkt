@@ -498,7 +498,7 @@ function brLootMesh(it) {
   let core;
   if (it.kind === 'sprite' || it.kind === 'mob') { core = it.kind === 'sprite' ? spriteMesh(it.id) : mobMesh(it.id); core.position.y = it.kind === 'sprite' ? 1.2 : .35; g.add(core);
     const ring = new THREE.Mesh(new THREE.RingGeometry(.35, .5, 20), new THREE.MeshBasicMaterial({ color:col, transparent:true, opacity:.7, side:THREE.DoubleSide, depthWrite:false })); ring.rotation.x = -Math.PI / 2; ring.position.y = .04; g.add(ring);
-    if (it.kind === 'sprite') { const bm = new THREE.Mesh(new THREE.CylinderGeometry(.25, .25, 30, 8, 1, true), new THREE.MeshBasicMaterial({ color:col, transparent:true, opacity:.35, depthWrite:false, side:THREE.DoubleSide })); bm.position.y = 15; g.add(bm); }   // a glowing beam so Sprites are easy to spot
+    if (it.kind === 'sprite') { const bm = new THREE.Mesh(BR.beamG || (BR.beamG = new THREE.CylinderGeometry(.25, .25, 30, 6, 1, true), BR.beamG.userData.keep = true, BR.beamG), (BR.beamM = BR.beamM || {})[col] || (BR.beamM[col] = new THREE.MeshBasicMaterial({ color:col, transparent:true, opacity:.35, depthWrite:false, side:THREE.DoubleSide }))); bm.userData.shared = true; bm.position.y = 15; g.add(bm); }   // a glowing beam so Sprites are easy to spot
     g.position.set(it.x, it.y, it.z); scene.add(g); it.g = g; it.core = core; it.float = it.kind === 'sprite'; return; }
   if (it.kind === 'gun') { core = gunMesh(WBY[it.id], 'none', true); core.scale.multiplyScalar(1.3); }
   else if (it.kind === 'mats') core = kClone('k-resource-planks', .7) || new THREE.Mesh(new THREE.BoxGeometry(.5, .3, .35), new THREE.MeshStandardMaterial({ color:0xb98a52, roughness:.8 }));
@@ -519,7 +519,7 @@ function brDrop(it) { if (WORLD.hills) it.y = Math.max(it.y || 0, terrainH(it.x,
 function brStream() {
   const cx = camera.position.x, cz = camera.position.z;
   BR.nearLoot = [];
-  for (const it of BR.loot) { const d = Math.hypot(it.x - cx, it.z - cz); if (!it.g && d < (it.kind === 'sprite' ? 220 : 70)) brLootMesh(it); else if (it.g && d > (it.kind === 'sprite' ? 260 : 100)) { it.g.removeFromParent(); disposeTree(it.g); it.g = null; it.core = null; it.beam = null; } if (d < 100) BR.nearLoot.push(it); }
+  for (const it of BR.loot) { const d = Math.hypot(it.x - cx, it.z - cz); if (!it.g && d < (it.kind === 'sprite' ? 140 : 70)) brLootMesh(it); else if (it.g && d > (it.kind === 'sprite' ? 170 : 100)) { it.g.removeFromParent(); disposeTree(it.g); it.g = null; it.core = null; it.beam = null; } if (d < 100) BR.nearLoot.push(it); }
   BR.nearCh = [];
   for (const c of BR.chests) { const d = Math.hypot(c.x - cx, c.z - cz); if (c.g || d < 170) BR.nearCh.push(c); if (!c.g && d < 170) brChestMesh(c); else if (c.g && d > 230) { c.g.removeFromParent(); disposeTree(c.g); c.g = null; c.lid = null; } }
   for (const k of BR.cull || []) { const d = Math.hypot(k.x - cx, k.z - cz); k.o.visible = k.lod === 'near' ? d < 230 + k.rr : k.lod === 'far' ? d >= 230 + k.rr && d < k.r : d < k.r; }
@@ -658,8 +658,9 @@ function brSkyMove(e, dt, wish) {
   e.vel.y = lerp(e.vel.y, fall, Math.min(1, dt * 2));
   e.pos.addScaledVector(e.vel, dt);
   const H = WORLD.hx - 1; e.pos.x = clamp(e.pos.x, -H, H); e.pos.z = clamp(e.pos.z, -H, H);
+  pushOut(e.pos, 1.8, .36, .1);   // walls and roofs are solid while you glide too: you slide along them instead of ending up inside
   const g2 = floorAt(e.pos.x, e.pos.z, e.pos.y + .5, .3);
-  if (e.pos.y <= g2) { e.pos.y = g2; e.vel.set(0, 0, 0); e.sky = null; e.onGround = true; if (e === ME) { pushOut(e.pos, 1.8, .36, .1); sfx('land', .6); } else brBotLand(e); }
+  if (e.pos.y <= g2) { e.pos.y = g2; e.vel.set(0, 0, 0); e.sky = null; e.onGround = true; pushOut(e.pos, 1.8, .36, .1); if (typeof brUnstick === 'function') brUnstick(e); if (e === ME) sfx('land', .6); else brBotLand(e); }
 }
 
 /* ---------- bots ---------- */

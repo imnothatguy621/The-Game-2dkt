@@ -304,6 +304,8 @@ function bbBuild(e, T, dt) {
       const f = floorAt(q.x, q.z, q.y + 1.5, .3); if (f > -100) q.y = Math.max(f, p.y - 1); if (!insideSolid(q) && !insideSolid(q.clone().setY(q.y + .9))) return q; }
     return null;
   }
+  // landing from a skydive: if that put you (or a bot) inside a building's wall, out you come
+  window.brUnstick = e => { if (insideSolid(e.pos) || insideSolid(e.pos.clone().setY(e.pos.y + .9))) { const q = freeSpot(e.pos); if (q) { e.pos.copy(q); e.vel.set(0, 0, 0); } } };
   const _mp = movePlayer;
   movePlayer = function (dt, pad) {
     const r = _mp.apply(this, arguments);
