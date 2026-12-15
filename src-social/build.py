@@ -91,11 +91,14 @@ print('ok')
 exec(open(os.path.join(D, 'offline.py')).read())
 
 # Lite mode guard: must run before anything else on every page
+import time as _t, json as _j
+STAMP = str(int(_t.time()))
+open(os.path.join(R, 'version.json'), 'w').write(_j.dumps({ 'v':STAMP }))
 for f in ['index.html', 'skywarden.html', 'deadeye.html', 'gts.html', 'games.html']:
     p = os.path.join(R, f); s = open(p).read()
     s = re.sub(r'<!--LITE-START-->.*?<!--LITE-END-->\n', '', s, flags=re.S)
     i = s.index('<head>') + len('<head>')
-    s = s[:i] + '\n<!--LITE-START-->\n<script>\n' + rd('lite.js') + '\n</script>\n<!--LITE-END-->\n' + s[i:]
+    s = s[:i] + '\n<!--LITE-START-->\n<script>\nwindow.KR_BUILD = "' + STAMP + '";\n' + rd('lite.js') + '\n</script>\n<!--LITE-END-->\n' + s[i:]
     open(p, 'w').write(s)
 
 # Admin screen viewer (Admin HQ and every game)

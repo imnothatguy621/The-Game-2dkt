@@ -86,15 +86,17 @@
     (document.body || document.documentElement).appendChild(d);
     setTimeout(function () { location.reload(); }, 2500);
   }
-  try { if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', function (e) { if (e.data && e.data.t === 'kr-updated') go(); }); } catch (e) {}
-  // also check every few minutes (and when you come back to the tab) whether a newer version has been put online
-  var first = null, busy = false;
+  // (the offline helper's "you got the saved copy" note no longer forces a reload: on slow WiFi that fired every time a big game loaded.
+  //  Only a real new version, put online while you're playing, moves everyone over.)
+  // also check every few minutes (and when you come back to the tab) whether a newer version has been put online.
+  // Every page carries the stamp of the build it came from (KR_BUILD); version.json has the newest one.
+  var busy = false;
   function check() {
-    if (busy || navigator.onLine === false) return; busy = true;
-    fetch('/sw.js', { cache:'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
-      busy = false; var m = /VERSION\s*=\s*'([^']+)'/.exec(t || ''); if (!m) return;
-      if (first === null) { first = m[1]; return; }
-      if (m[1] !== first) { var nv = m[1]; first = m[1]; try { navigator.serviceWorker && navigator.serviceWorker.getRegistration().then(function (g) { g && g.update(); }); } catch (e) {} go(nv); }
+    if (busy || navigator.onLine === false || !window.KR_BUILD) return; busy = true;
+    fetch('/version.json?t=' + Date.now(), { cache:'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      busy = false; if (!j || !j.v || j.v === window.KR_BUILD) return;
+      try { navigator.serviceWorker && navigator.serviceWorker.getRegistration().then(function (g) { g && g.update(); }); } catch (e) {}
+      go(j.v);
     }).catch(function () { busy = false; });
   }
   setTimeout(check, 4000); setInterval(check, 180000);

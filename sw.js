@@ -3,7 +3,7 @@
 // - when a game page opens online, every file that game needs (models, textures, people...) is saved in the background
 //   from offline.json, so modes and maps you haven't opened yet still work offline later
 // - files are kept between updates (they refresh in the background), so a new version doesn't wipe your offline games
-const VERSION = 'sw-2026-12-15o';
+const VERSION = 'sw-2026-12-15p';
 const PAGES = 'gs-pages', FILES = 'gs-files';
 const CORE = ['/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/offline.json'];
 const CDN = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js';
@@ -41,7 +41,7 @@ self.addEventListener('fetch', e => {
   if (r.method !== 'GET') return;
   const fonts = /fonts\.(googleapis|gstatic)\.com$/.test(u.host), cdn = r.url === CDN;
   if (u.origin !== self.location.origin && !fonts && !cdn) return;   // accounts, online play and other sites always go to the network
-  if (u.pathname.startsWith('/api/')) return;
+  if (u.pathname.startsWith('/api/') || u.pathname === '/version.json' || u.pathname === '/sw.js') return;   // version checks always ask the server
   if (r.mode === 'navigate') {
     const game = GAME_OF(u.pathname);
     e.respondWith(new Promise(res => {
