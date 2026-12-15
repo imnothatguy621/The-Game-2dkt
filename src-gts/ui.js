@@ -122,7 +122,7 @@ function guideTick() {
   const t = G.state === 'play' || G.state === 'paused' ? guideTarget() : null, h = HERO, p = h.car ? h.car.pos : h.pos;
   GUIDE.el.hidden = !t;
   if (!GUIDE.beam) { const m = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 160, 16, 1, true), new THREE.MeshBasicMaterial({ color:0xffd23f, transparent:true, opacity:.28, depthWrite:false, side:THREE.DoubleSide })); m.renderOrder = 5; scene.add(m); GUIDE.beam = m; }
-  GUIDE.beam.visible = !!t;
+  GUIDE.beam.visible = !!t && G.state === 'play';
   if (!t) return;
   const dx = t.x - p.x, dz = t.z - p.z, dist = Math.hypot(dx, dz);
   GUIDE.beam.position.set(t.x, floorY(t.x, t.z) + 80, t.z); GUIDE.beam.material.opacity = dist < 12 ? .12 : .28;
@@ -213,7 +213,7 @@ function camTick(dt) {
   if (v && cm === 2) {   // bonnet view: sit just above the front of the car, looking where it goes
     const f = carFwd(v), sp = Math.abs(v.speed);
     const eye = v.pos.clone().addScaledVector(f, (v.T.hl || 2) * .35).setY(v.pos.y + (v.T.hw < .6 ? 1.55 : 1.35));
-    camera.position.copy(eye); CAM.yaw = v.yaw + Math.PI; CAM.pitch = -.04;
+    camera.position.copy(eye); CAM.yaw = v.yaw; CAM.pitch = -.04;
     camera.lookAt(eye.clone().addScaledVector(f, 20).setY(eye.y - .6));
     const fov = 68 + Math.min(14, sp * .3) + (v.boosting ? 6 : 0); if (Math.abs(camera.fov - fov) > .1) { camera.fov = lerp(camera.fov, fov, Math.min(1, dt * 3)); camera.updateProjectionMatrix(); }
     v.g.visible = false; CAM.hid = v; return;
@@ -224,7 +224,7 @@ function camTick(dt) {
     dist = v.T.heli ? 15 : v.T.boat ? 10 : (cm === 1 ? 10.5 : 6.6) + Math.min(3.2, sp * .065); if (cm === 1) hgt = 3.2; hgt = v.T.heli ? 4 : cm === 1 ? 3.2 : 1.9 + Math.min(.6, sp * .012);
     if (road) carFov = 62 + Math.min(18, sp * .36) + (v.boosting ? 7 : 0);
     // the view swings round behind the vehicle (faster at speed) unless you've just looked around yourself
-    const behind = v.yaw + Math.PI, manual = IN.lookT > performance.now() || IN.locked && Math.abs(IN.lastMouse || 0) > 0;
+    const behind = v.yaw, manual = IN.lookT > performance.now() || IN.locked && Math.abs(IN.lastMouse || 0) > 0;
     if (cm < 2 && road) { // behind / far behind: always swings back behind the car, even when stopped, and quickly after you look around
       const k = manual ? 0 : Math.min(1, dt * (Math.abs(v.speed) > 1 ? 4 + sp * .08 : 2.5)); CAM.yaw += angDiff(behind, CAM.yaw) * k; if (!manual) CAM.pitch = lerp(CAM.pitch, cm === 1 ? -.24 : -.14, Math.min(1, dt * 3)); }
     else if (Math.abs(v.speed) > 3 && !manual) { CAM.yaw += angDiff(behind, CAM.yaw) * Math.min(1, dt * (2.2 + sp * .06)); if (road) CAM.pitch = lerp(CAM.pitch, -.14, Math.min(1, dt * 2)); }

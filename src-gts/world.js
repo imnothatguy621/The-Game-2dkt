@@ -20,7 +20,7 @@ function neon(text, col, w, glow) {
 }
 // a glowing ring on the ground (heist spots, hideout, mission markers)
 function ringMark(col) {
-  const g = new THREE.Group();
+  const g = new THREE.Group(); g.userData.ring = true;
   const r = new THREE.Mesh(new THREE.RingGeometry(2.2, 3, 40), new THREE.MeshBasicMaterial({ color:col, toneMapped:false, transparent:true, opacity:.85, side:THREE.DoubleSide })); r.rotation.x = -Math.PI / 2; r.position.y = .25; g.add(r);
   const c = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 5, 32, 1, true), new THREE.MeshBasicMaterial({ color:col, toneMapped:false, transparent:true, opacity:.18, side:THREE.DoubleSide, depthWrite:false })); c.position.y = 2.6; g.add(c);
   g.userData.ring = r; return g;

@@ -227,7 +227,7 @@ function heroEnter(v) {
   else if (!v.owned && !v.T.boat && !v.T.heli && typeof crimeSeen === 'function') crimeSeen(1, v.pos, 'broke into a car', true);
   if (v.cop && typeof crimeSeen === 'function') crimeSeen(2, v.pos, 'stole a police car');
   v.driver = 'hero'; v.owned = true; HERO.car = v; HERO.c.root.visible = false; PLAYER.aimT = 0; v.siren = false;
-  CAM.yaw = v.yaw + Math.PI; SFX.door();
+  CAM.yaw = v.yaw; SFX.door();
 }
 function heroExit(quiet) {
   const v = HERO.car; if (!v) return; v.driver = null; HERO.car = null; HERO.c.root.visible = true;
