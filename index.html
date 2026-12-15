@@ -115,6 +115,7 @@
 
 
 
+
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Kickoff Rivals</title>
@@ -5615,7 +5616,7 @@ function boneTurn(root, bone, ax, ay, az, angle) {
 /* ================= rigged player model (Mixamo-rigged mannequin from the three.js examples) ================= */
 const XBOT = { ready:false, scene:null, clips:{}, waiters:[], axes:{} };
 const _tq = new THREE.Quaternion();
-function bt(B, name, axis, angle) { const b = B[name], ax = XBOT.axes[name]; if (!b || !ax || !angle) return; _tq.setFromAxisAngle(ax[axis], angle); b.quaternion.premultiply(_tq); }
+function bt(B, name, axis, angle) { const b = B[name], ax = (b && b.userData.ax) || XBOT.axes[name]; if (!b || !ax || !angle) return; _tq.setFromAxisAngle(ax[axis], angle); b.quaternion.premultiply(_tq); }
 (function loadXbot() {
   if (typeof XBOT_B64 === 'undefined' || !THREE.GLTFLoader || !THREE.SkeletonUtils) return;
   try {
@@ -5635,9 +5636,58 @@ function bt(B, name, axis, angle) { const b = B[name], ax = XBOT.axes[name]; if 
     }, e => { console.warn('model load failed', e); });
   } catch (e) { console.warn('model decode failed', e); }
 })();
+/* ================= Quaternius players (Ultimate Animated Character Pack, CC0) =================
+   Players are Quaternius characters in their team's colours. The pack has no running, so running is a quick walk;
+   kicks, slides, dives and celebrations still come from the bone layers below. If the models can't download, the old mannequin is used. */
+const QK = { model:{}, clips:null, ready:false };
+(function loadQ() {
+  if (!THREE.GLTFLoader || !THREE.SkeletonUtils) return;
+  const L = new THREE.GLTFLoader(), base = '/models/deadeye/qchars/q-', get = n => new Promise(res => L.load(base + n + '.glb', g => res(g), null, () => res(null)));
+  Promise.all([get('anims'), get('casual-male'), get('casual-female')]).then(([a, m, f]) => {
+    if (!a || !m || !f) return;
+    QK.clips = {}; for (const c of a.animations) QK.clips[c.name] = c;
+    for (const [k, g] of [['m', m], ['f', f]]) {
+      const sc = g.scene; sc.updateMatrixWorld(true); let lo = 1e9, hi = -1e9; const v = new THREE.Vector3();
+      sc.traverse(o => { if (o.isBone) { o.getWorldPosition(v); lo = Math.min(lo, v.y); hi = Math.max(hi, v.y); } });
+      sc.userData.scale = 1.82 / ((hi - lo) * 1.12 || 1); sc.userData.lift = -lo + (hi - lo) * .03; QK.model[k] = sc;
+    }
+    QK.ready = true;
+  });
+})();
+// mannequin bone names -> Quaternius bone names (so the kick/slide/dive layers move the right bones)
+const QBONE = { Hips:'Hips', Spine:'Abdomen', Spine1:'Torso', Neck:'Neck', Head:'Head', LeftUpLeg:'UpperLegL', LeftLeg:'LowerLegL', RightUpLeg:'UpperLegR', RightLeg:'LowerLegR', LeftArm:'UpperArmL', LeftForeArm:'LowerArmL', RightArm:'UpperArmR', RightForeArm:'LowerArmR' };
+function buildQ(kit, gk, isRef, look, parent, name) {
+  if (!look && name && !isRef && window.lookFor) look = lookFor(name);
+  const fem = look ? !!look.fem : Math.random() < .25, src = QK.model[fem ? 'f' : 'm'];
+  const root = new THREE.Group(), model = THREE.SkeletonUtils.clone(src), s = src.userData.scale;
+  model.scale.setScalar(s); model.position.y = src.userData.lift * s; const wrap = new THREE.Group(); wrap.add(model); root.add(wrap);   // the game moves 'wrap' up and down for slides and dives
+  const pick = arr => arr[(Math.random() * arr.length) | 0];
+  const col = c => new THREE.Color(typeof c === 'number' ? c : c || '#888');
+  const shirt = isRef ? '#111111' : gk ? kit.gk : kit.c1, pants = isRef ? '#111111' : gk ? kit.gk2 : kit.sh;
+  const skin = look ? SKIN[look.skin] : pick(SKIN), hair = look ? HAIR[look.hair] : pick(HAIR);
+  const shadows = typeof GSET === 'undefined' || GSET.q >= 2, mats = [];
+  model.traverse(o => { if (!o.isMesh) return; o.castShadow = shadows; o.frustumCulled = false;
+    o.material = [].concat(o.material).map(m => { const n = m.clone(); n.skinning = true; n.roughness = .8; n.metalness = 0;
+      if (n.name === 'Shirt') n.color = col(shirt); else if (n.name === 'Pants') n.color = col(pants); else if (n.name === 'Skin') n.color = col(skin).convertSRGBToLinear(); else if (n.name === 'Hair') n.color = col(hair).convertSRGBToLinear(); else if (n.name === 'Belt') n.color = col(isRef ? '#111111' : kit.so || '#222');
+      mats.push(n); return n; });
+    if (o.material.length === 1) o.material = o.material[0]; });
+  // bones under the mannequin's names, each with its own axes (character-space axes in the parent's frame)
+  model.updateMatrixWorld(true); const pq = new THREE.Quaternion(), B = {}, byQ = {};
+  model.traverse(o => { if (o.isBone) byQ[o.name] = o; });
+  for (const [mx, qn] of Object.entries(QBONE)) { const b = byQ[qn]; if (!b || !b.parent) continue; b.parent.getWorldQuaternion(pq); root.getWorldQuaternion(_tq); pq.premultiply(_tq.invert()).invert();
+    b.userData.rest = b.quaternion.clone(); b.userData.ax = [new THREE.Vector3(1, 0, 0).applyQuaternion(pq).normalize(), new THREE.Vector3(0, 1, 0).applyQuaternion(pq).normalize(), new THREE.Vector3(0, 0, 1).applyQuaternion(pq).normalize()]; B[mx] = b; }
+  const mixer = new THREE.AnimationMixer(model), A = {};
+  A.idle = mixer.clipAction(QK.clips.Idle); A.walk = mixer.clipAction(QK.clips.Walk); A.run = mixer.clipAction(QK.clips.Walk.clone());
+  for (const k of ['idle', 'walk', 'run']) { A[k].play(); A[k].setEffectiveWeight(k === 'idle' ? 1 : 0); }
+  A.idle.time = Math.random() * QK.clips.Idle.duration;
+  const blob = new THREE.Mesh(GEO.blob, blobMat); blob.rotation.x = -Math.PI / 2; blob.position.y = .02; root.add(blob);
+  (parent || scene).add(root);
+  return { skinned:true, q:true, root, model:wrap, mixer, A, B, mat:{ dispose:() => mats.forEach(m => m.dispose()) }, tex:{ dispose(){} } };
+}
 function whenModel(fn) { if (XBOT.ready || typeof XBOT_B64 === 'undefined') fn(); else XBOT.waiters.push(fn); }
 
 function buildSkinned(kit, num, gk, isRef, look, parent, name) {
+  if (QK.ready) { try { return buildQ(kit, gk, isRef, look, parent, name); } catch (e) { console.warn('quaternius player failed', e); } }
   const root = new THREE.Group();
   const model = THREE.SkeletonUtils.clone(XBOT.scene);
   root.add(model);
@@ -5670,10 +5720,12 @@ function animateSkinned(p, dt) {
   const wr = sp < 1.4 ? 0 : sp < 4.6 ? (sp - 1.4) / 3.2 : 1;
   const ww = 1 - wi - wr;
   A.idle.setEffectiveWeight(wi); A.walk.setEffectiveWeight(Math.max(0, ww)); A.run.setEffectiveWeight(wr);
-  const f = .55 + sp * .135, rd = XBOT.clips.run.duration, wd = XBOT.clips.walk.duration;
+  if (g.q) for (const k in B) B[k].quaternion.copy(B[k].userData.rest);   // bones the clips don't move would otherwise keep every frame's extra turn
+  if (g.q) { A.walk.timeScale = A.run.timeScale = clamp(.8 + sp * .32, .8, 3.4); g.mixer.update(dt); A.run.time = A.walk.time; }   // running = a quick walk
+  else { const f = .55 + sp * .135, rd = XBOT.clips.run.duration, wd = XBOT.clips.walk.duration;
   A.run.timeScale = f * rd; A.walk.timeScale = f * wd;
   g.mixer.update(dt);
-  A.walk.time = (A.run.time / rd) * wd;
+  A.walk.time = (A.run.time / rd) * wd; }
   // procedural layers on top of the animation
   g.model.position.y = 0; g.model.rotation.set(0, 0, 0);
   const m = g.model, k = clamp(sp / 8.5, 0, 1);
@@ -6879,6 +6931,7 @@ function render(dt) {
 /* ================= start / pause ================= */
 function startMatch(cfg) {
   if (typeof XBOT_B64 !== 'undefined' && !XBOT.ready) { banner('LOADING', 'Getting the players ready…', 30); whenModel(() => { $('banner').style.opacity = 0; startMatch(cfg); }); return; }
+  if (!QK.ready && !QK.waited) { QK.waited = true; banner('LOADING', 'Getting the players ready…', 30); const t0 = Date.now(), w = setInterval(() => { if (QK.ready || Date.now() - t0 > 9000) { clearInterval(w); $('banner').style.opacity = 0; startMatch(cfg); } }, 200); return; }   // wait a little for the Quaternius players
   audioInit();
   S.cfg = cfg; S.len = cfg.len || 300;
   S.me = cfg.me || 0;
