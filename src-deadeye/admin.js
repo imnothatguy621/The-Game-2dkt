@@ -171,6 +171,21 @@ function specToggle(on) {
   addEventListener('pointerdown', e => { if (SPEC.on && G.state === 'play' && e.target.tagName === 'CANVAS') SPEC.i++; });
 }
 
+
+/* status note for the admin's spectate / live-view links, so a new tab never just looks like normal Deadeye */
+function specNote(t, bad) {
+  let d = document.getElementById('specNote');
+  if (!t) { if (d) d.remove(); return; }
+  if (!d) { d = document.createElement('div'); d.id = 'specNote'; d.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:100005;background:rgba(10,14,24,.92);border:1px solid #ffd23f;color:#fff;font:700 16px system-ui,sans-serif;padding:16px 22px;border-radius:16px;text-align:center;max-width:90vw'; document.body.appendChild(d); }
+  d.style.borderColor = bad ? '#ff4d6a' : '#ffd23f'; d.textContent = t;
+}
+function specWaitWhy(t0) {
+  const s = (Date.now() - t0) / 1000;
+  if (typeof ASSETS === 'undefined' || !ASSETS.ready) return ['Loading Deadeye…'];
+  if (!window.SOC || !SOC.user) return s > 6 ? ['Sign in with your admin account in this tab first (it opens signed out if the browser blocked the sign-in).', true] : ['Checking your account…'];
+  if (!window.KR_ADMIN) return s > 10 ? ['This account is not an admin, so it can\'t spectate.', true] : ['Checking you are an admin…'];
+  return null;
+}
 /* ---------- /deadeye?spec=CODE: the admin page's Spectate button. Join that room and watch straight away ---------- */
 {
   const want = (/[?&]spec=([A-Za-z0-9_-]{2,32})/.exec(location.search) || [])[1];
@@ -178,11 +193,12 @@ function specToggle(on) {
   if (want) {
     const t0 = Date.now(); let joined = false;
     const tick = setInterval(() => {
-      if (Date.now() - t0 > 60000) { clearInterval(tick); UI.toast('Could not join that match to spectate.'); return; }
-      if (!window.KR_ADMIN || typeof ASSETS === 'undefined' || !ASSETS.ready) return;
+      if (Date.now() - t0 > 60000) { clearInterval(tick); specNote(joined ? 'Could not join their match. It may have ended, or they left.' : (specWaitWhy(t0) || ['Could not join that match.'])[0], true); return; }
+      const why = specWaitWhy(t0); if (why) { specNote(why[0], why[1]); return; }
+      if (!joined) specNote('👁 Joining their match to spectate…'); else specNote('👁 Joining their match… (they need to be in an online match)');
       if (!joined) { joined = true; UI.toast('👁 Joining the match to spectate…'); try { netJoin(want); } catch (e) { joined = false; } return; }
       if (NET.role === 'guest' && (G.state === 'play' || G.state === 'paused')) {
-        clearInterval(tick); setTimeout(() => { MOD.S.spec = true; specToggle(true); const fl = followQ; if (fl) { SPEC.follow = decodeURIComponent(fl); if (fpQ) { SPEC.fp = true; const b = $('specFp'); if (b) b.textContent = '🎥 Behind them'; } UI.toast('👁 Watching ' + SPEC.follow); } }, 1200);
+        clearInterval(tick); specNote(null); setTimeout(() => { MOD.S.spec = true; specToggle(true); const fl = followQ; if (fl) { SPEC.follow = decodeURIComponent(fl); if (fpQ) { SPEC.fp = true; const b = $('specFp'); if (b) b.textContent = '🎥 Behind them'; } UI.toast('👁 Watching ' + SPEC.follow); } }, 1200);
         try { history.replaceState(null, '', location.pathname); } catch (e) {}
       }
     }, 700);
@@ -199,8 +215,9 @@ const VIEW = { on:false, id:null, ch:null, last:null, map:null, ents:new Map(), 
     VIEW.id = want;
     const t0 = Date.now();
     const boot = setInterval(async () => {
-      if (Date.now() - t0 > 60000) { clearInterval(boot); UI.toast('Could not open the live view.'); return; }
-      if (!window.KR_ADMIN || typeof ASSETS === 'undefined' || !ASSETS.ready || !window.SOC_ADAPTER) return;
+      if (Date.now() - t0 > 60000) { clearInterval(boot); specNote((specWaitWhy(t0) || ['Could not open the live view.'])[0], true); return; }
+      const why = specWaitWhy(t0); if (why || !window.SOC_ADAPTER) { specNote(why ? why[0] : 'Loading…', why && why[1]); return; }
+      specNote(null);
       clearInterval(boot);
       try { history.replaceState(null, '', location.pathname); } catch (e) {}
       const c = (window.SOC && SOC.sb) || await SOC_ADAPTER.getClient();

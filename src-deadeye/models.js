@@ -160,7 +160,7 @@ function blasterGun(w, camo, third) {
 }
 const _gunMeshQ = gunMesh;
 // the realistic models win over the toy blasters whenever a gun has one (the blasters fill in for the rest)
-function usesBlaster(w) { const q = GUNCFG[w.id]; return !!(ASSETS.blasters && BLCFG[w.id] && !(q && ASSETS.guns && ASSETS.guns[q.m])); }
+function usesBlaster(w) { return !!(ASSETS.blasters && BLCFG[w.id]); }   // the blasters again (Kabir preferred them); the realistic models fill in for guns without one
 gunMesh = function (w, camo, third) { return usesBlaster(w) ? blasterGun(w, camo, third) : _gunMeshQ(w, camo, third); };
 
 /* ---------- blocky characters (Kenney "Blocky Characters", CC0): 18 skins on one shared model ---------- */

@@ -267,12 +267,15 @@ async function quickPlay(mode) {
   if (r === 'ok') return;
   if (r === 'lib') return;
   // 2) nobody answered: open the first free public lobby yourself (bots fill it until people arrive)
+  if (r !== 'error') { await new Promise(res => setTimeout(res, 300 + Math.random() * 1500)); const r2 = await netJoin(codes, true, 1500); if (r2 === 'ok') return; }   // one more quick look: a friend may have just opened one
   if (r !== 'error') for (const code of codes) {
     if (performance.now() - t0 > 22000) break;
     UI.busy('Opening a new match…');
     const h = await netHost(code, mode, {}, true);
     if (h === 'ok') { UI.toast('Playing with bots. Anyone near you who presses Quick Play joins this match and takes a bot\'s place.'); return; }
     if (h === 'lib' || h === 'error') break;
+    // someone opened this lobby a moment ago (two friends pressed Quick Play together): join them instead of opening another
+    if (h === 'taken') { UI.busy('Joining a match that just opened…'); const j = await netJoin([code], true, 4000); if (j === 'ok') return; }
   }
   // 3) online play is unreachable right now: play with bots straight away
   UI.busy(null);
