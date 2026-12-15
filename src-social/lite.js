@@ -102,3 +102,17 @@
   setTimeout(check, 4000); setInterval(check, 180000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) check(); });
 })();
+
+/* "Forget this device": signs out and wipes everything the games saved on this device (for a borrowed iPad).
+   Progress saved to your account stays safe and comes back when you sign in somewhere else. */
+window.KR_FORGET = async function () {
+  if (!confirm('Forget this device?\n\nThis signs you out and deletes everything the games saved on THIS device (saves, settings, offline copies). Anything saved to your account stays safe.')) return;
+  try { const c = window.KR_CLI ? await window.KR_CLI() : (window.SOC && SOC.sb); if (c && c.auth) await c.auth.signOut(); } catch (e) {}
+  try { localStorage.clear(); } catch (e) {} try { sessionStorage.clear(); } catch (e) {}
+  try { if (indexedDB.databases) { const dbs = await indexedDB.databases(); await Promise.all(dbs.map(d => new Promise(r => { const q = indexedDB.deleteDatabase(d.name); q.onsuccess = q.onerror = q.onblocked = () => r(); }))); } } catch (e) {}
+  try { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch (e) {}
+  try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map(r => r.unregister())); } catch (e) {}
+  try { document.cookie.split(';').forEach(c => { document.cookie = c.split('=')[0].trim() + '=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/'; }); } catch (e) {}
+  document.body.innerHTML = '<div style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#0b1020;color:#fff;font:800 22px system-ui;text-align:center;padding:20px">✅ This device has been forgotten.<br><small style="font-weight:600;font-size:15px;opacity:.8">You are signed out and nothing from the games is left on it. You can close this tab.</small></div>';
+};
+if (/[?&]forget=1/.test(location.search)) addEventListener('load', () => setTimeout(() => window.KR_FORGET(), 300));
