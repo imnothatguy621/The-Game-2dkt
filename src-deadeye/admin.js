@@ -115,11 +115,10 @@ function modPanel(open) {
 /* ---------- Admin abuse is never secret: the whole match is told when it goes on or off ---------- */
 function abuseAnnounce() {
   const on = !!MOD.S.abuse, name = PROG.name();
-  const txt = on ? `🛡 Admin ${name} has joined the chat (admin powers on)` : `🛡 Admin ${name} turned admin powers off`;
-  UI.toast(txt);
+  if (on) UI.toast('Admin has locked in');
   if (NET.role !== 'off') NET.send({ t:'abuse', on, name });
 }
-NETX.abuse = (m, from, e) => { if (m.spec) { UI.toast(`👁 Admin ${String(m.name).slice(0, 20)} is spectating`); if (from != null) NET.bcast(m, from); return; } UI.toast(m.on ? `🛡 Admin ${String(m.name).slice(0, 20)} has joined the chat (admin powers on)` : `🛡 Admin ${String(m.name).slice(0, 20)} turned admin powers off`); if (from != null) NET.bcast(m, from); };
+NETX.abuse = (m, from, e) => { if (m.spec) { UI.toast(`👁 Admin ${String(m.name).slice(0, 20)} is spectating`); if (from != null) NET.bcast(m, from); return; } if (m.on) UI.toast('Admin has locked in'); if (from != null) NET.bcast(m, from); };
 // joining a match with it already on: say so
 // any combat mod on in an online match: everyone there is told (when it goes on, when someone joins, and when it goes off)
 const anyCombat = () => MOD_LIST.some(m => m[3] && MOD.S[m[0]]) || (typeof WEAP !== 'undefined' && WEAP.slots && WEAP.slots.some(id => WBY[id] && WBY[id].admin));

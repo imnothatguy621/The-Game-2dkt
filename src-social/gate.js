@@ -248,6 +248,39 @@
     if (!tag) { tag = document.createElement('div'); tag.id = 'krViewed'; tag.textContent = '👁 An admin is watching your game'; tag.style.cssText = 'position:fixed;left:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:9001;background:rgba(10,14,24,.7);color:#ffd23f;font:700 12px system-ui,sans-serif;padding:5px 9px;border-radius:8px;pointer-events:none'; document.body.appendChild(tag); }
     if (typeof window.KR_VIEW === 'function') try { const v = window.KR_VIEW(); if (v) LIVE.ch.send({ type:'broadcast', event:'v', payload:v }); } catch (e) {}
   }, 100);
+  /* the player's real screen for the admin, from any game: a small picture of the game canvas about 3 times a second,
+     only while an admin has it open (the player sees "👁 An admin is watching your game") */
+  const SHOT = { want:false, got:false, cv:null, g:null, last:0, hooked:null };
+  function shotHook() {
+    let R = null; try { R = typeof renderer !== 'undefined' ? renderer : null; } catch (e) {}
+    if (!R || !R.render || SHOT.hooked === R) return;
+    const o = R.render; SHOT.hooked = R;
+    R.render = function (sc, cam) { o.call(this, sc, cam); try { if (SHOT.want && this.getRenderTarget() === null) { SHOT.g.drawImage(this.domElement, 0, 0, SHOT.cv.width, SHOT.cv.height); SHOT.got = true; } } catch (e) {} };
+  }
+  function shotSize() {
+    let src = null; try { src = typeof renderer !== 'undefined' && renderer.domElement; } catch (e) {}
+    if (!src) { let best = 0; document.querySelectorAll('canvas').forEach(c => { const a = c.width * c.height; if (a > best && c.offsetParent !== null) { best = a; src = c; } }); }
+    if (!src) return null;
+    if (!SHOT.cv) { SHOT.cv = document.createElement('canvas'); SHOT.g = SHOT.cv.getContext('2d'); }
+    const w = 400, h = Math.max(120, Math.round(w * (src.height || 9) / (src.width || 16)));
+    if (SHOT.cv.width !== w || SHOT.cv.height !== h) { SHOT.cv.width = w; SHOT.cv.height = h; }
+    return src;
+  }
+  setInterval(() => {
+    const viewing = LIVE.ch && LIVE.ok && LIVE.viewT && Date.now() - LIVE.viewT < 6000;
+    if (!viewing) { SHOT.want = false; return; }
+    shotHook(); const src = shotSize(); if (!src) return;
+    if (SHOT.got) { SHOT.got = false; SHOT.want = false; try { LIVE.ch.send({ type:'broadcast', event:'img', payload:{ d:SHOT.cv.toDataURL('image/jpeg', .5), g:GAME } }); } catch (e) {} SHOT.last = Date.now(); return; }
+    if (Date.now() - SHOT.last < 320) return;
+    if (SHOT.hooked) { SHOT.want = true; if (Date.now() - SHOT.last > 2000) { try { SHOT.g.drawImage(src, 0, 0, SHOT.cv.width, SHOT.cv.height); SHOT.got = true; } catch (e) {} } }   // the game isn't drawing (menu, paused): take the page's canvas as it is
+    else { try { SHOT.g.drawImage(src, 0, 0, SHOT.cv.width, SHOT.cv.height); SHOT.got = true; } catch (e) {} }
+  }, 60);
+  // a nudge from the admin: check for commands right now instead of waiting up to 45 seconds
+  let nudge = null;
+  setInterval(async () => { const u = SOC.user && SOC.user.id; if (!u || (nudge && nudge.u === u)) return; try { const c = await cli(); if (nudge) try { nudge.ch.unsubscribe(); } catch (e) {} const ch = c.channel('kru-' + u); ch.on('broadcast', { event:'poll' }, () => poll()); ch.subscribe(); nudge = { u, ch }; } catch (e) {} }, 2000);
+
+  window.KR_CLI = cli;
+
   let busy = false;
   async function poll() {
     if (busy) return new Promise(r => setTimeout(() => r(poll()), 800));

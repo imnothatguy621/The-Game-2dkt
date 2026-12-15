@@ -97,3 +97,12 @@ for f in ['index.html', 'skywarden.html', 'deadeye.html', 'gts.html', 'games.htm
     i = s.index('<head>') + len('<head>')
     s = s[:i] + '\n<!--LITE-START-->\n<script>\n' + rd('lite.js') + '\n</script>\n<!--LITE-END-->\n' + s[i:]
     open(p, 'w').write(s)
+
+# Admin screen viewer (Admin HQ and every game)
+for f in ['index.html', 'skywarden.html', 'deadeye.html', 'gts.html', 'games.html', 'admin.html']:
+    p = os.path.join(R, f); s = open(p).read()
+    s = re.sub(r'<!--SPY-START-->.*?<!--SPY-END-->\n', '', s, flags=re.S)
+    i = s.rindex('</body>')
+    s = s[:i] + '<!--SPY-START-->\n<script>\n' + rd('spy.js') + '\n</script>\n<!--SPY-END-->\n' + s[i:]
+    open(p, 'w').write(s)
+print('spy ok')
