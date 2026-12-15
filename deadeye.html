@@ -79,8 +79,12 @@
 })();
 /* updates are required: when a new version is out, everyone moves to it (a short notice, then the page reloads) */
 (function () {
-  function go() {
+  function go(ver) {
     if (document.getElementById('krUpd')) return;
+    // never loop: reload at most once a minute (slow WiFi can make the page look "old" again right after reloading)
+    var last = 0, lastV = ''; try { last = +sessionStorage.getItem('kr_upd_t') || 0; lastV = sessionStorage.getItem('kr_upd_v') || ''; } catch (e) {}
+    if (Date.now() - last < 60000 || (ver && ver === lastV)) return;
+    try { sessionStorage.setItem('kr_upd_t', String(Date.now())); if (ver) sessionStorage.setItem('kr_upd_v', ver); } catch (e) {}
     var d = document.createElement('div'); d.id = 'krUpd';
     d.style.cssText = 'position:fixed;inset:0;z-index:100006;background:rgba(10,14,30,.94);color:#fff;font:800 20px system-ui,sans-serif;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px';
     d.innerHTML = '✨ Updating to the new version…<br><small style="font-weight:600;font-size:14px;opacity:.8">Your saved progress is kept</small>';
@@ -95,7 +99,7 @@
     fetch('/sw.js', { cache:'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
       busy = false; var m = /VERSION\s*=\s*'([^']+)'/.exec(t || ''); if (!m) return;
       if (first === null) { first = m[1]; return; }
-      if (m[1] !== first) { try { navigator.serviceWorker && navigator.serviceWorker.getRegistration().then(function (g) { g && g.update(); }); } catch (e) {} go(); }
+      if (m[1] !== first) { var nv = m[1]; first = m[1]; try { navigator.serviceWorker && navigator.serviceWorker.getRegistration().then(function (g) { g && g.update(); }); } catch (e) {} go(nv); }
     }).catch(function () { busy = false; });
   }
   setTimeout(check, 4000); setInterval(check, 180000);
@@ -104,6 +108,7 @@
 
 </script>
 <!--LITE-END-->
+
 
 <meta charset="utf-8">
 <script>
