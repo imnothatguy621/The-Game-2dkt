@@ -74,7 +74,24 @@
 })();
 /* updates are required: when a new version is out, everyone moves to it (a short notice, then the page reloads) */
 (function () {
+  // never interrupt a game in progress: wait until they're back on a menu (or the match ends)
+  function busy() {
+    try {
+      if (document.hidden) return false;
+      if (typeof G !== 'undefined' && G && typeof G.state === 'string' && /play|talk|cut|count|drive|race|pause/.test(G.state)) return true;
+      if (typeof S !== 'undefined' && S && typeof S.state === 'string' && /play|kickoff|goal|half|setpiece|replay/.test(S.state)) return true;
+    } catch (e) {}
+    return false;
+  }
+  var waiting = null;
   function go(ver) {
+    if (busy()) {
+      if (!waiting) { waiting = setInterval(function () { if (!busy()) { clearInterval(waiting); waiting = null; go(ver); } }, 3000);
+        var c = document.createElement('div'); c.id = 'krUpdChip'; c.textContent = '✨ Update ready: it installs when you finish this game';
+        c.style.cssText = 'position:fixed;left:50%;bottom:calc(10px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:100006;background:rgba(10,14,30,.85);color:#fff;font:700 13px system-ui,sans-serif;padding:7px 14px;border-radius:20px;pointer-events:none';
+        (document.body || document.documentElement).appendChild(c); setTimeout(function () { c.remove(); }, 6000); }
+      return;
+    }
     if (document.getElementById('krUpd')) return;
     // never loop: reload at most once a minute (slow WiFi can make the page look "old" again right after reloading)
     var last = 0, lastV = ''; try { last = +sessionStorage.getItem('kr_upd_t') || 0; lastV = sessionStorage.getItem('kr_upd_v') || ''; } catch (e) {}
