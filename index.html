@@ -3,7 +3,7 @@
 <head>
 <!--LITE-START-->
 <script>
-window.KR_BUILD = "1797384649";
+window.KR_BUILD = "1797435625";
 /* iPad Safari zooms the whole page in when you tap a text box with writing smaller than 16px, and it stays zoomed.
    Text boxes are 16px everywhere, so that never happens. */
 (function () { try { var st = document.createElement('style'); st.textContent = 'html{-webkit-text-size-adjust:100%;text-size-adjust:100%}input,select,textarea{font-size:16px!important}'; (document.head || document.documentElement).appendChild(st); } catch (e) {} })();
@@ -142,6 +142,7 @@ if (/[?&]forget=1/.test(location.search)) addEventListener('load', () => setTime
 
 </script>
 <!--LITE-END-->
+
 
 
 
@@ -5747,9 +5748,96 @@ function buildQ(kit, gk, isRef, look, parent, name) {
   (parent || scene).add(root);
   return { skinned:true, q:true, root, model:wrap, mixer, A, B, mat:{ dispose:() => mats.forEach(m => m.dispose()) }, tex:{ dispose(){} } };
 }
+
+/* ================= realistic players: Quaternius "Universal Base Characters" (CC0) with real faces, skin and hair,
+   wearing the team kit (painted on), moving with the Universal Animation Library's idle, jog and sprint ================= */
+const QU = { T:{}, hair:{}, clips:null, ready:false };
+const UBONE = { Hips:'pelvis', Spine:'spine_01', Spine1:'spine_02', Neck:'neck_01', Head:'Head', LeftUpLeg:'thigh_l', LeftLeg:'calf_l', RightUpLeg:'thigh_r', RightLeg:'calf_r', LeftArm:'upperarm_l', LeftForeArm:'lowerarm_l', RightArm:'upperarm_r', RightForeArm:'lowerarm_r' };
+// which bones are which part of the kit: 0 shirt, 1 shorts, 2 socks, 3 boots
+const UREG = b => /^(spine|clavicle|upperarm)/.test(b) ? 0 : /^(pelvis|thigh)/.test(b) ? 1 : /^calf/.test(b) ? 2 : /^(foot|ball)/.test(b) ? 3 : -1;
+function quPrep(sc) {
+  let main = null; sc.traverse(o => { if (o.isSkinnedMesh && /Superhero/.test(o.material.name)) main = o; if (o.isSkinnedMesh && /Hair/.test(o.material.name)) o.visible = false; });
+  const g = main.geometry, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, n = si.count, cl = new Float32Array(n * 4), reg = main.skeleton.bones.map(b => UREG(b.name));
+  const wn = sw.normalized ? (sw.array instanceof Uint8Array ? 255 : 65535) : 1, gi = (A, i, k) => k === 0 ? A.getX(i) : k === 1 ? A.getY(i) : k === 2 ? A.getZ(i) : A.getW(i);
+  for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) { const r = reg[gi(si, i, k)]; if (r >= 0) cl[i * 4 + r] += gi(sw, i, k) / wn; }
+  g.setAttribute('aCl', new THREE.BufferAttribute(cl, 4));
+  // smooth the shading under the kit so shirts don't show muscles
+  const P = g.attributes.position, N = g.attributes.normal, I = g.index && g.index.array;
+  if (N && I) { const key = new Int32Array(n), map = new Map(); for (let i = 0; i < n; i++) { const k = Math.round(P.getX(i) * 2000) + ',' + Math.round(P.getY(i) * 2000) + ',' + Math.round(P.getZ(i) * 2000); if (!map.has(k)) map.set(k, map.size); key[i] = map.get(k); }
+    const U = map.size, nb = Array.from({ length:U }, () => new Set());
+    for (let t = 0; t < I.length; t += 3) { const a = key[I[t]], b = key[I[t + 1]], c = key[I[t + 2]]; nb[a].add(b); nb[a].add(c); nb[b].add(a); nb[b].add(c); nb[c].add(a); nb[c].add(b); }
+    let nv = new Float32Array(U * 3); const cw = new Float32Array(U);
+    for (let i = 0; i < n; i++) { const k = key[i]; nv[k * 3] += N.getX(i); nv[k * 3 + 1] += N.getY(i); nv[k * 3 + 2] += N.getZ(i); cw[k] = Math.max(cw[k], Math.min(1, cl[i * 4] + cl[i * 4 + 1])); }
+    for (let it = 0; it < 12; it++) { const nx = new Float32Array(U * 3); for (let k = 0; k < U; k++) { let x = nv[k * 3], y = nv[k * 3 + 1], z = nv[k * 3 + 2]; for (const j of nb[k]) { x += nv[j * 3]; y += nv[j * 3 + 1]; z += nv[j * 3 + 2]; } const L = Math.hypot(x, y, z) || 1; nx[k * 3] = x / L; nx[k * 3 + 1] = y / L; nx[k * 3 + 2] = z / L; } nv = nx; }
+    const out = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { const k = key[i], w = cw[k] * .9; let x = N.getX(i) + (nv[k * 3] - N.getX(i)) * w, y = N.getY(i) + (nv[k * 3 + 1] - N.getY(i)) * w, z = N.getZ(i) + (nv[k * 3 + 2] - N.getZ(i)) * w; const L = Math.hypot(x, y, z) || 1; out[i * 3] = x / L; out[i * 3 + 1] = y / L; out[i * 3 + 2] = z / L; }
+    g.setAttribute('normal', new THREE.BufferAttribute(out, 3)); }
+  sc.updateMatrixWorld(true); const hip = sc.getObjectByName('pelvis');
+  return { scene:sc, bodyMat:main.material, pelvis:hip ? hip.position.length() : 1 };
+}
+(function loadU() {
+  if (!THREE.GLTFLoader || !THREE.SkeletonUtils) return;
+  const L = new THREE.GLTFLoader(), get = n => new Promise(res => L.load('/models/deadeye/people/' + n + '.glb', g => res(g), null, () => res(null)));
+  const hairN = ['simpleparted', 'buzzed', 'long', 'buns', 'buzzedfemale', 'beard', 'eyebrows_regular', 'eyebrows_female'];
+  Promise.all([get('u-male_lo'), get('u-female_lo'), get('h-male')].concat(hairN.map(n => get('uh-' + n)))).then(([m, f, hm, ...hs]) => {
+    if (!m || !f || !hm) return;
+    try {
+      QU.T.m = quPrep(m.scene); QU.T.f = quPrep(f.scene);
+      const p0 = hm.scene.getObjectByName('pelvis'), sp = p0 ? p0.position.length() : 1;
+      QU.clips = {}; for (const a of hm.animations) { const c = a.clone(); c.name = a.name.replace(/^.*\|/, '');
+        c.tracks = c.tracks.filter(t => !/^(root|Rig|RootNode|Armature|Mannequin)/.test(t.name) && !/\.scale$/.test(t.name) && (!/\.position$/.test(t.name) || /^pelvis\./.test(t.name)));
+        QU.clips[c.name] = c; }
+      QU.clipsFor = {}; for (const k of ['m', 'f']) { const r = QU.T[k].pelvis / sp, set = {}; for (const [n, c] of Object.entries(QU.clips)) { const cc = c.clone(); if (Math.abs(r - 1) > .01) for (const t of cc.tracks) if (/\.position$/.test(t.name)) { t.values = t.values.slice(); for (let i = 0; i < t.values.length; i++) t.values[i] *= r; } set[n] = cc; } QU.clipsFor[k] = set; }
+      hs.forEach((g, i) => { if (!g) return; let mesh = null; g.scene.traverse(o => { if (o.isMesh && !mesh) mesh = o; }); if (!mesh || !mesh.isSkinnedMesh) return;
+        const hi = mesh.skeleton.bones.findIndex(b => b.name === 'Head'); QU.hair[hairN[i]] = { geo:mesh.geometry, mat:mesh.material, M:new THREE.Matrix4().multiplyMatrices(mesh.skeleton.boneInverses[Math.max(0, hi)], mesh.bindMatrix) }; });
+      QU.ready = !!(QU.clips.Idle_Loop && QU.clips.Jog_Fwd_Loop);
+    } catch (e) { console.warn('realistic players', e); }
+  });
+})();
+function quMat(o, src) {
+  const m = new THREE.MeshStandardMaterial({ color:0xffffff, roughness:.75, metalness:0, skinning:true, map:src.map || null });
+  const C = c => new THREE.Color(typeof c === 'number' ? c : c || '#888').convertSRGBToLinear();
+  const ref = new THREE.Color(0xe2b294).convertSRGBToLinear(), sc = C(o.skin);
+  const U = { cTint:{ value:new THREE.Color(Math.min(1.6, sc.r / ref.r), Math.min(1.6, sc.g / ref.g), Math.min(1.6, sc.b / ref.b)) }, cShirt:{ value:C(o.shirt) }, cShorts:{ value:C(o.shorts) }, cSocks:{ value:C(o.socks) }, cBoots:{ value:C(o.boots) } };
+  m.onBeforeCompile = sh => { Object.assign(sh.uniforms, U);
+    sh.vertexShader = 'attribute vec4 aCl; varying vec4 vCl;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vCl = aCl;');
+    sh.fragmentShader = 'uniform vec3 cTint, cShirt, cShorts, cSocks, cBoots; varying vec4 vCl;\n' + sh.fragmentShader
+      .replace('#include <map_fragment>', '#include <map_fragment>\n vec4 cl = clamp(vCl, 0., 1.); float sk = clamp(1. - cl.x - cl.y - cl.z - cl.w, 0., 1.);\n diffuseColor.rgb = diffuseColor.rgb * cTint * sk + cShirt * cl.x + cShorts * cl.y + cSocks * cl.z + cBoots * cl.w; float gB = cl.w;')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(.8, .35, gB);'); };
+  m.customProgramCacheKey = () => 'kickU'; return m;
+}
+function buildU(kit, gk, isRef, look, parent, name) {
+  if (!look && name && !isRef && window.lookFor) look = lookFor(name);
+  const h = (() => { let x = 0; const t = String(name || Math.random()); for (let i = 0; i < t.length; i++) x = (x * 31 + t.charCodeAt(i)) | 0; return Math.abs(x); })();
+  const fem = look ? !!look.fem : false, T = QU.T[fem ? 'f' : 'm'];
+  const root = new THREE.Group(), model = THREE.SkeletonUtils.clone(T.scene), wrap = new THREE.Group(); wrap.add(model); root.add(wrap);
+  const pick = arr => arr[(Math.random() * arr.length) | 0];
+  const o = { skin:look ? SKIN[look.skin] : pick(SKIN), shirt:isRef ? '#111111' : gk ? kit.gk : kit.c1, shorts:isRef ? '#111111' : gk ? kit.gk2 : kit.sh, socks:isRef ? '#111111' : gk ? kit.gk : (kit.so || kit.c1), boots:[0x111111, 0xf2f2f2, 0xff4d2e, 0x2a6dff, 0xffd23f][h % 5] };
+  const mat = quMat(o, T.bodyMat), shadows = typeof GSET === 'undefined' || GSET.q >= 2;
+  model.traverse(b => { if (b.isSkinnedMesh) { b.castShadow = shadows; b.frustumCulled = false; if (/Superhero/.test(b.material.name)) b.material = mat; else if (!/Hair/.test(b.material.name)) { b.material = b.material.clone(); b.material.skinning = true; } } });
+  // hair, beard and eyebrows on the head bone
+  const head = model.getObjectByName('Head'), hairC = new THREE.Color(look ? HAIR[look.hair] : pick(HAIR)).convertSRGBToLinear().multiplyScalar(2.4), mats = [mat];
+  const styles = fem ? ['long', 'buns', 'buzzedfemale'] : ['simpleparted', 'buzzed', 'simpleparted', null];
+  for (const n of [styles[h % styles.length], !fem && h % 3 === 0 ? 'beard' : null, fem ? 'eyebrows_female' : 'eyebrows_regular']) { const H = n && QU.hair[n]; if (!H || !head) continue;
+    const hm = H.mat.clone(); hm.skinning = false; hm.color = hairC.clone(); hm.side = THREE.DoubleSide; mats.push(hm);
+    const mm = new THREE.Mesh(H.geo, hm); mm.matrixAutoUpdate = false; mm.matrix.copy(H.M); mm.frustumCulled = false; head.add(mm); }
+  // the bones the kick / slide / dive layers move, each with its own axes
+  model.updateMatrixWorld(true); const pq = new THREE.Quaternion(), B = {}, by = {};
+  model.traverse(x => { if (x.isBone) by[x.name] = x; });
+  for (const [mx, un] of Object.entries(UBONE)) { const b = by[un]; if (!b || !b.parent) continue; b.parent.getWorldQuaternion(pq); root.getWorldQuaternion(_tq); pq.premultiply(_tq.invert()).invert();
+    b.userData.rest = b.quaternion.clone(); b.userData.ax = [new THREE.Vector3(1, 0, 0).applyQuaternion(pq).normalize(), new THREE.Vector3(0, 1, 0).applyQuaternion(pq).normalize(), new THREE.Vector3(0, 0, 1).applyQuaternion(pq).normalize()]; B[mx] = b; }
+  const set = QU.clipsFor[fem ? 'f' : 'm'], mixer = new THREE.AnimationMixer(model), A = {};
+  A.idle = mixer.clipAction(set.Idle_Loop); A.walk = mixer.clipAction(set.Jog_Fwd_Loop); A.run = mixer.clipAction(set.Sprint_Loop || set.Jog_Fwd_Loop);
+  for (const k of ['idle', 'walk', 'run']) { A[k].play(); A[k].setEffectiveWeight(k === 'idle' ? 1 : 0); }
+  A.idle.time = Math.random() * set.Idle_Loop.duration;
+  const blob = new THREE.Mesh(GEO.blob, blobMat); blob.rotation.x = -Math.PI / 2; blob.position.y = .02; root.add(blob);
+  (parent || scene).add(root);
+  return { skinned:true, q:true, u:true, root, model:wrap, mixer, A, B, mat:{ dispose:() => mats.forEach(m => m.dispose()) }, tex:{ dispose(){} } };
+}
 function whenModel(fn) { if (XBOT.ready || typeof XBOT_B64 === 'undefined') fn(); else XBOT.waiters.push(fn); }
 
 function buildSkinned(kit, num, gk, isRef, look, parent, name) {
+  if (QU.ready) { try { return buildU(kit, gk, isRef, look, parent, name); } catch (e) { console.warn('realistic player failed', e); } }
   if (QK.ready) { try { return buildQ(kit, gk, isRef, look, parent, name); } catch (e) { console.warn('quaternius player failed', e); } }
   const root = new THREE.Group();
   const model = THREE.SkeletonUtils.clone(XBOT.scene);
@@ -5784,7 +5872,8 @@ function animateSkinned(p, dt) {
   const ww = 1 - wi - wr;
   A.idle.setEffectiveWeight(wi); A.walk.setEffectiveWeight(Math.max(0, ww)); A.run.setEffectiveWeight(wr);
   if (g.q) for (const k in B) B[k].quaternion.copy(B[k].userData.rest);   // bones the clips don't move would otherwise keep every frame's extra turn
-  if (g.q) { A.walk.timeScale = A.run.timeScale = clamp(.8 + sp * .32, .8, 3.4); g.mixer.update(dt); A.run.time = A.walk.time; }   // running = a quick walk
+  if (g.u) { A.walk.timeScale = clamp(sp / 3.2, .55, 1.6); A.run.timeScale = clamp(sp / 6.5, .7, 1.5); g.mixer.update(dt); }   // jog and sprint at the speed you're moving
+  else if (g.q) { A.walk.timeScale = A.run.timeScale = clamp(.8 + sp * .32, .8, 3.4); g.mixer.update(dt); A.run.time = A.walk.time; }   // running = a quick walk
   else { const f = .55 + sp * .135, rd = XBOT.clips.run.duration, wd = XBOT.clips.walk.duration;
   A.run.timeScale = f * rd; A.walk.timeScale = f * wd;
   g.mixer.update(dt);
@@ -6994,7 +7083,7 @@ function render(dt) {
 /* ================= start / pause ================= */
 function startMatch(cfg) {
   if (typeof XBOT_B64 !== 'undefined' && !XBOT.ready) { banner('LOADING', 'Getting the players ready…', 30); whenModel(() => { $('banner').style.opacity = 0; startMatch(cfg); }); return; }
-  if (!QK.ready && !QK.waited) { QK.waited = true; banner('LOADING', 'Getting the players ready…', 30); const t0 = Date.now(), w = setInterval(() => { if (QK.ready || Date.now() - t0 > 9000) { clearInterval(w); $('banner').style.opacity = 0; startMatch(cfg); } }, 200); return; }   // wait a little for the Quaternius players
+  if (!QU.ready && !QK.waited) { QK.waited = true; banner('LOADING', 'Getting the players ready…', 30); const t0 = Date.now(), w = setInterval(() => { if (QU.ready || Date.now() - t0 > 9000) { clearInterval(w); $('banner').style.opacity = 0; startMatch(cfg); } }, 200); return; }   // wait a little for the Quaternius players
   audioInit();
   S.cfg = cfg; S.len = cfg.len || 300;
   S.me = cfg.me || 0;
