@@ -31,6 +31,7 @@ const UI = {
         <button class="card" data-a="go" data-v="custom"><b>Custom lobby</b><small>Your rules, share a link with friends</small></button>
         <button class="card" data-a="go" data-v="armory"><b>Armory</b><small>Snipers, rifles, rockets, melee, gadgets</small></button>
         <button class="card" data-a="go" data-v="lb"><b>Leaderboards</b><small>Global and friends</small></button>
+        <button class="card" data-a="friends"><b>👥 Friends</b><small>Add friends, see who's online, join their match</small></button>
         <button class="card trc" data-a="testRange"><b>🎯 Test Range</b><small>Try every weapon free, even ones you don't own</small></button>
       </div>
       <div class="daily"><h4>📅 Daily challenges <small>new ones every day</small></h4>${PROG.daily().map(c => `<div class="dc ${c.done ? 'done' : ''}"><span>${c.done ? '✅' : '◻️'} ${esc(c.n)}</span><i><s style="width:${Math.round(c.p / c.goal * 100)}%"></s></i><b>${c.done ? 'Done' : c.p + '/' + c.goal} · ◆${c.r}</b></div>`).join('')}</div>
@@ -194,6 +195,8 @@ const UI = {
   },
   act(a, v, b) {
     if (a === 'go') this.show(v);
+    if (a === 'photo') photoOpen();
+    if (a === 'friends') { if (window.SOC && SOC.openPanel) SOC.openPanel(SOC.user ? 'friends' : 'signin'); else UI.toast('Friends are still loading, try again in a second.'); }
     else if (a === 'mods') { if (typeof modPanel === 'function') modPanel(true); }
     else if (a === 'quick') { this.show(null); quickPlay(v).then(() => { if (G.state === 'menu') this.show('menu'); }); }
     else if (a === 'bots') startMatch(v, {}, false);

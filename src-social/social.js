@@ -298,6 +298,7 @@
         const fr = SOC.list.filter(f => f.state === 'friend').sort((a, b) => (b.online - a.online) || a.username.localeCompare(b.username));
         body = `<form data-s="addform" style="display:flex;gap:8px;align-items:center"><input id="socAdd" maxlength="16" autocomplete="off" placeholder="Add a friend by username" aria-label="Friend's username" style="margin:0"><button class="pri" type="submit">Add</button></form><div class="msg"></div>`
           + (fr.length ? fr.map(f => `<div class="row"><span class="st ${f.online ? 'on' : ''}"></span><span class="nm">${esc(f.username)}<small>${f.online ? 'Online · playing ' + esc(GAME_NAMES[f.game] || 'a game') : 'Offline'}</small></span>`
+            + (f.online && f.room ? `<button type="button" class="ok" data-join="${esc(f.user_id)}" title="Join their match">Join</button>` : '')
             + `<button type="button" class="ok" data-inv="${esc(f.user_id)}">Invite</button><button type="button" class="no" data-rm="${f.fid}" title="Remove friend">✕</button></div>`).join('')
             : '<p>No friends yet. Ask a friend for their username and add them above.</p>');
         body += `<p style="margin-top:14px;font-size:13px">Our games: ${Object.keys(GAME_NAMES).map(g => g === A.game ? '<b>' + GAME_NAMES[g] + '</b>' : `<a href="${URLS[g]}" style="color:#7fe8ff">${GAME_NAMES[g]}</a>`).join(' · ')}</p>`;
@@ -341,7 +342,7 @@
   box.addEventListener('click', async e => {
     // a form's submit button (SEND LINK, SAVE USERNAME, ADD): let the form submit normally
     if (e.target.closest('button[type="submit"]')) return;
-    const b = e.target.closest('[data-s],[data-t],[data-inv],[data-acc],[data-dec],[data-rm]'); if (!b || b.tagName === 'FORM') return;
+    const b = e.target.closest('[data-s],[data-t],[data-inv],[data-join],[data-acc],[data-dec],[data-rm]'); if (!b || b.tagName === 'FORM') return;
     e.preventDefault();
     const s = b.dataset.s;
     if (s === 'close') close();
@@ -356,6 +357,8 @@
     else if (s === 'host') { close(); const code = await A.host(); if (code) openPanel('lobby'); }
     else if (b.dataset.t) { SOC._msg = ''; SOC.tab = b.dataset.t; render(); if (SOC.tab !== 'lobby' && SOC.tab !== 'pass') loadFriends(); }
     else if (b.dataset.inv) invite(SOC.list.find(f => f.user_id === b.dataset.inv));
+    else if (b.dataset.join) { const f = SOC.list.find(x => x.user_id === b.dataset.join); if (!f || !f.room) return;   // jump into the match your friend is in
+      if (f.game === A.game) { close(); A.join(f.room); } else location.href = location.origin + URLS[f.game] + '?room=' + encodeURIComponent(f.room); }
     else if (b.dataset.acc) { await rpc('soc_friend_respond', { fid:+b.dataset.acc, accept:true }); loadFriends(); }
     else if (b.dataset.dec) { await rpc('soc_friend_respond', { fid:+b.dataset.dec, accept:false }); loadFriends(); }
     else if (b.dataset.rm) { const f = SOC.list.find(x => String(x.fid) === b.dataset.rm); if (f && f.state === 'friend' && !confirm(`Remove ${f.username} from your friends?`)) return; await rpc('soc_friend_remove', { fid:+b.dataset.rm }); loadFriends(); }

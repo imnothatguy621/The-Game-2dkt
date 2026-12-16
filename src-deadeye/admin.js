@@ -27,6 +27,7 @@ const MOD_LIST = [
   ['jump', 'Super jump', 'Jump much higher', true, '🦘', 'Movement'],
   ['moon', 'Moon gravity', 'Float through the air', true, '🌙', 'Movement'],
   ['walls', 'See through walls', 'Players show through walls', true, '👁', 'Vision'],
+  ['aim', 'Aimbot', 'Your aim locks onto the nearest enemy you can see', true, '🎯', 'Combat'],
   ['freeze', 'Freeze bots', 'Bots stand still', true, '🧊', 'Match'],
   ['spec', 'Spectate', 'Leave the fight and watch: you are hidden and can\'t be hit. Tap the screen (or click) to switch player. Everyone is told an admin is watching', false, '👁', 'Admin abuse'],
   ['unlock', 'Unlock everything', 'Every gun, camo, reticle and shop item', false, '🔓', 'Unlocks'],
@@ -59,6 +60,13 @@ const MOD_LIST = [
     const w = WEAP.cur();
     if (MOD.fight('ammo') && w.mag) { WEAP.ammo[w.id] = w.mag; WEAP.reloadT = 0; if (WEAP.util) { WEAP.utilN = WBY[WEAP.util].util.n; } WEAP.abilT = 0; }
     if (MOD.fight('rapid')) WEAP.cd = Math.min(WEAP.cd, .07);
+    // aimbot: turn your view onto the head of the closest enemy in view (in front of you, not behind walls)
+    if (MOD.fight('aim') && ME.alive) { const eye = ME.pos.clone().setY(ME.pos.y + (ME.eyeH || 1.62)); let best = null, bs = 1e9;
+      for (const e of M.ents.values()) { if (e === ME || !e.alive || e.out || e.inBus || (G.rules.teams && M.sameTeam(e.id, ME.id))) continue;
+        const h = e.pos.clone().setY(e.pos.y + (e.eyeH || 1.62) - .05), d = h.clone().sub(eye), L = d.length(); if (L > 160) continue;
+        const yaw = Math.atan2(-d.x, -d.z), pit = Math.asin(clamp(d.y / L, -1, 1)); let dy = yaw - ME.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+        const off = Math.hypot(dy, pit - ME.pitch); if (off > .7) continue; const sc = off * 4 + L / 60; if (sc < bs && lineOfSight(eye, h)) { bs = sc; best = { yaw:ME.yaw + dy, pit }; } }
+      if (best) { const k = Math.min(1, dt * 18); ME.yaw += (best.yaw - ME.yaw) * k; ME.pitch += (best.pit - ME.pitch) * k; } }
     // every weapon: Q / ⇄ cycles through the whole arsenal
     if (MOD.fight('allguns') && !G.rules.gungame && WEAP.slots.length !== ALLG.length) { WEAP.slots = ALLG.slice(); for (const id of ALLG) if (WEAP.ammo[id] == null) WEAP.ammo[id] = WBY[id].mag; WEAP.slot = Math.max(0, ALLG.indexOf(ME.w)); equipVM(); }
     if (!MOD.fight('allguns') && WEAP.slots.length === ALLG.length) resetWeapons(G.rules.oitc);

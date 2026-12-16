@@ -22,8 +22,9 @@ function xskinMat(k, onHead) {
   const m = new THREE.MeshStandardMaterial({ map:base.map, roughness:X.fx === 4 || X.fx === 9 ? .28 : .6, metalness:X.fx === 4 || X.fx === 8 || X.fx === 9 ? .55 : 0, transparent:X.fx === 3, opacity:1 });
   m.onBeforeCompile = sh => {
     sh.uniforms.uT = XFX.time; sh.uniforms.uMode = { value:X.fx };
+    const P = X.pal || [0, 0, 0]; sh.uniforms.uP1 = { value:new THREE.Color(P[0]).convertSRGBToLinear() }; sh.uniforms.uP2 = { value:new THREE.Color(P[1]).convertSRGBToLinear() }; sh.uniforms.uP3 = { value:new THREE.Color(P[2]).convertSRGBToLinear() };
     sh.vertexShader = 'varying vec3 vOP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vOP = position;');
-    sh.fragmentShader = `uniform float uT; uniform int uMode; varying vec3 vOP;
+    sh.fragmentShader = `uniform float uT; uniform int uMode; uniform vec3 uP1, uP2, uP3; varying vec3 vOP;
       float h3(vec3 p){ p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
       float n3(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
         return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
@@ -49,9 +50,11 @@ function xskinMat(k, onHead) {
           else if (uMode == 9) { c = vec3(.025, .022, .03); vec3 g = abs(fract(p * 1.2 + vec3(0., uT * .15, 0.)) - .5); float ln = smoothstep(.035, 0., min(g.x, g.z)) * step(.35, h3(floor(p * 1.2)));
             float flow = .5 + .5 * sin(vOP.y * 10. - uT * 3. + h3(floor(p * 1.2)) * 6.); vec3 gold = vec3(1.2, .82, .25);
             xE = gold * ln * (.7 + 1.6 * flow) + gold * fr * (.9 + .3 * sin(uT * 2.)) + vec3(.55, .3, 1.) * pow(fr, 3.) * .6; }
+          else if (uMode == 10) { float n = fbm(p * 1.4); c = mix(uP1, uP2, smoothstep(.35, .65, n)); float st = 1. - smoothstep(.03, .08, abs(fract(vOP.y * 3. + n * 1.5) - .5));   // thin flowing bands in the third colour
+            c = mix(c, uP3, st * .85); xE = uP3 * (st * .35 + fr * .45); }
           diffuseColor.rgb = c; diffuseColor.a *= xA; totalEmissiveRadiance += xE; }`);
   };
-  m.customProgramCacheKey = () => 'xskin' + X.fx;
+  m.customProgramCacheKey = () => 'xskin' + X.fx + (X.pal ? X.pal.join('.') : '');
   return CHAR.mats[key] = m;
 }
 
@@ -67,7 +70,7 @@ function xAccessories(A, k) {
   const B = new THREE.Group(); B.scale.setScalar(1 / S); B.position.set(0, tb.max.y * PT.scl.y, tb.min.z * PT.scl.z); A.torso.add(B);
   const glow = c => new THREE.MeshStandardMaterial({ color:c, emissive:c, emissiveIntensity:1.2, roughness:.3 });
   const gold = new THREE.MeshStandardMaterial({ color:0xffc83d, emissive:0x6a4a00, roughness:.25, metalness:.8 });
-  const col = { 'x-galaxy':0xb48cff, 'x-lava':0xff6a1a, 'x-holo':0x4ff0ff, 'x-gold':0xffc83d, 'x-frost':0x9fe0ff, 'x-neon':0x39ff9a, 'x-shadow':0xa24dff, 'x-circuit':0x3aa0ff, 'x-admin':0xffc83d }[k];
+  const col = { 'x-galaxy':0xb48cff, 'x-lava':0xff6a1a, 'x-holo':0x4ff0ff, 'x-gold':0xffc83d, 'x-frost':0x9fe0ff, 'x-neon':0x39ff9a, 'x-shadow':0xa24dff, 'x-circuit':0x3aa0ff, 'x-admin':0xffc83d }[k] || (X.pal ? X.pal[2] : 0xffffff);
   for (const a of X.acc) {
     if (a === 'halo') { const r = new THREE.Mesh(new THREE.TorusGeometry(.2, .025, 8, 32), glow(col)); r.rotation.x = Math.PI / 2; r.position.y = .14; H.add(r); A.halo = r; }
     if (a === 'crown') { const c = new THREE.Group(); const ring = new THREE.Mesh(new THREE.CylinderGeometry(.17, .17, .07, 20, 1, true), k === 'x-frost' ? glow(col) : gold); ring.material.side = THREE.DoubleSide; c.add(ring);
