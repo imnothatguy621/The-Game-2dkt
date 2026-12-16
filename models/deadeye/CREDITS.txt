@@ -54,3 +54,5 @@ qchars/*.glb "Ultimate Animated Character Pack" by Quaternius (quaternius.com), 
           https://opengameart.org/content/animated-characters-pack  (26 characters converted from FBX to glTF and quantized; q-anims.glb holds the shared animations)
 
 Sci-fi guns (Deadeye energy weapons): Quaternius, Sci-Fi Essentials Kit, CC0 - https://quaternius.com/packs/scifiessentialskit.html
+
+GTS people: Quaternius, Universal Base Characters (Standard), CC0 - https://quaternius.itch.io/universal-base-characters

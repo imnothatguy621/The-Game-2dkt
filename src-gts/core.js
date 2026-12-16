@@ -85,10 +85,11 @@ async function loadAssets(progress) {
   let n = 0; const done = () => progress && progress(++n / (files.length + 1));
   const load = f => gltf(f).then(g => { for (const c of g.scene.children) ASSETS.parts[c.name.replace(/_\d+$/, '')] = c; g.scene.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = renderer.shadowMap.enabled; if (o.material.metalness > .5) o.material.metalness = .3; } }); done(); }).catch(e => { console.warn(f, e); done(); });
   // realistic people: two bodies (each with a lighter version for crowds) and their animations
-  const ch = Promise.all(['h-male', 'h-male_lo', 'h-female', 'h-female_lo', 'h-anims2'].map(f => gltf('people/' + f + '.glb'))).then(([m, mlo, f, flo, a2]) => {
+  // bodies: Quaternius "Universal Base Characters" (real faces, hair and skin); the moves come from the Universal Animation Library mannequin
+  const ch = Promise.all(['u-male', 'u-male_lo', 'u-female', 'u-female_lo', 'h-male', 'h-anims2'].map(f => gltf('people/' + f + '.glb'))).then(([m, mlo, f, flo, hm, a2]) => {
     humPrep(m, 'm'); humPrep(mlo, 'mlo'); humPrep(f, 'f'); humPrep(flo, 'flo');
-    const p2 = a2.scene.getObjectByName('pelvis');
-    humFinish(humClips(m, HUM.T.m.pelvis).concat(humClips(a2, p2 ? p2.position.length() : 0)));
+    const p1 = hm.scene.getObjectByName('pelvis'), p2 = a2.scene.getObjectByName('pelvis');
+    humFinish(humClips(hm, p1 ? p1.position.length() : 0).concat(humClips(a2, p2 ? p2.position.length() : 0)));
     ASSETS.ppl = true; done(); }).catch(e => { console.warn('people', e); done(); });
   await Promise.all(files.map(load).concat([ch]));
   ASSETS.ready = true;

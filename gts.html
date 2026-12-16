@@ -3,7 +3,7 @@
 <head>
 <!--LITE-START-->
 <script>
-window.KR_BUILD = "1797333236";
+window.KR_BUILD = "1797384649";
 /* iPad Safari zooms the whole page in when you tap a text box with writing smaller than 16px, and it stays zoomed.
    Text boxes are 16px everywhere, so that never happens. */
 (function () { try { var st = document.createElement('style'); st.textContent = 'html{-webkit-text-size-adjust:100%;text-size-adjust:100%}input,select,textarea{font-size:16px!important}'; (document.head || document.documentElement).appendChild(st); } catch (e) {} })();
@@ -142,10 +142,6 @@ if (/[?&]forget=1/.test(location.search)) addEventListener('load', () => setTime
 
 </script>
 <!--LITE-END-->
-
-
-
-
 
 <meta charset="utf-8">
 <script>
@@ -5430,10 +5426,11 @@ async function loadAssets(progress) {
   let n = 0; const done = () => progress && progress(++n / (files.length + 1));
   const load = f => gltf(f).then(g => { for (const c of g.scene.children) ASSETS.parts[c.name.replace(/_\d+$/, '')] = c; g.scene.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = renderer.shadowMap.enabled; if (o.material.metalness > .5) o.material.metalness = .3; } }); done(); }).catch(e => { console.warn(f, e); done(); });
   // realistic people: two bodies (each with a lighter version for crowds) and their animations
-  const ch = Promise.all(['h-male', 'h-male_lo', 'h-female', 'h-female_lo', 'h-anims2'].map(f => gltf('people/' + f + '.glb'))).then(([m, mlo, f, flo, a2]) => {
+  // bodies: Quaternius "Universal Base Characters" (real faces, hair and skin); the moves come from the Universal Animation Library mannequin
+  const ch = Promise.all(['u-male', 'u-male_lo', 'u-female', 'u-female_lo', 'h-male', 'h-anims2'].map(f => gltf('people/' + f + '.glb'))).then(([m, mlo, f, flo, hm, a2]) => {
     humPrep(m, 'm'); humPrep(mlo, 'mlo'); humPrep(f, 'f'); humPrep(flo, 'flo');
-    const p2 = a2.scene.getObjectByName('pelvis');
-    humFinish(humClips(m, HUM.T.m.pelvis).concat(humClips(a2, p2 ? p2.position.length() : 0)));
+    const p1 = hm.scene.getObjectByName('pelvis'), p2 = a2.scene.getObjectByName('pelvis');
+    humFinish(humClips(hm, p1 ? p1.position.length() : 0).concat(humClips(a2, p2 ? p2.position.length() : 0)));
     ASSETS.ppl = true; done(); }).catch(e => { console.warn('people', e); done(); });
   await Promise.all(files.map(load).concat([ch]));
   ASSETS.ready = true;
@@ -6378,7 +6375,8 @@ const HONCE = { death:1, jump:0, punch:1, punch2:1, hit:1, hitHead:1, reload:1, 
 function humPrep(gl, key) {
   const scn = gl.scene;
   let main = null; const meshes = [];
-  scn.traverse(o => { if (o.isSkinnedMesh) { meshes.push(o); if (/Main/.test(o.material.name)) main = o; } });
+  scn.traverse(o => { if (o.isSkinnedMesh) { meshes.push(o); if (/Main|Superhero/.test(o.material.name)) main = o; } });
+  const real = /Superhero/.test(main.material.name);   // a Base Character: real face, eyes and hair already on the model
   for (const m of meshes) {   // clothing weights per vertex from the bones that move it
     const g = m.geometry, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, n = si.count, cl = new Float32Array(n * 4), bones = m.skeleton.bones.map(b => REGION(b.name));
     const wn = sw.normalized ? (sw.array instanceof Uint8Array ? 255 : 65535) : 1;
@@ -6386,6 +6384,22 @@ function humPrep(gl, key) {
     for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) { const r = bones[gi(si, i, k)]; const w = gi(sw, i, k) / wn; if (r >= 0) cl[i * 4 + r] += w; }
     g.setAttribute('aCl', new THREE.BufferAttribute(cl, 4)); m.frustumCulled = false; m.castShadow = true;
   }
+  // clothes over a sculpted body: smooth the shading where there's cloth, so shirts don't show muscles
+  if (real) { const g = main.geometry, P = g.attributes.position, N = g.attributes.normal, cl = g.attributes.aCl, idx = g.index, n = P.count;
+    if (N && idx) {
+      // vertices at the same spot share a key (seams), neighbours come from the triangles
+      const key = new Int32Array(n), map = new Map(); for (let i = 0; i < n; i++) { const k = Math.round(P.getX(i) * 2000) + ',' + Math.round(P.getY(i) * 2000) + ',' + Math.round(P.getZ(i) * 2000); if (!map.has(k)) map.set(k, map.size); key[i] = map.get(k); }
+      const U = map.size, nb = Array.from({ length:U }, () => new Set()), I = idx.array;
+      for (let t = 0; t < I.length; t += 3) { const a = key[I[t]], b2 = key[I[t + 1]], c2 = key[I[t + 2]]; nb[a].add(b2); nb[a].add(c2); nb[b2].add(a); nb[b2].add(c2); nb[c2].add(a); nb[c2].add(b2); }
+      let nv = new Float32Array(U * 3), cw = new Float32Array(U);
+      for (let i = 0; i < n; i++) { const k = key[i]; nv[k * 3] += N.getX(i); nv[k * 3 + 1] += N.getY(i); nv[k * 3 + 2] += N.getZ(i); cw[k] = Math.max(cw[k], Math.min(1, cl.getX(i) + cl.getY(i) + cl.getW(i))); }
+      for (let it = 0; it < 14; it++) { const nx = new Float32Array(U * 3);
+        for (let k = 0; k < U; k++) { let x = nv[k * 3], y = nv[k * 3 + 1], z = nv[k * 3 + 2]; for (const j of nb[k]) { x += nv[j * 3]; y += nv[j * 3 + 1]; z += nv[j * 3 + 2]; } const L = Math.hypot(x, y, z) || 1; nx[k * 3] = x / L; nx[k * 3 + 1] = y / L; nx[k * 3 + 2] = z / L; }
+        nv = nx; }
+      const out = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { const k = key[i], w = cw[k] * .9, ox = N.getX(i), oy = N.getY(i), oz = N.getZ(i); let x = ox + (nv[k * 3] - ox) * w, y = oy + (nv[k * 3 + 1] - oy) * w, z = oz + (nv[k * 3 + 2] - oz) * w; const L = Math.hypot(x, y, z) || 1; out[i * 3] = x / L; out[i * 3 + 1] = y / L; out[i * 3 + 2] = z / L; }
+      g.setAttribute('normal', new THREE.BufferAttribute(out, 3));
+    } }
   // the head: find its middle and size in the rest pose, and remember a frame on the head bone to hang the face and hair on
   scn.updateMatrixWorld(true); const head = scn.getObjectByName('Head'), hi = main.skeleton.bones.indexOf(head);
   const box = new THREE.Box3(), v = new V3(), g = main.geometry, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, P = g.attributes.position;
@@ -6398,7 +6412,7 @@ function humPrep(gl, key) {
   const anchor = new THREE.Object3D(); anchor.position.copy(ctr); scn.add(anchor); anchor.updateMatrixWorld(true); head.attach(anchor);
   const hip = scn.getObjectByName('pelvis');
   if (box.isEmpty()) console.warn('head not found', key);
-  HUM.T[key] = { scene:scn, headM:anchor.matrix.clone(), headS:size, pelvis:hip.position.length() }; anchor.removeFromParent();
+  HUM.T[key] = { scene:scn, headM:anchor.matrix.clone(), headS:size, pelvis:hip.position.length(), real, bodyMat:main.material }; anchor.removeFromParent();
 }
 // the clips, fitted to each body (hip movement scaled to that skeleton's size)
 function humClips(gl, srcPelvis) {
@@ -6417,29 +6431,31 @@ function humFinish(clipsA) {
 }
 
 /* ---------- clothes: one shader, colours per person ---------- */
-function humMat(o) {
-  const m = new THREE.MeshStandardMaterial({ color:0xffffff, roughness:.75, metalness:0, skinning:true });
-  const U = { cSkin:{ value:new THREE.Color(o.skin).convertSRGBToLinear() }, cShirt:{ value:new THREE.Color(o.shirt).convertSRGBToLinear() }, cPants:{ value:new THREE.Color(o.pants).convertSRGBToLinear() },
+function humMat(o, src) {
+  const m = new THREE.MeshStandardMaterial({ color:0xffffff, roughness:.75, metalness:0, skinning:true, map:src && src.map || null });   // (no muscle bumps: they'd show through the clothes)
+  // the skin texture is a light skin tone: tint it to this person's tone
+  const ref = new THREE.Color(0xe2b294).convertSRGBToLinear(), sc = new THREE.Color(o.skin).convertSRGBToLinear(), tint = new THREE.Color(Math.min(1.6, sc.r / ref.r), Math.min(1.6, sc.g / ref.g), Math.min(1.6, sc.b / ref.b));
+  const U = { uTex:{ value:src && src.map ? 1 : 0 }, cTint:{ value:tint }, cSkin:{ value:new THREE.Color(o.skin).convertSRGBToLinear() }, cShirt:{ value:new THREE.Color(o.shirt).convertSRGBToLinear() }, cPants:{ value:new THREE.Color(o.pants).convertSRGBToLinear() },
     cShoes:{ value:new THREE.Color(o.shoes).convertSRGBToLinear() }, cSleeve:{ value:new THREE.Color(o.sleeve === 'short' ? o.skin : o.sleeve === 'long' || !o.sleeve ? o.shirt : o.sleeve).convertSRGBToLinear() } };
   m.onBeforeCompile = sh => { Object.assign(sh.uniforms, U);
     sh.vertexShader = 'attribute vec4 aCl; varying vec4 vCl; varying vec3 vOP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vCl = aCl; vOP = position;');
-    sh.fragmentShader = 'uniform vec3 cSkin, cShirt, cPants, cShoes, cSleeve; varying vec4 vCl; varying vec3 vOP;\n' + sh.fragmentShader
+    sh.fragmentShader = 'uniform vec3 cSkin, cShirt, cPants, cShoes, cSleeve, cTint; uniform float uTex; varying vec4 vCl; varying vec3 vOP;\n' + sh.fragmentShader
       .replace('#include <map_fragment>', `#include <map_fragment>
         vec4 cl = clamp(vCl, 0., 1.); float sk = clamp(1. - cl.x - cl.y - cl.z - cl.w, 0., 1.);
         // a little weave in the cloth so it isn't plastic
         float wv = fract(sin(dot(floor(vOP * 900.), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
         vec3 cloth = cShirt * cl.x + cPants * cl.y + cShoes * cl.z + cSleeve * cl.w;
-        diffuseColor.rgb = cSkin * sk + cloth * (0.93 + wv * 0.1);
+        diffuseColor.rgb = mix(cSkin, diffuseColor.rgb * cTint, uTex) * sk + cloth * (0.93 + wv * 0.1);
         float gSkin = sk, gShoe = cl.z;`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(mix(.88, .5, gSkin), .35, gShoe);');
   };
-  m.customProgramCacheKey = () => 'gtsHum'; return m;
+  m.customProgramCacheKey = () => 'gtsHum' + (src && src.map ? 'T' : '') + (src && src.normalMap ? 'N' : ''); return m;
 }
 
 /* ---------- outfits for each kind of person ---------- */
 const SKINTONES = [0xf1c8a8, 0xe0ac87, 0xc68a62, 0x9c6644, 0x6e4630, 0x4a2f22];
 const OUTFIT = {
-  'criminal-masculine':{ b:'m', skin:0xe0ac87, shirt:0xece6d8, pants:0x2b2b33, shoes:0x5a3a22, hair:'short', hairC:0x231710, brows:0x231710, beard:'stubble' },   // Max: white suit
+  'criminal-masculine':{ b:'m', skin:0xe0ac87, shirt:0x34507e, pants:0x2b2b33, shoes:0x5a3a22, hair:'short', hairC:0x231710, brows:0x231710, beard:'stubble' },   // Max: white suit
   'skater-feminine':{ b:'f', skin:0xc68a62, shirt:0x17171c, pants:0x24304a, shoes:0xd8282a, sleeve:0xc8202a, hair:'pony', hairC:0x1c120e, tie:0x2fe6ff },     // Rosa
   'police':{ b:'m', skin:0xc68a62, shirt:0x1e2c5a, pants:0x161d38, shoes:0x111111, hair:'buzz', hairC:0x1a120c, cap:true },
   'dex':{ b:'m', skin:0x9c6644, shirt:0x8a5a2c, pants:0x3a3a40, shoes:0x5a3a22, hair:'short', hairC:0x101010, beard:'full' },   // Dex
@@ -6457,6 +6473,7 @@ function headKit(c, T, o) {
   const A = new THREE.Object3D(); A.matrixAutoUpdate = false; A.matrix.copy(T.headM); const head = c.body.getObjectByName('Head'); head.add(A); c.headA = A;
   const S = T.headS, hw = S.x / 2, hh = S.y / 2, hd = S.z / 2, add = (geo, mat, x, y, z, rx, sx, sy, sz) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.x = rx || 0; m.scale.set(sx || 1, sy || 1, sz || 1); A.add(m); return m; };
   c.headS = S;
+  if (T.real) { if (o.cap) capOnly(); return A; }
   // eyes, eyebrows and a mouth
   const eyeW = hmat(0xf4f0ea, .3), iris = hmat(o.eyes || 0x2a1a10, .2);
   for (const s of [-1, 1]) { add(new THREE.SphereGeometry(hw * .14, 10, 8), eyeW, s * hw * .34, hh * .1, hd * .84, 0, 1, .62, .35); add(new THREE.SphereGeometry(hw * .075, 8, 6), iris, s * hw * .34, hh * .1, hd * .89, 0, 1, 1, .35);
@@ -6475,11 +6492,32 @@ function headKit(c, T, o) {
     if (o.hair === 'bun') add(new THREE.SphereGeometry(hw * .42, 12, 10), hm, 0, hh * .55, -hd * .85);
   }
   if (o.beard) add(new THREE.SphereGeometry(1, 16, 8, Math.PI * .1, Math.PI * .8, Math.PI * .5, Math.PI * .32), hmat(o.hairC || 0x2a1a10, .9), 0, hh * .02, 0, 0, hw * 1.03 * (o.beard === 'full' ? 1.04 : 1.01), hh * 1.02, hd * (o.beard === 'full' ? 1.06 : 1.01)).rotation.y = Math.PI;
-  // a police cap
-  if (o.cap) { const cm = hmat(0x18224f, .5); add(new THREE.CylinderGeometry(hw * 1.15, hw * 1.08, hh * .45, 20), cm, 0, hh * .78, -hd * .05);
+  function capOnly() { if (o.cap) { const cm = hmat(0x18224f, .5); add(new THREE.CylinderGeometry(hw * 1.15, hw * 1.08, hh * .45, 20), cm, 0, hh * .78, -hd * .05);
     add(new THREE.CylinderGeometry(hw * 1.2, hw * 1.2, hh * .04, 20, 1, false, -Math.PI / 2.4, Math.PI / 1.2), hmat(0x0d0d10, .3), 0, hh * .56, hd * .3);
-    add(new THREE.CircleGeometry(hw * .2, 12), new THREE.MeshBasicMaterial({ color:new THREE.Color(1.6, 1.3, .5), toneMapped:false }), 0, hh * .8, hd * 1.1); }
+    add(new THREE.CircleGeometry(hw * .2, 12), new THREE.MeshBasicMaterial({ color:new THREE.Color(1.6, 1.3, .5), toneMapped:false }), 0, hh * .8, hd * 1.1); } }
+  capOnly();
   return A;
+}
+
+/* ---------- hair, beards and eyebrows from the Base Characters kit, hung on the head bone ---------- */
+HUM.hair = {}; HUM.hairP = null;
+function humHairLoad() {
+  if (HUM.hairP) return HUM.hairP;
+  const L = new THREE.GLTFLoader(), names = ['simpleparted', 'buzzed', 'long', 'buns', 'buzzedfemale', 'beard', 'eyebrows_regular', 'eyebrows_female'];
+  return HUM.hairP = Promise.all(names.map(n => new Promise(res => L.load(ASSETS.base + 'people/uh-' + n + '.glb', g => {
+    g.scene.updateMatrixWorld(true); const head = g.scene.getObjectByName('Head'); let mesh = null; g.scene.traverse(o => { if (o.isMesh && !mesh) mesh = o; });
+    if (head && mesh) { let M; if (mesh.isSkinnedMesh) { const hi = mesh.skeleton.bones.findIndex(b => b.name === 'Head'); M = new THREE.Matrix4().multiplyMatrices(mesh.skeleton.boneInverses[Math.max(0, hi)], mesh.bindMatrix); } else M = new THREE.Matrix4().copy(head.matrixWorld).invert().multiply(mesh.matrixWorld); /* vertex in head space = inverse bind of the head x bind matrix */ HUM.hair[n] = { geo:mesh.geometry, mat:mesh.material, M }; }
+    res(); }, null, () => res()))));
+}
+function humHair(c, o) {
+  const head = c.body.getObjectByName('Head'); if (!head) return;
+  const fem = o.b === 'f', style = o.hair === 'bald' ? null : o.hair === 'buzz' ? (fem ? 'buzzedfemale' : 'buzzed') : o.hair === 'short' ? 'simpleparted' : o.hair === 'long' || o.hair === 'bob' ? 'long' : o.hair === 'pony' || o.hair === 'bun' ? 'buns' : (fem ? 'long' : 'simpleparted');
+  const want = [style, o.beard ? 'beard' : null, fem ? 'eyebrows_female' : 'eyebrows_regular'].filter(Boolean);
+  const col = new THREE.Color(o.hairC || 0x3a2418).convertSRGBToLinear().multiplyScalar(2.4);
+  const put = () => { for (const n of want) { const H = HUM.hair[n]; if (!H) continue; const k = 'hm:' + n + ':' + col.getHexString();
+      const mat = HMAT[k] || (HMAT[k] = (() => { const m = H.mat.clone(); m.skinning = false; m.color = col.clone(); m.side = THREE.DoubleSide; return m; })());
+      const m = new THREE.Mesh(H.geo, mat); m.matrixAutoUpdate = false; m.matrix.copy(H.M); m.castShadow = false; m.frustumCulled = false; head.add(m); } };
+  if (Object.keys(HUM.hair).length) put(); else humHairLoad().then(put);
 }
 // the model's hand and forearm bones, for holding guns
 const HBONES = { RightArm:'upperarm_r', RightForeArm:'lowerarm_r', RightHand:'hand_r', LeftArm:'upperarm_l', LeftForeArm:'lowerarm_l', LeftHand:'hand_l' };
@@ -6492,15 +6530,19 @@ function makeHuman(skin, opts) {
   if (opts.fem != null) o.b = opts.fem ? 'f' : 'm';
   Object.assign(o, opts.outfit || {});
   const lo = opts.lo != null ? opts.lo : !opts.hero, key = o.b + (lo ? 'lo' : ''), T = HUM.T[key] || HUM.T[o.b];
-  const root = new THREE.Group(), body = THREE.SkeletonUtils.clone(T.scene), mat = humMat(o);
-  let hand = null; body.traverse(b => { if (b.isSkinnedMesh) { b.material = mat; b.castShadow = renderer.shadowMap.enabled && !lo; b.frustumCulled = false; } if (b.isBone && b.name === 'hand_r') hand = b; });
+  const root = new THREE.Group(), body = THREE.SkeletonUtils.clone(T.scene), mat = humMat(o, T.real ? T.bodyMat : null);
+  let hand = null; body.traverse(b => { if (b.isSkinnedMesh) { b.castShadow = renderer.shadowMap.enabled && !lo; b.frustumCulled = false;
+      if (!T.real || /Superhero|Main/.test(b.material.name)) b.material = mat;
+      else if (/Hair/.test(b.material.name)) b.visible = false;   // the kit's hairstyles are added on the head instead
+      else { b.material = b.material.clone(); b.material.skinning = true; } }
+    if (b.isBone && b.name === 'hand_r') hand = b; });
   if (o.b === 'f') body.scale.setScalar(.96);
   root.add(body);
   const mixer = new THREE.AnimationMixer(body), acts = {}, set = HUM.clips[o.b === 'f' ? (HUM.clips.f ? 'f' : 'm') : 'm'];
   for (const [k, n] of Object.entries(HCLIP)) { const clip = set[n]; if (!clip) continue; const a = mixer.clipAction(clip); acts[k] = a; if (HONCE[k]) { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; } }
   acts.idle.play();
   const c = { root, body, mixer, acts, cur:'idle', hand, P:{}, pos:new V3(), vel:new V3(), yaw:0, down:0, skin, lod:0, human:true, outfit:o, mat };
-  headKit(c, T, o);
+  headKit(c, T, o); if (T.real) humHair(c, o);
   const dz = new THREE.Group(); dz.visible = false; root.add(dz); c.dz = dz;
   root.add(blobShadow(.55)); scene.add(root);
   // bones for the gun pose
@@ -9481,7 +9523,7 @@ function intTick() {
     if (!src) { let best = 0; document.querySelectorAll('canvas').forEach(c => { const a = c.width * c.height; if (a > best && c.offsetParent !== null) { best = a; src = c; } }); }
     if (!src) return null;
     if (!SHOT.cv) { SHOT.cv = document.createElement('canvas'); SHOT.g = SHOT.cv.getContext('2d'); }
-    const w = 320, h = Math.max(100, Math.round(w * (src.height || 9) / (src.width || 16)));   // small pictures, many per second = smooth
+    const w = 288, h = Math.max(96, Math.round(w * (src.height || 9) / (src.width || 16)));   // small pictures, many per second = smooth
     if (SHOT.cv.width !== w || SHOT.cv.height !== h) { SHOT.cv.width = w; SHOT.cv.height = h; }
     return src;
   }
@@ -9489,8 +9531,11 @@ function intTick() {
     const viewing = LIVE.ch && LIVE.ok && LIVE.viewT && Date.now() - LIVE.viewT < 6000;
     if (!viewing) { SHOT.want = false; return; }
     shotHook(); const src = shotSize(); if (!src) return;
-    if (SHOT.got) { SHOT.got = false; SHOT.want = false; try { LIVE.ch.send({ type:'broadcast', event:'img', payload:{ d:SHOT.cv.toDataURL('image/jpeg', .38), g:GAME } }); } catch (e) {} SHOT.last = Date.now(); return; }
-    if (Date.now() - SHOT.last < 110) return;   // about 8 pictures a second
+    if (SHOT.got && !SHOT.enc) { SHOT.got = false; SHOT.want = false; SHOT.last = Date.now(); SHOT.enc = true;   // encode off the main path (toBlob is async), one picture at a time
+      const done = d => { SHOT.enc = false; if (d && LIVE.ch) try { LIVE.ch.send({ type:'broadcast', event:'img', payload:{ d, g:GAME } }); } catch (e) {} };
+      try { SHOT.cv.toBlob(bl => { if (!bl) return done(null); const fr = new FileReader(); fr.onload = () => done(fr.result); fr.onerror = () => done(null); fr.readAsDataURL(bl); }, 'image/jpeg', .35); } catch (e) { done(null); }
+      return; }
+    if (SHOT.enc || Date.now() - SHOT.last < 90) return;   // up to about 10 pictures a second
     if (SHOT.hooked) { SHOT.want = true; if (Date.now() - SHOT.last > 2000) { try { SHOT.g.drawImage(src, 0, 0, SHOT.cv.width, SHOT.cv.height); SHOT.got = true; } catch (e) {} } }   // the game isn't drawing (menu, paused): take the page's canvas as it is
     else { try { SHOT.g.drawImage(src, 0, 0, SHOT.cv.width, SHOT.cv.height); SHOT.got = true; } catch (e) {} }
   }, 30);
