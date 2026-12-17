@@ -22,9 +22,13 @@ function xskinMat(k, onHead) {
   const m = new THREE.MeshStandardMaterial({ map:base.map, roughness:X.fx === 4 || X.fx === 9 ? .28 : .6, metalness:X.fx === 4 || X.fx === 8 || X.fx === 9 ? .55 : 0, transparent:X.fx === 3, opacity:1 });
   m.onBeforeCompile = sh => {
     sh.uniforms.uT = XFX.time; sh.uniforms.uMode = { value:X.fx };
-    const P = X.pal || [0, 0, 0]; sh.uniforms.uP1 = { value:new THREE.Color(P[0]).convertSRGBToLinear() }; sh.uniforms.uP2 = { value:new THREE.Color(P[1]).convertSRGBToLinear() }; sh.uniforms.uP3 = { value:new THREE.Color(P[2]).convertSRGBToLinear() };
+    const P = X.pal || [0, 0, 0];
+    // look-alike heads: your skin tone, hair colour and eye colour on the head (from a selfie, read on your device only)
+    const L = X.look || [0, 0, 0]; sh.uniforms.uSkin = { value:new THREE.Color(L[0]).convertSRGBToLinear() }; sh.uniforms.uHair = { value:new THREE.Color(L[1]).convertSRGBToLinear() }; sh.uniforms.uEye = { value:new THREE.Color(L[2]).convertSRGBToLinear() };
+    let hb = new THREE.Box3(); try { if (CHAR.parts && CHAR.parts.head) hb = new THREE.Box3().setFromBufferAttribute(CHAR.parts.head.geo.attributes.position); } catch (e) {}
+    sh.uniforms.uHB0 = { value:hb.min.clone() }; sh.uniforms.uHB1 = { value:hb.max.clone() }; sh.uniforms.uIsHead = { value:onHead && X.look ? 1 : 0 }; sh.uniforms.uP1 = { value:new THREE.Color(P[0]).convertSRGBToLinear() }; sh.uniforms.uP2 = { value:new THREE.Color(P[1]).convertSRGBToLinear() }; sh.uniforms.uP3 = { value:new THREE.Color(P[2]).convertSRGBToLinear() };
     sh.vertexShader = 'varying vec3 vOP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vOP = position;');
-    sh.fragmentShader = `uniform float uT; uniform int uMode; uniform vec3 uP1, uP2, uP3; varying vec3 vOP;
+    sh.fragmentShader = `uniform float uT; uniform int uMode; uniform vec3 uP1, uP2, uP3, uSkin, uHair, uEye, uHB0, uHB1; uniform int uIsHead; varying vec3 vOP;
       float h3(vec3 p){ p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
       float n3(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
         return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
@@ -50,11 +54,19 @@ function xskinMat(k, onHead) {
           else if (uMode == 9) { c = vec3(.025, .022, .03); vec3 g = abs(fract(p * 1.2 + vec3(0., uT * .15, 0.)) - .5); float ln = smoothstep(.035, 0., min(g.x, g.z)) * step(.35, h3(floor(p * 1.2)));
             float flow = .5 + .5 * sin(vOP.y * 10. - uT * 3. + h3(floor(p * 1.2)) * 6.); vec3 gold = vec3(1.2, .82, .25);
             xE = gold * ln * (.7 + 1.6 * flow) + gold * fr * (.9 + .3 * sin(uT * 2.)) + vec3(.55, .3, 1.) * pow(fr, 3.) * .6; }
+          else if (uMode == 10 && uIsHead == 1) { vec3 q = (vOP - uHB0) / max(uHB1 - uHB0, vec3(1e-4));   // 0..1 across the head box; the face looks along +z
+            c = uSkin; float front = step(q.z, .03), top = step(.8, q.y), sideHair = step(.62, q.y) * (1. - front) + step(.88, q.z) * step(.25, q.y);   // the face is the -z side of the head mesh
+            c = mix(c, uHair, clamp(top + sideHair, 0., 1.));
+            vec2 e = vec2(abs(q.x - .5) - .19, q.y - .52); float eye = front * step(abs(e.x), .075) * step(abs(e.y), .055);
+            float pupil = front * step(abs(e.x - .0), .03) * step(abs(e.y), .045);
+            c = mix(c, vec3(.95), eye); c = mix(c, uEye, eye * step(abs(e.x), .045)); c = mix(c, vec3(.03), pupil * .0);
+            float brow = front * step(abs(abs(q.x - .5) - .19), .085) * step(abs(q.y - .6), .018); c = mix(c, uHair * .8, brow);
+            float mouth = front * step(abs(q.x - .5), .1) * step(abs(q.y - .27), .018); c = mix(c, uSkin * .55, mouth); }
           else if (uMode == 10) { float n = fbm(p * 1.4); c = mix(uP1, uP2, smoothstep(.35, .65, n)); float st = 1. - smoothstep(.03, .08, abs(fract(vOP.y * 3. + n * 1.5) - .5));   // thin flowing bands in the third colour
             c = mix(c, uP3, st * .85); xE = uP3 * (st * .35 + fr * .45); }
           diffuseColor.rgb = c; diffuseColor.a *= xA; totalEmissiveRadiance += xE; }`);
   };
-  m.customProgramCacheKey = () => 'xskin' + X.fx + (X.pal ? X.pal.join('.') : '');
+  m.customProgramCacheKey = () => 'xskin' + X.fx + (X.pal ? X.pal.join('.') : '') + (X.look ? 'L' + X.look.join('.') + (onHead ? 'h' : '') : '');
   return CHAR.mats[key] = m;
 }
 
